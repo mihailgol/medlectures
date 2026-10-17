@@ -1,0 +1,870 @@
+import React, { useState } from 'react';
+import { useApp } from '../context/AppContext';
+import { 
+  Plus, 
+  Trash2, 
+  ArrowUp, 
+  ArrowDown, 
+  Save, 
+  HelpCircle, 
+  FileText, 
+  RotateCcw,
+  BookOpen,
+  CheckCircle2,
+  Settings,
+  Award,
+  Sparkles,
+  Check
+} from 'lucide-react';
+import { Discipline, Lecture, ExamSection, Question } from '../types';
+
+export const AdminScreen: React.FC = () => {
+  const { 
+    disciplines, 
+    addDiscipline, 
+    updateDiscipline, 
+    deleteDiscipline, 
+    addLecture, 
+    deleteLecture, 
+    reorderLectures, 
+    addExamSection,
+    deleteExamSection,
+    reorderExamSections,
+    generateFinalCourseQuiz,
+    addQuestionToQuiz, 
+    deleteQuestionFromQuiz,
+    resetToDefaults,
+    navigateTo
+  } = useApp();
+
+  const [selectedDisciplineId, setSelectedDisciplineId] = useState<string>(disciplines[0]?.id || '');
+  const activeDiscipline = disciplines.find(d => d.id === selectedDisciplineId);
+
+  // Forms state
+  const [newDisciplineTitle, setNewDisciplineTitle] = useState('');
+  const [newDisciplineDept, setNewDisciplineDept] = useState('');
+  const [showAddDisciplineModal, setShowAddDisciplineModal] = useState(false);
+
+  // New Lecture Form
+  const [showAddLectureModal, setShowAddLectureModal] = useState(false);
+  const [lectureTitle, setLectureTitle] = useState('');
+  const [lectureSummary, setLectureSummary] = useState('');
+  const [lectureFileFormat, setLectureFileFormat] = useState<'PDF' | 'DOCX' | 'HTML'>('PDF');
+
+  // New Exam Section Form
+  const [showAddExamSectionModal, setShowAddExamSectionModal] = useState(false);
+  const [sectionTitle, setSectionTitle] = useState('');
+  const [sectionDescription, setSectionDescription] = useState('');
+
+  // New Question Form
+  const [showAddQuestionModal, setShowAddQuestionModal] = useState(false);
+  const [targetQuizId, setTargetQuizId] = useState<string>('');
+  const [questionText, setQuestionText] = useState('');
+  const [questionExplanation, setQuestionExplanation] = useState('');
+  const [questionType, setQuestionType] = useState<'single' | 'multiple'>('single');
+  const [opt1, setOpt1] = useState('');
+  const [opt2, setOpt2] = useState('');
+  const [opt3, setOpt3] = useState('');
+  const [opt4, setOpt4] = useState('');
+  const [correctOptIndex, setCorrectOptIndex] = useState(0);
+  const [selectedCorrectOptions, setSelectedCorrectOptions] = useState<string[]>(['opt-1']);
+
+  const handleCreateDiscipline = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newDisciplineTitle.trim()) return;
+
+    const newId = 'disc-' + Date.now();
+    const created: Discipline = {
+      id: newId,
+      slug: newDisciplineTitle.toLowerCase().replace(/\s+/g, '-'),
+      title: newDisciplineTitle,
+      shortCode: newDisciplineTitle.slice(0, 12).toUpperCase(),
+      iconName: 'book',
+      description: 'Новая дисциплина образовательного портала MedLectures.',
+      academicDepartment: newDisciplineDept || 'Кафедра СЗГМУ им. И. И. Мечникова',
+      lectures: [
+        {
+          id: `l-${Date.now()}-1`,
+          order: 1,
+          title: 'Вводная лекция',
+          subtitle: 'Основные положения и методология',
+          durationMinutes: 45,
+          material: {
+            name: 'Конспект_Вводный.pdf',
+            format: 'PDF',
+            size: '1.2 МБ',
+            url: '/materials/OD_palpation_mechnikov.pdf',
+            summary: 'Вводные материалы по дисциплине.',
+            fullContent: 'Материалы лекции для студентов.'
+          },
+          quiz: {
+            id: `q-${Date.now()}-1`,
+            title: 'Тест к вводной лекции',
+            passingScorePercent: 75,
+            questions: [
+              {
+                id: `qn-${Date.now()}-1`,
+                text: 'Основная цель изучения данной дисциплины?',
+                type: 'single',
+                options: [
+                  { id: 'o1', text: 'Освоение профессиональных врачебных компетенций по ФГОС' },
+                  { id: 'o2', text: 'Формальная сдача отчетности' }
+                ],
+                correctOptionIds: ['o1'],
+                explanation: 'Дисциплина направлена на формирование фундаментальных клинических знаний.'
+              }
+            ]
+          }
+        }
+      ],
+      examSections: [
+        {
+          id: `es-${Date.now()}-1`,
+          order: 1,
+          title: 'Экзаменационный раздел 1',
+          description: 'Вопросы билетов №1-10',
+          material: {
+            name: 'Билеты_Экзамен.pdf',
+            format: 'PDF',
+            size: '2.1 МБ',
+            url: '/materials/OD_palpation_mechnikov.pdf',
+            summary: 'Материалы подготовки к устному ответу.'
+          },
+          quiz: {
+            id: `eq-${Date.now()}-1`,
+            title: 'Тест по разделу 1',
+            passingScorePercent: 80,
+            questions: []
+          }
+        }
+      ],
+      finalCourseQuiz: {
+        id: `fcq-${Date.now()}`,
+        title: `Итоговый тест по курсу ${newDisciplineTitle}`,
+        passingScorePercent: 80,
+        questions: []
+      },
+      finalExamQuiz: {
+        id: `feq-${Date.now()}`,
+        title: `Итоговый экзаменационный тест (${newDisciplineTitle})`,
+        passingScorePercent: 85,
+        questions: []
+      }
+    };
+
+    addDiscipline(created);
+    setSelectedDisciplineId(newId);
+    setNewDisciplineTitle('');
+    setNewDisciplineDept('');
+    setShowAddDisciplineModal(false);
+  };
+
+  const handleCreateLecture = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeDiscipline || !lectureTitle.trim()) return;
+
+    const newOrder = activeDiscipline.lectures.length + 1;
+    const lectureId = `${activeDiscipline.id}-l${Date.now()}`;
+    const quizId = `quiz-${lectureId}`;
+
+    const newLecture: Lecture = {
+      id: lectureId,
+      order: newOrder,
+      title: lectureTitle,
+      subtitle: 'Учебная тема',
+      durationMinutes: 45,
+      material: {
+        name: `Конспект_${lectureTitle.replace(/\s+/g, '_')}.${lectureFileFormat.toLowerCase()}`,
+        format: lectureFileFormat,
+        size: '1.5 МБ',
+        url: '/materials/OD_palpation_mechnikov.pdf',
+        summary: lectureSummary || 'Конспект лекции кафедры.',
+        fullContent: `## ${lectureTitle}\n\n${lectureSummary}\n\nМатериал подготовлен для самостоятельной работы студентов.`
+      },
+      quiz: {
+        id: quizId,
+        title: `Тест: ${lectureTitle}`,
+        passingScorePercent: 75,
+        questions: [
+          {
+            id: `q-${Date.now()}`,
+            text: `Контрольный вопрос по теме: «${lectureTitle}»`,
+            type: 'single',
+            options: [
+              { id: 'opt-a', text: 'Правильный эталонный ответ кафедры' },
+              { id: 'opt-b', text: 'Дистрактор (неверный вариант)' }
+            ],
+            correctOptionIds: ['opt-a'],
+            explanation: 'Эталонный ответ основан на клинических рекомендациях и учебнике кафедры.'
+          }
+        ]
+      }
+    };
+
+    addLecture(activeDiscipline.id, newLecture);
+    setLectureTitle('');
+    setLectureSummary('');
+    setShowAddLectureModal(false);
+  };
+
+  const handleCreateExamSection = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeDiscipline || !sectionTitle.trim()) return;
+
+    const newOrder = activeDiscipline.examSections.length + 1;
+    const sectionId = `${activeDiscipline.id}-es${Date.now()}`;
+    const quizId = `quiz-${sectionId}`;
+
+    const newSection: ExamSection = {
+      id: sectionId,
+      order: newOrder,
+      title: sectionTitle,
+      description: sectionDescription || 'Экзаменационные вопросы и клинические задачи',
+      material: {
+        name: `Билеты_${sectionTitle.replace(/\s+/g, '_')}.pdf`,
+        format: 'PDF',
+        size: '1.8 МБ',
+        url: '/materials/OD_palpation_mechnikov.pdf',
+        summary: sectionDescription || 'Учебный материал к экзамену.'
+      },
+      quiz: {
+        id: quizId,
+        title: `Экзаменационный тест: ${sectionTitle}`,
+        passingScorePercent: 80,
+        questions: [
+          {
+            id: `eq-${Date.now()}`,
+            text: `Экзаменационный вопрос по теме: «${sectionTitle}»`,
+            type: 'single',
+            options: [
+              { id: 'opt-a', text: 'Эталонный ответ кафедры' },
+              { id: 'opt-b', text: 'Неверный вариант ответа' }
+            ],
+            correctOptionIds: ['opt-a'],
+            explanation: 'Ответ регламентирован критериями экзаменационной комиссии кафедры.'
+          }
+        ]
+      }
+    };
+
+    addExamSection(activeDiscipline.id, newSection);
+    setSectionTitle('');
+    setSectionDescription('');
+    setShowAddExamSectionModal(false);
+  };
+
+  const handleAddQuestion = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!targetQuizId || !questionText.trim() || !opt1.trim() || !opt2.trim()) return;
+
+    const options = [
+      { id: 'opt-1', text: opt1 },
+      { id: 'opt-2', text: opt2 },
+      ...(opt3.trim() ? [{ id: 'opt-3', text: opt3 }] : []),
+      ...(opt4.trim() ? [{ id: 'opt-4', text: opt4 }] : [])
+    ];
+
+    let finalCorrect: string[] = [];
+    if (questionType === 'single') {
+      const correctId = options[correctOptIndex]?.id || 'opt-1';
+      finalCorrect = [correctId];
+    } else {
+      finalCorrect = selectedCorrectOptions.filter(id => options.some(o => o.id === id));
+      if (finalCorrect.length === 0) finalCorrect = ['opt-1'];
+    }
+
+    const newQ: Question = {
+      id: `q-custom-${Date.now()}`,
+      text: questionText,
+      type: questionType,
+      options,
+      correctOptionIds: finalCorrect,
+      explanation: questionExplanation || 'Правильный ответ подтвержден кафедрой.'
+    };
+
+    addQuestionToQuiz(targetQuizId, newQ);
+    setQuestionText('');
+    setQuestionExplanation('');
+    setOpt1('');
+    setOpt2('');
+    setOpt3('');
+    setOpt4('');
+    setCorrectOptIndex(0);
+    setSelectedCorrectOptions(['opt-1']);
+    setQuestionType('single');
+    setShowAddQuestionModal(false);
+  };
+
+  return (
+    <div className="w-full max-w-xl mx-auto px-3 pb-16 space-y-4">
+      {/* Top Header */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <div className="w-8 h-8 rounded-btn bg-dark flex items-center justify-center text-orange">
+            <Settings className="w-4 h-4 text-orange" />
+          </div>
+          <div>
+            <h1 className="font-serif-med text-xl sm:text-2xl font-bold text-dark leading-tight">
+              Панель преподавателя
+            </h1>
+            <p className="font-mono-med text-[10px] text-neutral-400 uppercase tracking-wider">
+              Управление курсами СЗГМУ им. И. И. Мечникова
+            </p>
+          </div>
+        </div>
+
+        <button
+          onClick={() => {
+            if (confirm('Сбросить все изменения к исходным университетским данным?')) {
+              resetToDefaults();
+            }
+          }}
+          className="btn-pill bg-neutral-200 hover:bg-neutral-300 text-neutral-700 text-xs font-mono-med flex items-center gap-1.5"
+          title="Сброс к исходным настройкам"
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+          <span>Сброс</span>
+        </button>
+      </div>
+
+      {/* Select Discipline Card */}
+      <div className="bg-white rounded-card p-4 sm:p-5 shadow-med-soft border border-neutral-100/60 space-y-3">
+        <div className="flex items-center justify-between">
+          <label className="font-mono-med text-xs font-bold uppercase tracking-wider text-dark">
+            Выберите дисциплину:
+          </label>
+          <button
+            onClick={() => setShowAddDisciplineModal(true)}
+            className="text-xs text-orange hover:underline font-medium inline-flex items-center gap-1"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Добавить дисциплину</span>
+          </button>
+        </div>
+
+        <select
+          value={selectedDisciplineId}
+          onChange={e => setSelectedDisciplineId(e.target.value)}
+          className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-3 text-xs sm:text-sm text-dark font-medium focus:outline-none focus:border-orange min-h-[44px]"
+        >
+          {disciplines.map(d => (
+            <option key={d.id} value={d.id}>
+              {d.title} ({d.lectures.length} лекций)
+            </option>
+          ))}
+        </select>
+
+        {activeDiscipline && (
+          <p className="text-xs text-neutral-500 font-mono-med">
+            Кафедра: {activeDiscipline.academicDepartment}
+          </p>
+        )}
+      </div>
+
+      {/* Lectures Management */}
+      {activeDiscipline && (
+        <div className="bg-white rounded-card p-4 sm:p-5 shadow-med-soft border border-neutral-100/60 space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="font-serif-med text-lg font-bold text-dark">
+              Лекции дисциплины ({activeDiscipline.lectures.length})
+            </h3>
+            <button
+              onClick={() => setShowAddLectureModal(true)}
+              className="btn-pill bg-orange hover:bg-orange-hover text-white text-xs font-semibold flex items-center gap-1.5 py-1.5 px-3 min-h-[36px]"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Добавить лекцию</span>
+            </button>
+          </div>
+
+          <div className="space-y-2.5">
+            {activeDiscipline.lectures.map((lecture, idx) => (
+              <div
+                key={lecture.id}
+                className="bg-neutral-50 border border-neutral-200/80 rounded-item p-3.5 flex items-center justify-between gap-2"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="font-mono-med text-xs font-bold text-orange shrink-0">
+                    #{lecture.order}
+                  </span>
+                  <div className="min-w-0">
+                    <h4 className="text-xs sm:text-sm font-semibold text-dark truncate">
+                      {lecture.title}
+                    </h4>
+                    <span className="font-mono-med text-[10px] text-neutral-400">
+                      Тест: {lecture.quiz.questions.length} вопр. · {lecture.material.format}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  {/* Reorder Buttons */}
+                  <button
+                    disabled={idx === 0}
+                    onClick={() => reorderLectures(activeDiscipline.id, 'up', idx)}
+                    className="p-1.5 rounded-badge bg-white border border-neutral-200 text-neutral-600 disabled:opacity-30 hover:bg-neutral-100"
+                    title="Переместить выше"
+                  >
+                    <ArrowUp className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    disabled={idx === activeDiscipline.lectures.length - 1}
+                    onClick={() => reorderLectures(activeDiscipline.id, 'down', idx)}
+                    className="p-1.5 rounded-badge bg-white border border-neutral-200 text-neutral-600 disabled:opacity-30 hover:bg-neutral-100"
+                    title="Переместить ниже"
+                  >
+                    <ArrowDown className="w-3.5 h-3.5" />
+                  </button>
+
+                  {/* Add Question to this Quiz */}
+                  <button
+                    onClick={() => {
+                      setTargetQuizId(lecture.quiz.id);
+                      setShowAddQuestionModal(true);
+                    }}
+                    className="p-1.5 rounded-badge bg-white border border-neutral-200 text-orange hover:bg-orange-light"
+                    title="Добавить вопрос к тесту лекции"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5" />
+                  </button>
+
+                  {/* Delete Lecture */}
+                  <button
+                    onClick={() => {
+                      if (confirm(`Удалить лекцию "${lecture.title}"?`)) {
+                        deleteLecture(activeDiscipline.id, lecture.id);
+                      }
+                    }}
+                    className="p-1.5 rounded-badge bg-white border border-neutral-200 text-red-500 hover:bg-red-50"
+                    title="Удалить лекцию"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Exam Sections Management (TZ Section 6: порядок разделов можно менять) */}
+      {activeDiscipline && (
+        <div className="bg-white rounded-card p-4 sm:p-5 shadow-med-soft border border-neutral-100/60 space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="font-serif-med text-lg font-bold text-dark">
+              Экзаменационные разделы ({activeDiscipline.examSections.length})
+            </h3>
+            <button
+              onClick={() => setShowAddExamSectionModal(true)}
+              className="btn-pill bg-orange hover:bg-orange-hover text-white text-xs font-semibold flex items-center gap-1.5 py-1.5 px-3 min-h-[36px]"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Добавить раздел</span>
+            </button>
+          </div>
+
+          <div className="space-y-2.5">
+            {activeDiscipline.examSections.map((section, idx) => (
+              <div
+                key={section.id}
+                className="bg-neutral-50 border border-neutral-200/80 rounded-item p-3.5 flex items-center justify-between gap-2"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="font-mono-med text-xs font-bold text-orange shrink-0">
+                    #{section.order}
+                  </span>
+                  <div className="min-w-0">
+                    <h4 className="text-xs sm:text-sm font-semibold text-dark truncate">
+                      {section.title}
+                    </h4>
+                    <span className="font-mono-med text-[10px] text-neutral-400">
+                      Тест: {section.quiz.questions.length} вопр. · {section.material.format}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  {/* Reorder Buttons */}
+                  <button
+                    disabled={idx === 0}
+                    onClick={() => reorderExamSections(activeDiscipline.id, 'up', idx)}
+                    className="p-1.5 rounded-badge bg-white border border-neutral-200 text-neutral-600 disabled:opacity-30 hover:bg-neutral-100"
+                    title="Переместить выше"
+                  >
+                    <ArrowUp className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    disabled={idx === activeDiscipline.examSections.length - 1}
+                    onClick={() => reorderExamSections(activeDiscipline.id, 'down', idx)}
+                    className="p-1.5 rounded-badge bg-white border border-neutral-200 text-neutral-600 disabled:opacity-30 hover:bg-neutral-100"
+                    title="Переместить ниже"
+                  >
+                    <ArrowDown className="w-3.5 h-3.5" />
+                  </button>
+
+                  {/* Add Question to this Exam Quiz */}
+                  <button
+                    onClick={() => {
+                      setTargetQuizId(section.quiz.id);
+                      setShowAddQuestionModal(true);
+                    }}
+                    className="p-1.5 rounded-badge bg-white border border-neutral-200 text-orange hover:bg-orange-light"
+                    title="Добавить вопрос к тесту раздела"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5" />
+                  </button>
+
+                  {/* Delete Section */}
+                  <button
+                    onClick={() => {
+                      if (confirm(`Удалить экзаменационный раздел "${section.title}"?`)) {
+                        deleteExamSection(activeDiscipline.id, section.id);
+                      }
+                    }}
+                    className="p-1.5 rounded-badge bg-white border border-neutral-200 text-red-500 hover:bg-red-50"
+                    title="Удалить раздел"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Final Course Quiz Management (TZ Section 6: выбор вопросов итогового теста) */}
+      {activeDiscipline && (
+        <div className="bg-dark text-white rounded-hero p-5 sm:p-6 shadow-med-soft space-y-3.5">
+          <div className="flex items-center justify-between">
+            <span className="font-mono-med text-[10px] sm:text-[11px] font-bold text-orange uppercase tracking-wider">
+              ФИНАЛЬНЫЙ ТЕСТ КУРСА (ТЗ РАЗДЕЛ 6)
+            </span>
+            <span className="font-mono-med text-xs text-neutral-400">
+              {activeDiscipline.finalCourseQuiz.questions.length} вопросов
+            </span>
+          </div>
+
+          <h3 className="font-serif-med text-lg sm:text-xl font-bold leading-snug">
+            {activeDiscipline.finalCourseQuiz.title}
+          </h3>
+
+          <p className="text-xs text-neutral-300 leading-relaxed">
+            Вы можете сформировать итоговый тест автоматически из всех вопросов лекционного курса или добавить индивидуальные вопросы кафедры.
+          </p>
+
+          <div className="flex flex-col sm:flex-row gap-2 pt-1">
+            <button
+              onClick={() => {
+                generateFinalCourseQuiz(activeDiscipline.id);
+                alert(`Итоговый тест сформирован! Всего вопросов: ${activeDiscipline.lectures.flatMap(l => l.quiz.questions).length}`);
+              }}
+              className="btn-pill bg-orange hover:bg-orange-hover text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-sm flex-1"
+            >
+              <Sparkles className="w-4 h-4" />
+              <span>Объединить все вопросы лекций</span>
+            </button>
+
+            <button
+              onClick={() => {
+                setTargetQuizId(activeDiscipline.finalCourseQuiz.id);
+                setShowAddQuestionModal(true);
+              }}
+              className="btn-pill bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-medium flex items-center justify-center gap-2 border border-neutral-700 flex-1"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Добавить свой вопрос</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Add Discipline */}
+      {showAddDisciplineModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-card p-6 w-full max-w-md shadow-float space-y-4">
+            <h3 className="font-serif-med text-lg font-bold text-dark">
+              Новая дисциплина
+            </h3>
+            <form onSubmit={handleCreateDiscipline} className="space-y-3">
+              <div>
+                <label className="text-xs font-mono-med text-neutral-500 uppercase">Название:</label>
+                <input
+                  type="text"
+                  required
+                  value={newDisciplineTitle}
+                  onChange={e => setNewDisciplineTitle(e.target.value)}
+                  placeholder="например, Эндокринология"
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 text-xs text-dark mt-1 focus:border-orange focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-mono-med text-neutral-500 uppercase">Кафедра:</label>
+                <input
+                  type="text"
+                  value={newDisciplineDept}
+                  onChange={e => setNewDisciplineDept(e.target.value)}
+                  placeholder="Кафедра внутренних болезней №1"
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 text-xs text-dark mt-1 focus:border-orange focus:outline-none"
+                />
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddDisciplineModal(false)}
+                  className="flex-1 btn-pill bg-neutral-200 text-dark text-xs"
+                >
+                  Отмена
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 btn-pill bg-orange text-white text-xs font-semibold"
+                >
+                  Создать
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Add Lecture */}
+      {showAddLectureModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-card p-6 w-full max-w-md shadow-float space-y-4">
+            <h3 className="font-serif-med text-lg font-bold text-dark">
+              Добавить лекцию в курс
+            </h3>
+            <form onSubmit={handleCreateLecture} className="space-y-3">
+              <div>
+                <label className="text-xs font-mono-med text-neutral-500 uppercase">Название темы:</label>
+                <input
+                  type="text"
+                  required
+                  value={lectureTitle}
+                  onChange={e => setLectureTitle(e.target.value)}
+                  placeholder="например, Острая сердечная недостаточность"
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 text-xs text-dark mt-1 focus:border-orange focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-mono-med text-neutral-500 uppercase">Краткий конспект / тезисы:</label>
+                <textarea
+                  rows={3}
+                  value={lectureSummary}
+                  onChange={e => setLectureSummary(e.target.value)}
+                  placeholder="Основные патогенетические механизмы, критерии диагностики и клинические проявления..."
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 text-xs text-dark mt-1 focus:border-orange focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-mono-med text-neutral-500 uppercase">Формат файла:</label>
+                <select
+                  value={lectureFileFormat}
+                  onChange={e => setLectureFileFormat(e.target.value as any)}
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 text-xs text-dark mt-1 focus:border-orange focus:outline-none"
+                >
+                  <option value="PDF">PDF (рекомендуется)</option>
+                  <option value="DOCX">DOCX</option>
+                  <option value="HTML">HTML</option>
+                </select>
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddLectureModal(false)}
+                  className="flex-1 btn-pill bg-neutral-200 text-dark text-xs"
+                >
+                  Отмена
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 btn-pill bg-orange text-white text-xs font-semibold"
+                >
+                  Сохранить
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Add Exam Section */}
+      {showAddExamSectionModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-card p-6 w-full max-w-md shadow-float space-y-4">
+            <h3 className="font-serif-med text-lg font-bold text-dark">
+              Добавить экзаменационный раздел
+            </h3>
+            <form onSubmit={handleCreateExamSection} className="space-y-3">
+              <div>
+                <label className="text-xs font-mono-med text-neutral-500 uppercase">Название раздела:</label>
+                <input
+                  type="text"
+                  required
+                  value={sectionTitle}
+                  onChange={e => setSectionTitle(e.target.value)}
+                  placeholder="например, Патология миокарда и сосудов"
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 text-xs text-dark mt-1 focus:border-orange focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-mono-med text-neutral-500 uppercase">Описание / билеты:</label>
+                <textarea
+                  rows={3}
+                  value={sectionDescription}
+                  onChange={e => setSectionDescription(e.target.value)}
+                  placeholder="Билеты №1-15, типовые клинические кейсы и ситуационные задачи..."
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 text-xs text-dark mt-1 focus:border-orange focus:outline-none"
+                />
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddExamSectionModal(false)}
+                  className="flex-1 btn-pill bg-neutral-200 text-dark text-xs"
+                >
+                  Отмена
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 btn-pill bg-orange text-white text-xs font-semibold"
+                >
+                  Создать раздел
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Add Question to Quiz */}
+      {showAddQuestionModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-card p-6 w-full max-w-md shadow-float space-y-4 max-h-[90vh] overflow-y-auto">
+            <h3 className="font-serif-med text-lg font-bold text-dark">
+              Добавить вопрос к тестированию
+            </h3>
+            <form onSubmit={handleAddQuestion} className="space-y-3">
+              <div>
+                <label className="text-xs font-mono-med text-neutral-500 uppercase">Тип вопроса:</label>
+                <div className="grid grid-cols-2 gap-2 mt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuestionType('single');
+                      setSelectedCorrectOptions(['opt-1']);
+                    }}
+                    className={`btn-pill py-2 text-xs font-medium min-h-[38px] ${
+                      questionType === 'single' ? 'bg-orange text-white' : 'bg-neutral-100 text-neutral-700'
+                    }`}
+                  >
+                    Один верный ответ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQuestionType('multiple')}
+                    className={`btn-pill py-2 text-xs font-medium min-h-[38px] ${
+                      questionType === 'multiple' ? 'bg-orange text-white' : 'bg-neutral-100 text-neutral-700'
+                    }`}
+                  >
+                    Несколько ответов
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-mono-med text-neutral-500 uppercase">Формулировка вопроса:</label>
+                <textarea
+                  required
+                  rows={2}
+                  value={questionText}
+                  onChange={e => setQuestionText(e.target.value)}
+                  placeholder="Какой фактор вызывает..."
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 text-xs text-dark mt-1 focus:border-orange focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-mono-med text-neutral-500 uppercase">
+                  Варианты ответов ({questionType === 'single' ? 'отметьте радиокнопкой верный' : 'отметьте чекбоксами верные'}):
+                </label>
+                <div className="space-y-2 mt-1">
+                  {[
+                    { id: 'opt-1', val: opt1, setVal: setOpt1, ph: 'Вариант 1 (обязательно)' },
+                    { id: 'opt-2', val: opt2, setVal: setOpt2, ph: 'Вариант 2 (обязательно)' },
+                    { id: 'opt-3', val: opt3, setVal: setOpt3, ph: 'Вариант 3 (необязательно)' },
+                    { id: 'opt-4', val: opt4, setVal: setOpt4, ph: 'Вариант 4 (необязательно)' }
+                  ].map((opt, i) => (
+                    <div key={opt.id} className="flex items-center gap-2">
+                      {questionType === 'single' ? (
+                        <input
+                          type="radio"
+                          name="correct-opt"
+                          checked={correctOptIndex === i}
+                          onChange={() => setCorrectOptIndex(i)}
+                          className="w-4 h-4 text-orange focus:ring-orange"
+                        />
+                      ) : (
+                        <input
+                          type="checkbox"
+                          checked={selectedCorrectOptions.includes(opt.id)}
+                          onChange={() => {
+                            setSelectedCorrectOptions(prev =>
+                              prev.includes(opt.id)
+                                ? prev.filter(x => x !== opt.id)
+                                : [...prev, opt.id]
+                            );
+                          }}
+                          className="w-4 h-4 text-orange rounded focus:ring-orange"
+                        />
+                      )}
+                      <input
+                        type="text"
+                        required={i < 2}
+                        placeholder={opt.ph}
+                        value={opt.val}
+                        onChange={e => opt.setVal(e.target.value)}
+                        className="flex-1 bg-neutral-50 border border-neutral-200 rounded-btn p-2 text-xs text-dark focus:border-orange focus:outline-none"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-mono-med text-neutral-500 uppercase">Обоснование кафедры:</label>
+                <input
+                  type="text"
+                  value={questionExplanation}
+                  onChange={e => setQuestionExplanation(e.target.value)}
+                  placeholder="Объяснение для разбора ошибок..."
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 text-xs text-dark mt-1 focus:border-orange focus:outline-none"
+                />
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddQuestionModal(false)}
+                  className="flex-1 btn-pill bg-neutral-200 text-dark text-xs"
+                >
+                  Отмена
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 btn-pill bg-orange text-white text-xs font-semibold"
+                >
+                  Добавить вопрос
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

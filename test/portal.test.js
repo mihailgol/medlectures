@@ -1,0 +1,265 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+// 1. Data Integrity Test
+test('Data Integrity: 8 medical disciplines exist with required fields', async () => {
+  const { initialDisciplines } = await import('../src/data/initialData.ts');
+
+  assert.equal(initialDisciplines.length, 8, 'Must have exactly 8 disciplines as required by TZ');
+
+  for (const disc of initialDisciplines) {
+    assert.ok(disc.id, 'Discipline must have id');
+    assert.ok(disc.title, 'Discipline must have title');
+    assert.ok(disc.academicDepartment, 'Discipline must have academicDepartment');
+    assert.ok(disc.lectures.length > 0, `Discipline ${disc.title} must have at least one lecture`);
+    assert.ok(disc.examSections.length > 0, `Discipline ${disc.title} must have at least one exam section`);
+    assert.ok(disc.finalCourseQuiz, `Discipline ${disc.title} must have finalCourseQuiz`);
+    assert.ok(disc.finalExamQuiz, `Discipline ${disc.title} must have finalExamQuiz`);
+
+    for (const lec of disc.lectures) {
+      assert.ok(lec.id, 'Lecture must have id');
+      assert.ok(lec.title, 'Lecture must have title');
+      assert.ok(lec.material, 'Lecture must have material');
+      assert.ok(lec.material.name, 'Lecture material must have file name');
+      assert.ok(lec.material.format, 'Lecture material must have format');
+      assert.ok(lec.quiz, 'Lecture must have quiz');
+      assert.ok(lec.quiz.questions.length > 0, `Lecture ${lec.title} quiz must have questions`);
+
+      for (const q of lec.quiz.questions) {
+        assert.ok(q.id, 'Question must have id');
+        assert.ok(q.text, 'Question must have text');
+        assert.ok(q.options.length >= 2, 'Question must have at least 2 options');
+        assert.ok(q.correctOptionIds.length >= 1, 'Question must have at least 1 correct option');
+        assert.ok(q.explanation, 'Question must have department explanation');
+      }
+    }
+  }
+});
+
+// 2. Quiz Scoring and Threshold Logic & Edge Cases
+test('Quiz Logic: Correct evaluation, passing score thresholds, and empty inputs', () => {
+  const sampleQuestions = [
+    {
+      id: 'q1',
+      text: 'Single choice question',
+      type: 'single',
+      options: [{ id: 'opt-a', text: 'A' }, { id: 'opt-b', text: 'B' }],
+      correctOptionIds: ['opt-a'],
+      explanation: 'Explanation A'
+    },
+    {
+      id: 'q2',
+      text: 'Multiple choice question',
+      type: 'multiple',
+      options: [{ id: 'opt-1', text: '1' }, { id: 'opt-2', text: '2' }, { id: 'opt-3', text: '3' }],
+      correctOptionIds: ['opt-1', 'opt-2'],
+      explanation: 'Explanation 1 & 2'
+    },
+    {
+      id: 'q3',
+      text: 'Question 3',
+      type: 'single',
+      options: [{ id: 'x', text: 'X' }, { id: 'y', text: 'Y' }],
+      correctOptionIds: ['x'],
+      explanation: 'Explanation X'
+    }
+  ];
+
+  const calculateScore = (questions, selectedAnswers) => {
+    let score = 0;
+    questions.forEach(q => {
+      const userAnswers = selectedAnswers[q.id] || [];
+      const isCorrect =
+        userAnswers.length === q.correctOptionIds.length &&
+        userAnswers.every(id => q.correctOptionIds.includes(id));
+      if (isCorrect) score += 1;
+    });
+    const maxScore = Math.max(1, questions.length);
+    const percentage = Math.round((score / maxScore) * 100);
+    const passed = percentage >= 70;
+    return { score, maxScore: questions.length, percentage, passed };
+  };
+
+  // Case 1: 3 out of 3 = 100% -> passed
+  const r1 = calculateScore(sampleQuestions, {
+    q1: ['opt-a'],
+    q2: ['opt-1', 'opt-2'],
+    q3: ['x']
+  });
+  assert.equal(r1.score, 3);
+  assert.equal(r1.percentage, 100);
+  assert.equal(r1.passed, true);
+
+  // Case 2: 2 out of 3 = 67% -> failed (< 70%)
+  const r2 = calculateScore(sampleQuestions, {
+    q1: ['opt-a'],
+    q2: ['opt-1', 'opt-2'],
+    q3: ['y']
+  });
+  assert.equal(r2.score, 2);
+  assert.equal(r2.percentage, 67);
+  assert.equal(r2.passed, false);
+
+  // Case 3: Empty inputs
+  const rEmpty = calculateScore(sampleQuestions, {});
+  assert.equal(rEmpty.score, 0);
+  assert.equal(rEmpty.percentage, 0);
+  assert.equal(rEmpty.passed, false);
+
+  // Case 4: Multiple choice with extra wrong answer
+  const rExtra = calculateScore(sampleQuestions, {
+    q1: ['opt-a'],
+    q2: ['opt-1', 'opt-2', 'opt-3'], // extra opt-3
+    q3: ['x']
+  });
+  assert.equal(rExtra.score, 2);
+  assert.equal(rExtra.percentage, 67);
+  assert.equal(rExtra.passed, false);
+});
+
+// 3. Sequential Progression & Locking Logic
+test('Sequential Progression: Strict locking, note viewing, and final test unlocks', () => {
+  const isLectureUnlocked = (lectureOrder, prevQuizPassed, strictLocking) => {
+    if (!strictLocking) return true;
+    if (lectureOrder === 1) return true;
+    return Boolean(prevQuizPassed);
+  };
+
+  const isLectureQuizUnlocked = (hasViewedNotes, strictLocking) => {
+    if (!strictLocking) return true;
+    return Boolean(hasViewedNotes);
+  };
+
+  const isFinalCourseUnlocked = (allLecturesPassed, strictLocking) => {
+    if (!strictLocking) return true;
+    return Boolean(allLecturesPassed);
+  };
+
+  // Open mode checks
+  assert.equal(isLectureUnlocked(4, false, false), true);
+  assert.equal(isLectureQuizUnlocked(false, false), true);
+  assert.equal(isFinalCourseUnlocked(false, false), true);
+
+  // Strict mode checks
+  assert.equal(isLectureUnlocked(1, false, true), true, 'Lecture 1 always unlocked');
+  assert.equal(isLectureUnlocked(2, false, true), false, 'Lecture 2 locked if 1 failed');
+  assert.equal(isLectureUnlocked(2, true, true), true, 'Lecture 2 unlocked when 1 passed');
+  assert.equal(isLectureQuizUnlocked(false, true), false, 'Quiz locked until notes viewed');
+  assert.equal(isLectureQuizUnlocked(true, true), true, 'Quiz unlocked when notes viewed');
+  assert.equal(isFinalCourseUnlocked(false, true), false, 'Final course test locked if lectures not all passed');
+  assert.equal(isFinalCourseUnlocked(true, true), true, 'Final course test unlocked when all lectures passed');
+});
+
+// 4. Admin operations and boundaries
+test('Admin Logic: Reordering boundaries and array mutations', () => {
+  const lectures = [
+    { id: 'l1', order: 1, title: 'Lecture 1' },
+    { id: 'l2', order: 2, title: 'Lecture 2' },
+    { id: 'l3', order: 3, title: 'Lecture 3' }
+  ];
+
+  const reorder = (list, direction, index) => {
+    const copy = [...list];
+    const target = direction === 'up' ? index - 1 : index + 1;
+    if (target < 0 || target >= copy.length) return copy;
+    const temp = copy[index];
+    copy[index] = copy[target];
+    copy[target] = temp;
+    return copy.map((item, idx) => ({ ...item, order: idx + 1 }));
+  };
+
+  // Boundary 1: Moving top item UP should be a no-op
+  const topUp = reorder(lectures, 'up', 0);
+  assert.deepEqual(topUp, lectures, 'Moving top item up should not alter list');
+
+  // Boundary 2: Moving bottom item DOWN should be a no-op
+  const bottomDown = reorder(lectures, 'down', 2);
+  assert.deepEqual(bottomDown, lectures, 'Moving bottom item down should not alter list');
+
+  // Valid move: Item 2 UP
+  const midUp = reorder(lectures, 'up', 1);
+  assert.equal(midUp[0].id, 'l2');
+  assert.equal(midUp[0].order, 1);
+  assert.equal(midUp[1].id, 'l1');
+  assert.equal(midUp[1].order, 2);
+});
+
+// 5. User Profile Idempotency
+test('User Profile: Idempotent operations for viewed notes and unlocked lectures', () => {
+  let profile = {
+    viewedNotes: ['physio-l1'],
+    unlockedLectures: ['physio-l1']
+  };
+
+  const markViewed = (currentProfile, lectureId) => {
+    if (currentProfile.viewedNotes.includes(lectureId)) return currentProfile;
+    return { ...currentProfile, viewedNotes: [...currentProfile.viewedNotes, lectureId] };
+  };
+
+  // Idempotent call
+  const afterSecondView = markViewed(profile, 'physio-l1');
+  assert.equal(afterSecondView.viewedNotes.length, 1, 'Should not duplicate already viewed lecture ID');
+
+  // New lecture
+  const afterNewView = markViewed(profile, 'physio-l2');
+  assert.equal(afterNewView.viewedNotes.length, 2);
+  assert.ok(afterNewView.viewedNotes.includes('physio-l2'));
+});
+
+// 6. Exam Sections & Final Course Quiz Pooling (TZ Section 6)
+test('Admin Logic: Exam section reordering & final quiz pooling from lectures', () => {
+  const sections = [
+    { id: 's1', order: 1, title: 'Section 1' },
+    { id: 's2', order: 2, title: 'Section 2' }
+  ];
+
+  const reorderSections = (list, direction, index) => {
+    const copy = [...list];
+    const target = direction === 'up' ? index - 1 : index + 1;
+    if (target < 0 || target >= copy.length) return copy;
+    const temp = copy[index];
+    copy[index] = copy[target];
+    copy[target] = temp;
+    return copy.map((item, idx) => ({ ...item, order: idx + 1 }));
+  };
+
+  const reordered = reorderSections(sections, 'down', 0);
+  assert.equal(reordered[0].id, 's2');
+  assert.equal(reordered[0].order, 1);
+  assert.equal(reordered[1].id, 's1');
+  assert.equal(reordered[1].order, 2);
+
+  // Pool questions from lectures
+  const mockLectures = [
+    { quiz: { questions: [{ id: 'q1' }, { id: 'q2' }] } },
+    { quiz: { questions: [{ id: 'q3' }] } }
+  ];
+  const pooled = mockLectures.flatMap(l => l.quiz.questions);
+  assert.equal(pooled.length, 3, 'Should combine all questions from lectures into final quiz');
+  assert.deepEqual(pooled.map(q => q.id), ['q1', 'q2', 'q3']);
+});
+
+// 7. Next Lecture Navigation (TZ Page 5: переход к следующей лекции)
+test('Sequential Progression: Next lecture resolution', () => {
+  const lectures = [
+    { id: 'l1', order: 1, title: 'Lecture 1' },
+    { id: 'l2', order: 2, title: 'Lecture 2' },
+    { id: 'l3', order: 3, title: 'Lecture 3' }
+  ];
+
+  const getNext = (list, currentId) => {
+    const current = list.find(l => l.id === currentId);
+    if (!current) return null;
+    return list.find(l => l.order === current.order + 1) || null;
+  };
+
+  const nextAfter1 = getNext(lectures, 'l1');
+  assert.equal(nextAfter1?.id, 'l2');
+  assert.equal(nextAfter1?.order, 2);
+
+  const nextAfter2 = getNext(lectures, 'l2');
+  assert.equal(nextAfter2?.id, 'l3');
+
+  const nextAfter3 = getNext(lectures, 'l3');
+  assert.equal(nextAfter3, null, 'Last lecture must return null indicating course completion');
+});

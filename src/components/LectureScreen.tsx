@@ -1,0 +1,595 @@
+import React, { useState, useEffect } from 'react';
+import { useApp } from '../context/AppContext';
+import { 
+  ChevronLeft, 
+  FileText, 
+  Download, 
+  Check,
+  CheckCircle2, 
+  XCircle, 
+  ArrowRight, 
+  RefreshCw, 
+  ExternalLink,
+  Award,
+  BookOpen
+} from 'lucide-react';
+import { Question } from '../types';
+
+export const LectureScreen: React.FC = () => {
+  const { 
+    activeDiscipline, 
+    activeLecture, 
+    activeExamSection, 
+    activeQuiz, 
+    activeQuizContext, 
+    lectureStep, 
+    setLectureStep, 
+    navigateTo, 
+    selectLecture, 
+    submitQuizResult,
+    markNoteViewed,
+    profile,
+    getNextLecture,
+    startFinalCourseTest
+  } = useApp();
+
+  // Test state
+  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+  const [selectedAnswers, setSelectedAnswers] = useState<Record<string, string[]>>({});
+  const [isSubmitted, setIsSubmitted] = useState(false);
+  const [testResult, setTestResult] = useState<{
+    score: number;
+    maxScore: number;
+    percentage: number;
+    passed: boolean;
+  } | null>(null);
+
+  // Auto-mark note viewed when user visits step 1
+  useEffect(() => {
+    if (activeLecture && lectureStep === 1) {
+      markNoteViewed(activeLecture.id);
+    }
+  }, [activeLecture, lectureStep]);
+
+  // Reset quiz state when active quiz changes
+  useEffect(() => {
+    setCurrentQuestionIndex(0);
+    setSelectedAnswers({});
+    setIsSubmitted(false);
+    setTestResult(null);
+  }, [activeQuiz?.id]);
+
+  if (!activeDiscipline) {
+    return (
+      <div className="w-full max-w-xl mx-auto px-3 py-12 text-center">
+        <p className="text-neutral-500 mb-4">Материал не найден</p>
+        <button
+          onClick={() => navigateTo('home')}
+          className="btn-pill bg-dark text-white text-xs font-mono-med"
+        >
+          На главную
+        </button>
+      </div>
+    );
+  }
+
+  // Determine current context metadata
+  let titlePrefix = 'Лекция';
+  let titleSuffix = '';
+  let topTag = activeDiscipline.shortCode || activeDiscipline.title;
+  let topStepTag = '';
+  let material = activeLecture?.material || activeExamSection?.material;
+
+  if (activeQuizContext === 'lecture' && activeLecture) {
+    titlePrefix = `Лекция ${activeLecture.order}`;
+    titleSuffix = activeLecture.title;
+    topStepTag = `ЛЕКЦИЯ ${activeLecture.order}`;
+  } else if (activeQuizContext === 'examSection' && activeExamSection) {
+    titlePrefix = `Раздел ${activeExamSection.order}`;
+    titleSuffix = activeExamSection.title;
+    topStepTag = `РАЗДЕЛ ${activeExamSection.order}`;
+  } else if (activeQuizContext === 'finalCourse') {
+    titlePrefix = 'Финальный тест';
+    titleSuffix = 'по всему лекционному курсу';
+    topStepTag = 'ФИНАЛ КУРСА';
+  } else if (activeQuizContext === 'finalExam') {
+    titlePrefix = 'Государственный экзамен';
+    titleSuffix = 'по всей дисциплине';
+    topStepTag = 'ЭКЗАМЕН';
+  }
+
+  // Quiz handling
+  const questions = activeQuiz?.questions || [];
+  const currentQuestion: Question | undefined = questions[currentQuestionIndex];
+
+  const handleOptionToggle = (optionId: string) => {
+    if (isSubmitted || !currentQuestion) return;
+
+    if (currentQuestion.type === 'single') {
+      setSelectedAnswers(prev => ({
+        ...prev,
+        [currentQuestion.id]: [optionId]
+      }));
+    } else {
+      const currentSelected = selectedAnswers[currentQuestion.id] || [];
+      const updated = currentSelected.includes(optionId)
+        ? currentSelected.filter(id => id !== optionId)
+        : [...currentSelected, optionId];
+      setSelectedAnswers(prev => ({
+        ...prev,
+        [currentQuestion.id]: updated
+      }));
+    }
+  };
+
+  const handleNextOrFinish = () => {
+    if (!currentQuestion) return;
+    const currentSelected = selectedAnswers[currentQuestion.id] || [];
+    if (currentSelected.length === 0) return; // must select answer
+
+    if (currentQuestionIndex < questions.length - 1) {
+      setCurrentQuestionIndex(prev => prev + 1);
+    } else {
+      // Calculate score
+      let score = 0;
+      questions.forEach(q => {
+        const userAnswers = selectedAnswers[q.id] || [];
+        const isCorrect =
+          userAnswers.length === q.correctOptionIds.length &&
+          userAnswers.every(id => q.correctOptionIds.includes(id));
+        if (isCorrect) score += 1;
+      });
+
+      if (activeQuiz) {
+        const res = submitQuizResult(activeQuiz.id, score, questions.length, selectedAnswers);
+        setTestResult(res);
+        setIsSubmitted(true);
+      }
+    }
+  };
+
+  const restartTest = () => {
+    setCurrentQuestionIndex(0);
+    setSelectedAnswers({});
+    setIsSubmitted(false);
+    setTestResult(null);
+  };
+
+  return (
+    <div className="w-full max-w-xl mx-auto px-3 pb-16 space-y-4">
+      {/* 1. Top Bar */}
+      <div className="flex items-center justify-between">
+        <button
+          onClick={() => navigateTo('discipline')}
+          className="btn-pill bg-dark hover:bg-neutral-800 text-white text-xs font-mono-med flex items-center gap-1.5 shadow-med-soft uppercase"
+        >
+          <ChevronLeft className="w-4 h-4" />
+          <span>{topTag}</span>
+        </button>
+
+        <span className="font-mono-med text-xs tracking-wider text-neutral-500 uppercase font-bold">
+          {topStepTag}
+        </span>
+      </div>
+
+      {/* 2. Main Title */}
+      <div className="px-1">
+        <h1 className="font-serif-med text-2xl sm:text-3xl font-bold text-dark leading-tight">
+          {titlePrefix} · <span className="text-orange italic font-normal">{titleSuffix}</span>
+        </h1>
+      </div>
+
+      {/* 3. Steps Pill Indicator (1. Конспект / 2. Тест) */}
+      {material && activeQuiz && (
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            onClick={() => setLectureStep(1)}
+            className={`btn-pill text-xs font-mono-med font-bold tracking-wider uppercase transition-all ${
+              lectureStep === 1
+                ? 'bg-dark text-white shadow-sm'
+                : 'bg-white text-neutral-600 hover:text-dark border border-neutral-200 shadow-med-soft'
+            }`}
+          >
+            1 · Конспект
+          </button>
+
+          <button
+            onClick={() => setLectureStep(2)}
+            className={`btn-pill text-xs font-mono-med font-bold tracking-wider uppercase transition-all ${
+              lectureStep === 2
+                ? 'bg-orange text-white shadow-sm'
+                : 'bg-white text-neutral-600 hover:text-dark border border-neutral-200 shadow-med-soft'
+            }`}
+          >
+            2 · Тест
+          </button>
+        </div>
+      )}
+
+      {/* STEP 1: КОНСПЕКТ */}
+      {lectureStep === 1 && material && (
+        <div className="space-y-4">
+          {/* File Card (Page 5 mockup style) */}
+          <div className="bg-white rounded-card p-4 sm:p-5 flex items-center justify-between shadow-med-soft border border-neutral-100/60">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-12 h-12 rounded-btn bg-dark flex items-center justify-center text-orange shrink-0 shadow-sm">
+                <FileText className="w-6 h-6 text-orange" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="font-semibold text-sm sm:text-base text-dark truncate">
+                  Конспект лекции
+                </h3>
+                <div className="font-mono-med text-[11px] text-neutral-400 uppercase tracking-wider mt-0.5">
+                  ФАЙЛ · {material.format}, {material.size}
+                </div>
+              </div>
+            </div>
+
+            {/* Download Button (Orange tile 14-16px radius) */}
+            <a
+              href={material.url || '#'}
+              download={material.name}
+              target="_blank"
+              rel="noreferrer"
+              className="w-11 h-11 rounded-btn bg-orange hover:bg-orange-hover text-white flex items-center justify-center transition-colors shadow-sm shrink-0"
+              title="Скачать файл конспекта"
+            >
+              <Download className="w-5 h-5" />
+            </a>
+          </div>
+
+          {/* Embedded Structured Reading View */}
+          <div className="bg-white rounded-card p-5 sm:p-6 shadow-med-soft border border-neutral-100/60 space-y-4">
+            <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
+              <div className="flex items-center gap-2">
+                <BookOpen className="w-4 h-4 text-orange" />
+                <span className="font-mono-med text-xs font-bold uppercase tracking-wider text-dark">
+                  Учебный материал кафедры
+                </span>
+              </div>
+              {material.url && (
+                <a
+                  href={material.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-xs text-orange hover:underline inline-flex items-center gap-1 font-medium"
+                >
+                  <span>Оригинал</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
+            </div>
+
+            <div className="text-xs sm:text-sm text-neutral-700 leading-relaxed space-y-3">
+              <p className="font-medium text-dark bg-neutral-50 p-3 rounded-item border border-neutral-100">
+                {material.summary}
+              </p>
+
+              {material.fullContent && (
+                <div className="prose prose-sm max-w-none text-neutral-700 whitespace-pre-line font-normal">
+                  {material.fullContent}
+                </div>
+              )}
+            </div>
+
+            {/* Action CTA to Proceed to Test */}
+            <div className="pt-3 border-t border-neutral-100">
+              <button
+                onClick={() => setLectureStep(2)}
+                className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-sm"
+              >
+                <span>Перейти к тестированию по лекции</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* STEP 2: ТЕСТ ПО ЛЕКЦИИ */}
+      {lectureStep === 2 && activeQuiz && (
+        <div className="space-y-4">
+          {/* File Card at top of Step 2 (matching Page 5 mockup) */}
+          {material && (
+            <div className="bg-white rounded-card p-4 sm:p-5 flex items-center justify-between shadow-med-soft border border-neutral-100/60">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-12 h-12 rounded-btn bg-dark flex items-center justify-center text-orange shrink-0 shadow-sm">
+                  <FileText className="w-6 h-6 text-orange" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="font-semibold text-sm sm:text-base text-dark truncate">
+                    Конспект лекции
+                  </h3>
+                  <div className="font-mono-med text-[11px] text-neutral-400 uppercase tracking-wider mt-0.5">
+                    ФАЙЛ · {material.format}, {material.size}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setLectureStep(1)}
+                  className="btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark border border-neutral-200 text-xs py-2 px-3 min-h-[38px]"
+                  title="Открыть конспект"
+                >
+                  Читать
+                </button>
+                <a
+                  href={material.url || '#'}
+                  download={material.name}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-10 h-10 rounded-btn bg-orange hover:bg-orange-hover text-white flex items-center justify-center transition-colors shadow-sm shrink-0"
+                  title="Скачать файл конспекта"
+                >
+                  <Download className="w-4 h-4" />
+                </a>
+              </div>
+            </div>
+          )}
+
+          {!isSubmitted ? (
+            /* Active Test Card (28px radius, dark #1B1B1B) */
+            <>
+              <div className="bg-dark text-white rounded-hero p-5 sm:p-7 shadow-med-soft space-y-5">
+                {/* Header row */}
+                <div className="flex items-center justify-between font-mono-med text-[11px]">
+                  <span className="text-orange font-bold uppercase tracking-wider">
+                    {activeQuiz.title}
+                  </span>
+                  <span className="text-neutral-400 font-semibold tracking-wider">
+                    ВОПРОС {currentQuestionIndex + 1} / {questions.length}
+                  </span>
+                </div>
+
+                {/* Progress bar */}
+                <div className="w-full h-1.5 bg-[#2C2C2C] rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-orange transition-all duration-300 rounded-full"
+                    style={{
+                      width: `${((currentQuestionIndex + 1) / Math.max(1, questions.length)) * 100}%`
+                    }}
+                  />
+                </div>
+
+                {/* Question text */}
+                {currentQuestion && (
+                  <div className="space-y-4">
+                    <h2 className="text-sm sm:text-base font-bold leading-relaxed text-white">
+                      {currentQuestion.text}
+                    </h2>
+
+                    {currentQuestion.type === 'multiple' && (
+                      <p className="text-[11px] font-mono-med text-neutral-400">
+                        (Выберите все верные варианты ответа)
+                      </p>
+                    )}
+
+                    {/* Options List */}
+                    <div className="space-y-2.5">
+                      {currentQuestion.options.map(option => {
+                        const isSelected = (selectedAnswers[currentQuestion.id] || []).includes(option.id);
+
+                        return (
+                          <button
+                            key={option.id}
+                            onClick={() => handleOptionToggle(option.id)}
+                            className={`w-full text-left p-3.5 sm:p-4 rounded-item min-h-[44px] flex items-center gap-3 transition-all ${
+                              isSelected
+                                ? 'bg-[#32231D] border-2 border-orange text-white'
+                                : 'bg-[#262626] hover:bg-[#2F2F2F] border border-neutral-800 text-neutral-200'
+                            }`}
+                          >
+                            <div
+                              className={`w-5 h-5 ${
+                                currentQuestion.type === 'multiple' ? 'rounded-[6px]' : 'rounded-full'
+                              } flex items-center justify-center shrink-0 transition-colors ${
+                                isSelected
+                                  ? 'border-2 border-orange bg-orange text-white'
+                                  : 'border border-neutral-500'
+                              }`}
+                            >
+                              {isSelected && (
+                                currentQuestion.type === 'multiple' ? (
+                                  <Check className="w-3.5 h-3.5 stroke-[3] text-white" />
+                                ) : (
+                                  <div className="w-2 h-2 rounded-full bg-white" />
+                                )
+                              )}
+                            </div>
+                            <span className="text-xs sm:text-sm font-medium leading-snug">
+                              {option.text}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Submit / Next Button */}
+                    <div className="pt-2">
+                      <button
+                        onClick={handleNextOrFinish}
+                        disabled={!(selectedAnswers[currentQuestion.id]?.length > 0)}
+                        className={`w-full btn-pill text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-sm ${
+                          selectedAnswers[currentQuestion.id]?.length > 0
+                            ? 'bg-orange hover:bg-orange-hover text-white'
+                            : 'bg-[#2A2A2A] text-neutral-500 cursor-not-allowed border border-neutral-800'
+                        }`}
+                      >
+                        <span>
+                          {currentQuestionIndex < questions.length - 1 ? 'Ответить' : 'Завершить тест'}
+                        </span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Informational card below active test (matching Page 5 mockup) */}
+              <div className="bg-white rounded-card p-4 sm:p-5 shadow-med-soft border border-neutral-100/60 space-y-2">
+                <div className="font-mono-med text-[10px] sm:text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
+                  После теста
+                </div>
+                <p className="text-xs text-neutral-600 leading-relaxed">
+                  Результат и разбор ошибок, затем переход к следующей лекции.
+                </p>
+                <button
+                  onClick={() => navigateTo('discipline')}
+                  className="w-full btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark border border-neutral-200 text-xs font-medium py-2 min-h-[44px]"
+                >
+                  К списку лекций
+                </button>
+              </div>
+            </>
+          ) : (
+            /* Test Result Card (Page 5 mockup style) */
+            <div className="space-y-4">
+              <div className="bg-white rounded-card p-5 sm:p-6 shadow-med-soft border border-neutral-100/60 space-y-4">
+                <div className="font-mono-med text-[10px] sm:text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
+                  После теста
+                </div>
+
+                <div className="flex items-center gap-4">
+                  <div
+                    className={`w-14 h-14 rounded-btn flex items-center justify-center shrink-0 ${
+                      testResult?.passed ? 'bg-orange text-white' : 'bg-neutral-800 text-white'
+                    }`}
+                  >
+                    <Award className="w-7 h-7" />
+                  </div>
+                  <div>
+                    <h3 className="font-serif-med text-xl font-bold text-dark">
+                      {testResult?.passed ? 'Тест успешно пройден!' : 'Тест не сдан'}
+                    </h3>
+                    <p className="text-xs text-neutral-500 mt-0.5">
+                      Результат: <strong className="text-dark">{testResult?.score}</strong> из{' '}
+                      <strong>{testResult?.maxScore}</strong> ({testResult?.percentage}%)
+                    </p>
+                  </div>
+                </div>
+
+                <p className="text-xs text-neutral-600 leading-relaxed bg-neutral-50 p-3 rounded-item">
+                  Результат и разбор ошибок сохранены в вашем профиле студента СЗГМУ им. И. И. Мечникова.
+                </p>
+
+                {/* Review Questions Breakdown with option details */}
+                <div className="space-y-3 pt-2">
+                  <h4 className="font-mono-med text-xs font-bold uppercase tracking-wider text-dark">
+                    Разбор вопросов по эталонам кафедры:
+                  </h4>
+                  {questions.map((q, idx) => {
+                    const userAns = selectedAnswers[q.id] || [];
+                    const isCorrect =
+                      userAns.length === q.correctOptionIds.length &&
+                      userAns.every(id => q.correctOptionIds.includes(id));
+
+                    return (
+                      <div
+                        key={q.id}
+                        className={`p-4 rounded-item border text-xs space-y-2.5 ${
+                          isCorrect
+                            ? 'bg-green-50/50 border-green-200'
+                            : 'bg-red-50/50 border-red-200'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2">
+                          {isCorrect ? (
+                            <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0 mt-0.5" />
+                          ) : (
+                            <XCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+                          )}
+                          <div className="font-semibold text-dark text-xs sm:text-sm">
+                            Вопрос {idx + 1}: {q.text}
+                          </div>
+                        </div>
+
+                        {/* Options review */}
+                        <div className="pl-6 space-y-1 font-mono-med text-[11px]">
+                          {q.options.map(opt => {
+                            const isUserSelected = userAns.includes(opt.id);
+                            const isTargetCorrect = q.correctOptionIds.includes(opt.id);
+
+                            let badgeStyle = 'text-neutral-500';
+                            let prefix = '• ';
+                            if (isTargetCorrect) {
+                              badgeStyle = 'text-green-700 font-semibold';
+                              prefix = '✓ [Эталон кафедры] ';
+                            } else if (isUserSelected && !isTargetCorrect) {
+                              badgeStyle = 'text-red-600 font-semibold line-through';
+                              prefix = '✗ [Ваш ответ] ';
+                            }
+
+                            return (
+                              <div key={opt.id} className={badgeStyle}>
+                                {prefix}{opt.text}
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        <div className="pl-6 text-[11px] text-neutral-600 leading-normal bg-white/70 p-2.5 rounded-btn border border-neutral-200/50">
+                          <strong className="text-neutral-700">Пояснение кафедры:</strong> {q.explanation}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Transition to next lecture or final test */}
+                {(() => {
+                  const nextLecture = activeLecture && activeDiscipline ? getNextLecture(activeDiscipline.id, activeLecture.id) : null;
+                  if (testResult?.passed && nextLecture) {
+                    return (
+                      <div className="pt-2">
+                        <button
+                          onClick={() => selectLecture(activeDiscipline!.id, nextLecture.id, 1)}
+                          className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-sm"
+                        >
+                          <span>Перейти к следующей лекции {nextLecture.order}: {nextLecture.title}</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    );
+                  } else if (testResult?.passed && activeLecture && activeDiscipline && !nextLecture) {
+                    return (
+                      <div className="pt-2">
+                        <button
+                          onClick={() => startFinalCourseTest(activeDiscipline!.id)}
+                          className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-sm"
+                        >
+                          <Award className="w-4 h-4" />
+                          <span>Все лекции завершены! Начать итоговый тест курса</span>
+                        </button>
+                      </div>
+                    );
+                  }
+                  return null;
+                })()}
+
+                {/* Bottom Action Buttons */}
+                <div className="grid grid-cols-2 gap-2.5 pt-3 border-t border-neutral-100">
+                  <button
+                    onClick={() => navigateTo('discipline')}
+                    className="btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark border border-neutral-200 text-xs font-medium flex items-center justify-center gap-1.5"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                    <span>К списку лекций</span>
+                  </button>
+
+                  <button
+                    onClick={restartTest}
+                    className="btn-pill bg-dark hover:bg-neutral-800 text-white text-xs font-medium flex items-center justify-center gap-1.5"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Пройти заново</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
