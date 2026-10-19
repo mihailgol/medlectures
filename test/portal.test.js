@@ -263,3 +263,68 @@ test('Sequential Progression: Next lecture resolution', () => {
   const nextAfter3 = getNext(lectures, 'l3');
   assert.equal(nextAfter3, null, 'Last lecture must return null indicating course completion');
 });
+
+// 8. Responsive Layout Consistency (Mobile, Tablet, Desktop)
+test('Responsive Layout: Verify adaptive grids, responsive containers, and desktop scaling', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+
+  const componentsDir = path.resolve('src/components');
+
+  const headerSrc = fs.readFileSync(path.join(componentsDir, 'Header.tsx'), 'utf-8');
+  assert.ok(headerSrc.includes('max-w-xl') && headerSrc.includes('lg:max-w-6xl'), 'Header must support mobile and desktop container widths');
+  assert.ok(headerSrc.includes('sm:'), 'Header must include responsive tablet breakpoints');
+  assert.ok(headerSrc.includes('min-h-[44px]'), 'Header navigation must respect 44px interactive element ergonomics');
+
+  const homeSrc = fs.readFileSync(path.join(componentsDir, 'HomeScreen.tsx'), 'utf-8');
+  assert.ok(homeSrc.includes('md:grid-cols-2') && homeSrc.includes('lg:grid-cols-3'), 'HomeScreen disciplines must adapt to 2 and 3 column grids');
+  assert.ok(homeSrc.includes('sm:grid-cols-4'), 'HomeScreen hero stats must expand to 4 tiles on tablet/desktop');
+
+  const disciplineSrc = fs.readFileSync(path.join(componentsDir, 'DisciplineScreen.tsx'), 'utf-8');
+  assert.ok(disciplineSrc.includes('md:grid-cols-2'), 'DisciplineScreen must layout cards in 2-column grid on tablet/desktop');
+  assert.ok(disciplineSrc.includes('flex flex-col justify-between'), 'Lecture cards must have flex column alignment for uniform button placement');
+
+  const lectureSrc = fs.readFileSync(path.join(componentsDir, 'LectureScreen.tsx'), 'utf-8');
+  assert.ok(lectureSrc.includes('max-w-xl') && (lectureSrc.includes('md:max-w-4xl') || lectureSrc.includes('lg:max-w-5xl')), 'Lecture conspectus must expand for comfortable study reading');
+  assert.ok(lectureSrc.includes('max-w-2xl') || lectureSrc.includes('md:max-w-3xl'), 'Lecture quiz must stay in ergonomic reading container on desktop');
+
+  const materialsSrc = fs.readFileSync(path.join(componentsDir, 'MaterialsScreen.tsx'), 'utf-8');
+  assert.ok(materialsSrc.includes('md:grid-cols-2'), 'MaterialsScreen must support responsive 2-column grid');
+
+  const adminSrc = fs.readFileSync(path.join(componentsDir, 'AdminScreen.tsx'), 'utf-8');
+  assert.ok(adminSrc.includes('lg:grid-cols-2'), 'AdminScreen lecture and exam management must scale to multi-column on desktop');
+
+  // Verify absence of hallucinated/non-standard Tailwind classes across all components
+  const allComponentFiles = fs.readdirSync(componentsDir).filter(f => f.endsWith('.tsx'));
+  const invalidClassRegex = /(?:sm:|md:|lg:|xl:)?(?:[wh]-13\b|[wh]-4\.5\b|p-4\.5\b|[wh]-5\.5\b)/;
+  for (const file of allComponentFiles) {
+    const content = fs.readFileSync(path.join(componentsDir, file), 'utf-8');
+    const match = content.match(invalidClassRegex);
+    assert.equal(match, null, `File ${file} contains non-standard Tailwind class: ${match?.[0]}`);
+  }
+});
+
+// 9. Localhost Inspector (MedSim Style)
+test('DevInspector: Only opens on localhost and generates Antigravity reports', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+
+  const inspectorDir = path.resolve('src/components/inspector');
+  assert.ok(fs.existsSync(inspectorDir), 'Inspector directory must exist');
+
+  const utilsSrc = fs.readFileSync(path.join(inspectorDir, 'inspectorUtils.ts'), 'utf-8');
+  assert.ok(utilsSrc.includes('isLocalhost'), 'Must export isLocalhost helper');
+  assert.ok(utilsSrc.includes('buildMarkdownReport'), 'Must export buildMarkdownReport for Antigravity');
+  assert.ok(utilsSrc.includes('extractComponentInfo'), 'Must extract React component info');
+  assert.ok(utilsSrc.includes('getDomMeta'), 'Must extract DOM metadata');
+
+  const devInspectorSrc = fs.readFileSync(path.join(inspectorDir, 'DevInspector.tsx'), 'utf-8');
+  assert.ok(devInspectorSrc.includes('isLocalhost'), 'DevInspector must call isLocalhost');
+  assert.ok(devInspectorSrc.includes('Alt+I') || devInspectorSrc.includes('altKey'), 'DevInspector must support Alt+I keyboard shortcut');
+  assert.ok(devInspectorSrc.includes('Alt+Click') || devInspectorSrc.includes('handleGlobalClick'), 'DevInspector must support Alt+Click quick inspection');
+
+  // App.tsx must mount DevInspector
+  const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf-8');
+  assert.ok(appSrc.includes('<DevInspector />') || appSrc.includes('<DevInspector/>'), 'App.tsx must mount DevInspector');
+});
+

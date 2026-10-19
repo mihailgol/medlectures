@@ -23,6 +23,15 @@ dist-ssr
 *.sln
 *.sw?
 
-# Temporary test images / python cache
+# Temporary extracts and python helpers
 __pycache__/
 *.pyc
+*.py
+extracted_images/
+figures/
+pdf_dump/
+test_images/
+page_*.png
+*.docx
+*.pdf
+!public/**/*.pdf

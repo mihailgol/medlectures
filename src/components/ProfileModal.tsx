@@ -25,66 +25,66 @@ export const ProfileModal: React.FC = () => {
     : 0;
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-card w-full max-w-lg shadow-float max-h-[90vh] overflow-y-auto border border-neutral-200">
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6">
+      <div className="bg-white rounded-card w-full max-w-lg sm:max-w-xl md:max-w-2xl shadow-float max-h-[90vh] overflow-y-auto border border-neutral-200">
         {/* Header */}
-        <div className="p-5 sm:p-6 border-b border-neutral-100 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-btn bg-dark flex items-center justify-center text-orange font-mono-med font-bold text-lg">
+        <div className="p-5 sm:p-6 lg:p-7 border-b border-neutral-100 flex items-center justify-between">
+          <div className="flex items-center gap-3 sm:gap-4">
+            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-btn bg-dark flex items-center justify-center text-orange font-mono-med font-bold text-lg sm:text-xl shrink-0">
               {profile.name.charAt(0)}
             </div>
             <div>
-              <h2 className="font-serif-med text-xl font-bold text-dark leading-tight">
+              <h2 className="font-serif-med text-xl sm:text-2xl font-bold text-dark leading-tight">
                 {profile.name}
               </h2>
-              <p className="font-mono-med text-[11px] text-neutral-400 uppercase tracking-wider mt-0.5">
-                {profile.university} · {profile.faculty}
+              <p className="font-mono-med text-[11px] sm:text-xs text-neutral-400 uppercase tracking-wider mt-0.5">
+                {profile.faculty}
               </p>
             </div>
           </div>
 
           <button
             onClick={() => setIsProfileOpen(false)}
-            className="w-9 h-9 rounded-full bg-neutral-100 hover:bg-neutral-200 text-neutral-600 flex items-center justify-center transition-colors"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-neutral-100 hover:bg-neutral-200 text-neutral-600 flex items-center justify-center transition-colors"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="p-5 sm:p-6 space-y-5">
+        <div className="p-5 sm:p-6 lg:p-7 space-y-5 sm:space-y-6">
           {/* Metrics Tiles */}
-          <div className="grid grid-cols-3 gap-2.5">
-            <div className="bg-neutral-50 rounded-item p-3 text-center border border-neutral-100">
-              <span className="font-mono-med text-xl font-bold text-orange block">
+          <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+            <div className="bg-neutral-50 rounded-item p-3 sm:p-4 text-center border border-neutral-100">
+              <span className="font-mono-med text-xl sm:text-2xl lg:text-3xl font-bold text-orange block">
                 {passedCount}
               </span>
-              <span className="font-mono-med text-[10px] text-neutral-500 uppercase tracking-wider mt-1 block">
+              <span className="font-mono-med text-[10px] sm:text-xs text-neutral-500 uppercase tracking-wider mt-1 block">
                 Сдано тестов
               </span>
             </div>
 
-            <div className="bg-neutral-50 rounded-item p-3 text-center border border-neutral-100">
-              <span className="font-mono-med text-xl font-bold text-dark block">
+            <div className="bg-neutral-50 rounded-item p-3 sm:p-4 text-center border border-neutral-100">
+              <span className="font-mono-med text-xl sm:text-2xl lg:text-3xl font-bold text-dark block">
                 {averageScore}%
               </span>
-              <span className="font-mono-med text-[10px] text-neutral-500 uppercase tracking-wider mt-1 block">
+              <span className="font-mono-med text-[10px] sm:text-xs text-neutral-500 uppercase tracking-wider mt-1 block">
                 Средний балл
               </span>
             </div>
 
-            <div className="bg-neutral-50 rounded-item p-3 text-center border border-neutral-100">
-              <span className="font-mono-med text-xl font-bold text-dark block">
+            <div className="bg-neutral-50 rounded-item p-3 sm:p-4 text-center border border-neutral-100">
+              <span className="font-mono-med text-xl sm:text-2xl lg:text-3xl font-bold text-dark block">
                 {profile.viewedNotes.length}
               </span>
-              <span className="font-mono-med text-[10px] text-neutral-500 uppercase tracking-wider mt-1 block">
+              <span className="font-mono-med text-[10px] sm:text-xs text-neutral-500 uppercase tracking-wider mt-1 block">
                 Конспектов
               </span>
             </div>
           </div>
 
           {/* Academic Info */}
-          <div className="bg-neutral-50 rounded-item p-3.5 border border-neutral-100 text-xs space-y-1.5">
+          <div className="bg-neutral-50 rounded-item p-4 sm:p-5 border border-neutral-100 text-xs sm:text-sm space-y-2">
             <div className="flex justify-between">
               <span className="text-neutral-500">Курс:</span>
               <span className="font-semibold text-dark">{profile.course} курс</span>
@@ -96,7 +96,7 @@ export const ProfileModal: React.FC = () => {
             <div className="flex justify-between">
               <span className="text-neutral-500">Статус аккаунта:</span>
               <span className="text-green-600 font-semibold flex items-center gap-1">
-                <ShieldCheck className="w-3.5 h-3.5" /> Студент СЗГМУ
+                <ShieldCheck className="w-4 h-4" /> Студент (Активен)
               </span>
             </div>
           </div>
@@ -135,7 +135,7 @@ export const ProfileModal: React.FC = () => {
                 <span>Уведомления деканата:</span>
                 <span className="text-[10px] text-orange lowercase">{profile.notifications.length} новых</span>
               </h4>
-              <div className="space-y-1.5 max-h-36 overflow-y-auto">
+              <div className="space-y-1.5 max-h-36 sm:max-h-52 overflow-y-auto">
                 {profile.notifications.map(n => (
                   <div key={n.id} className="p-2.5 rounded-btn bg-neutral-50 border border-neutral-100 flex items-start gap-2.5 text-xs">
                     <span className="w-2 h-2 rounded-full bg-orange mt-1.5 shrink-0" />
@@ -156,7 +156,7 @@ export const ProfileModal: React.FC = () => {
             </h4>
 
             {completedCount > 0 ? (
-              <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+              <div className="space-y-2 max-h-48 sm:max-h-64 overflow-y-auto pr-1">
                 {Object.entries(profile.completedQuizzes).map(([quizId, result]) => (
                   <div
                     key={quizId}

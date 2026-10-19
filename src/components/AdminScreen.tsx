@@ -81,7 +81,7 @@ export const AdminScreen: React.FC = () => {
       shortCode: newDisciplineTitle.slice(0, 12).toUpperCase(),
       iconName: 'book',
       description: 'Новая дисциплина образовательного портала MedLectures.',
-      academicDepartment: newDisciplineDept || 'Кафедра СЗГМУ им. И. И. Мечникова',
+      academicDepartment: newDisciplineDept || 'Терапия',
       lectures: [
         {
           id: `l-${Date.now()}-1`,
@@ -107,7 +107,7 @@ export const AdminScreen: React.FC = () => {
                 text: 'Основная цель изучения данной дисциплины?',
                 type: 'single',
                 options: [
-                  { id: 'o1', text: 'Освоение профессиональных врачебных компетенций по ФГОС' },
+                  { id: 'o1', text: 'Освоение фундаментальных клинических компетенций' },
                   { id: 'o2', text: 'Формальная сдача отчетности' }
                 ],
                 correctOptionIds: ['o1'],
@@ -178,7 +178,7 @@ export const AdminScreen: React.FC = () => {
         format: lectureFileFormat,
         size: '1.5 МБ',
         url: '/materials/OD_palpation_mechnikov.pdf',
-        summary: lectureSummary || 'Конспект лекции кафедры.',
+        summary: lectureSummary || 'Конспект лекции.',
         fullContent: `## ${lectureTitle}\n\n${lectureSummary}\n\nМатериал подготовлен для самостоятельной работы студентов.`
       },
       quiz: {
@@ -191,11 +191,11 @@ export const AdminScreen: React.FC = () => {
             text: `Контрольный вопрос по теме: «${lectureTitle}»`,
             type: 'single',
             options: [
-              { id: 'opt-a', text: 'Правильный эталонный ответ кафедры' },
+              { id: 'opt-a', text: 'Правильный эталонный ответ' },
               { id: 'opt-b', text: 'Дистрактор (неверный вариант)' }
             ],
             correctOptionIds: ['opt-a'],
-            explanation: 'Эталонный ответ основан на клинических рекомендациях и учебнике кафедры.'
+            explanation: 'Эталонный ответ основан на клинических рекомендациях.'
           }
         ]
       }
@@ -237,11 +237,11 @@ export const AdminScreen: React.FC = () => {
             text: `Экзаменационный вопрос по теме: «${sectionTitle}»`,
             type: 'single',
             options: [
-              { id: 'opt-a', text: 'Эталонный ответ кафедры' },
+              { id: 'opt-a', text: 'Эталонный ответ' },
               { id: 'opt-b', text: 'Неверный вариант ответа' }
             ],
             correctOptionIds: ['opt-a'],
-            explanation: 'Ответ регламентирован критериями экзаменационной комиссии кафедры.'
+            explanation: 'Ответ регламентирован критериями экзаменационной программы.'
           }
         ]
       }
@@ -279,7 +279,7 @@ export const AdminScreen: React.FC = () => {
       type: questionType,
       options,
       correctOptionIds: finalCorrect,
-      explanation: questionExplanation || 'Правильный ответ подтвержден кафедрой.'
+      explanation: questionExplanation || 'Правильный ответ подтвержден эталоном.'
     };
 
     addQuestionToQuiz(targetQuizId, newQ);
@@ -296,30 +296,30 @@ export const AdminScreen: React.FC = () => {
   };
 
   return (
-    <div className="w-full max-w-xl mx-auto px-3 pb-16 space-y-4">
+    <div className="w-full max-w-xl sm:max-w-3xl md:max-w-5xl lg:max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 pb-16 space-y-4 sm:space-y-6">
       {/* Top Header */}
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-btn bg-dark flex items-center justify-center text-orange">
-            <Settings className="w-4 h-4 text-orange" />
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-btn bg-dark flex items-center justify-center text-orange shrink-0">
+            <Settings className="w-4 h-4 sm:w-5 sm:h-5 text-orange" />
           </div>
           <div>
-            <h1 className="font-serif-med text-xl sm:text-2xl font-bold text-dark leading-tight">
+            <h1 className="font-serif-med text-xl sm:text-2xl md:text-3xl font-bold text-dark leading-tight">
               Панель преподавателя
             </h1>
-            <p className="font-mono-med text-[10px] text-neutral-400 uppercase tracking-wider">
-              Управление курсами СЗГМУ им. И. И. Мечникова
+            <p className="font-mono-med text-[10px] sm:text-xs text-neutral-400 uppercase tracking-wider">
+              Управление учебными курсами
             </p>
           </div>
         </div>
 
         <button
           onClick={() => {
-            if (confirm('Сбросить все изменения к исходным университетским данным?')) {
+            if (confirm('Сбросить все изменения к исходным данным?')) {
               resetToDefaults();
             }
           }}
-          className="btn-pill bg-neutral-200 hover:bg-neutral-300 text-neutral-700 text-xs font-mono-med flex items-center gap-1.5"
+          className="btn-pill bg-neutral-200 hover:bg-neutral-300 text-neutral-700 text-xs sm:text-sm font-mono-med flex items-center gap-1.5 py-2 px-3 sm:px-4 min-h-[44px]"
           title="Сброс к исходным настройкам"
         >
           <RotateCcw className="w-3.5 h-3.5" />
@@ -328,14 +328,14 @@ export const AdminScreen: React.FC = () => {
       </div>
 
       {/* Select Discipline Card */}
-      <div className="bg-white rounded-card p-4 sm:p-5 shadow-med-soft border border-neutral-100/60 space-y-3">
+      <div className="bg-white rounded-card p-4 sm:p-6 shadow-med-soft border border-neutral-100/60 space-y-3 sm:space-y-4">
         <div className="flex items-center justify-between">
-          <label className="font-mono-med text-xs font-bold uppercase tracking-wider text-dark">
+          <label className="font-mono-med text-xs sm:text-sm font-bold uppercase tracking-wider text-dark">
             Выберите дисциплину:
           </label>
           <button
             onClick={() => setShowAddDisciplineModal(true)}
-            className="text-xs text-orange hover:underline font-medium inline-flex items-center gap-1"
+            className="text-xs sm:text-sm text-orange hover:underline font-medium inline-flex items-center gap-1"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Добавить дисциплину</span>
@@ -345,7 +345,7 @@ export const AdminScreen: React.FC = () => {
         <select
           value={selectedDisciplineId}
           onChange={e => setSelectedDisciplineId(e.target.value)}
-          className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-3 text-xs sm:text-sm text-dark font-medium focus:outline-none focus:border-orange min-h-[44px]"
+          className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-3 text-xs sm:text-sm text-dark font-medium focus:outline-none focus:border-orange min-h-[44px] sm:min-h-[48px]"
         >
           {disciplines.map(d => (
             <option key={d.id} value={d.id}>
@@ -353,45 +353,39 @@ export const AdminScreen: React.FC = () => {
             </option>
           ))}
         </select>
-
-        {activeDiscipline && (
-          <p className="text-xs text-neutral-500 font-mono-med">
-            Кафедра: {activeDiscipline.academicDepartment}
-          </p>
-        )}
       </div>
 
       {/* Lectures Management */}
       {activeDiscipline && (
-        <div className="bg-white rounded-card p-4 sm:p-5 shadow-med-soft border border-neutral-100/60 space-y-4">
+        <div className="bg-white rounded-card p-4 sm:p-6 shadow-med-soft border border-neutral-100/60 space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="font-serif-med text-lg font-bold text-dark">
+            <h3 className="font-serif-med text-lg sm:text-xl font-bold text-dark">
               Лекции дисциплины ({activeDiscipline.lectures.length})
             </h3>
             <button
               onClick={() => setShowAddLectureModal(true)}
-              className="btn-pill bg-orange hover:bg-orange-hover text-white text-xs font-semibold flex items-center gap-1.5 py-1.5 px-3 min-h-[36px]"
+              className="btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 py-2 px-3 sm:px-4 min-h-[44px]"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Добавить лекцию</span>
             </button>
           </div>
 
-          <div className="space-y-2.5">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 sm:gap-3">
             {activeDiscipline.lectures.map((lecture, idx) => (
               <div
                 key={lecture.id}
-                className="bg-neutral-50 border border-neutral-200/80 rounded-item p-3.5 flex items-center justify-between gap-2"
+                className="bg-neutral-50 border border-neutral-200/80 rounded-item p-3.5 sm:p-4 flex items-center justify-between gap-2.5 hover:border-neutral-300 transition-colors"
               >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="font-mono-med text-xs font-bold text-orange shrink-0">
+                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                  <span className="font-mono-med text-xs sm:text-sm font-bold text-orange shrink-0">
                     #{lecture.order}
                   </span>
                   <div className="min-w-0">
                     <h4 className="text-xs sm:text-sm font-semibold text-dark truncate">
                       {lecture.title}
                     </h4>
-                    <span className="font-mono-med text-[10px] text-neutral-400">
+                    <span className="font-mono-med text-[10px] sm:text-[11px] text-neutral-400">
                       Тест: {lecture.quiz.questions.length} вопр. · {lecture.material.format}
                     </span>
                   </div>
@@ -449,35 +443,35 @@ export const AdminScreen: React.FC = () => {
 
       {/* Exam Sections Management (TZ Section 6: порядок разделов можно менять) */}
       {activeDiscipline && (
-        <div className="bg-white rounded-card p-4 sm:p-5 shadow-med-soft border border-neutral-100/60 space-y-4">
+        <div className="bg-white rounded-card p-4 sm:p-6 shadow-med-soft border border-neutral-100/60 space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="font-serif-med text-lg font-bold text-dark">
+            <h3 className="font-serif-med text-lg sm:text-xl font-bold text-dark">
               Экзаменационные разделы ({activeDiscipline.examSections.length})
             </h3>
             <button
               onClick={() => setShowAddExamSectionModal(true)}
-              className="btn-pill bg-orange hover:bg-orange-hover text-white text-xs font-semibold flex items-center gap-1.5 py-1.5 px-3 min-h-[36px]"
+              className="btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 py-2 px-3 sm:px-4 min-h-[44px]"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Добавить раздел</span>
             </button>
           </div>
 
-          <div className="space-y-2.5">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 sm:gap-3">
             {activeDiscipline.examSections.map((section, idx) => (
               <div
                 key={section.id}
-                className="bg-neutral-50 border border-neutral-200/80 rounded-item p-3.5 flex items-center justify-between gap-2"
+                className="bg-neutral-50 border border-neutral-200/80 rounded-item p-3.5 sm:p-4 flex items-center justify-between gap-2.5 hover:border-neutral-300 transition-colors"
               >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="font-mono-med text-xs font-bold text-orange shrink-0">
+                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                  <span className="font-mono-med text-xs sm:text-sm font-bold text-orange shrink-0">
                     #{section.order}
                   </span>
                   <div className="min-w-0">
                     <h4 className="text-xs sm:text-sm font-semibold text-dark truncate">
                       {section.title}
                     </h4>
-                    <span className="font-mono-med text-[10px] text-neutral-400">
+                    <span className="font-mono-med text-[10px] sm:text-[11px] text-neutral-400">
                       Тест: {section.quiz.questions.length} вопр. · {section.material.format}
                     </span>
                   </div>
@@ -535,31 +529,31 @@ export const AdminScreen: React.FC = () => {
 
       {/* Final Course Quiz Management (TZ Section 6: выбор вопросов итогового теста) */}
       {activeDiscipline && (
-        <div className="bg-dark text-white rounded-hero p-5 sm:p-6 shadow-med-soft space-y-3.5">
+        <div className="bg-dark text-white rounded-hero p-5 sm:p-7 lg:p-8 shadow-med-soft space-y-3.5 sm:space-y-4">
           <div className="flex items-center justify-between">
             <span className="font-mono-med text-[10px] sm:text-[11px] font-bold text-orange uppercase tracking-wider">
               ФИНАЛЬНЫЙ ТЕСТ КУРСА (ТЗ РАЗДЕЛ 6)
             </span>
-            <span className="font-mono-med text-xs text-neutral-400">
+            <span className="font-mono-med text-xs sm:text-sm text-neutral-400">
               {activeDiscipline.finalCourseQuiz.questions.length} вопросов
             </span>
           </div>
 
-          <h3 className="font-serif-med text-lg sm:text-xl font-bold leading-snug">
+          <h3 className="font-serif-med text-lg sm:text-xl md:text-2xl font-bold leading-snug">
             {activeDiscipline.finalCourseQuiz.title}
           </h3>
 
-          <p className="text-xs text-neutral-300 leading-relaxed">
+          <p className="text-xs sm:text-sm text-neutral-300 leading-relaxed max-w-3xl">
             Вы можете сформировать итоговый тест автоматически из всех вопросов лекционного курса или добавить индивидуальные вопросы кафедры.
           </p>
 
-          <div className="flex flex-col sm:flex-row gap-2 pt-1">
+          <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 pt-1">
             <button
               onClick={() => {
                 generateFinalCourseQuiz(activeDiscipline.id);
                 alert(`Итоговый тест сформирован! Всего вопросов: ${activeDiscipline.lectures.flatMap(l => l.quiz.questions).length}`);
               }}
-              className="btn-pill bg-orange hover:bg-orange-hover text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-sm flex-1"
+              className="btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-sm py-2.5 sm:py-3 flex-1 min-h-[44px]"
             >
               <Sparkles className="w-4 h-4" />
               <span>Объединить все вопросы лекций</span>
@@ -570,7 +564,7 @@ export const AdminScreen: React.FC = () => {
                 setTargetQuizId(activeDiscipline.finalCourseQuiz.id);
                 setShowAddQuestionModal(true);
               }}
-              className="btn-pill bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-medium flex items-center justify-center gap-2 border border-neutral-700 flex-1"
+              className="btn-pill bg-neutral-800 hover:bg-neutral-700 text-white text-xs sm:text-sm font-medium flex items-center justify-center gap-2 border border-neutral-700 py-2.5 sm:py-3 flex-1 min-h-[44px]"
             >
               <Plus className="w-4 h-4" />
               <span>Добавить свой вопрос</span>
@@ -581,45 +575,45 @@ export const AdminScreen: React.FC = () => {
 
       {/* Modal: Add Discipline */}
       {showAddDisciplineModal && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-card p-6 w-full max-w-md shadow-float space-y-4">
-            <h3 className="font-serif-med text-lg font-bold text-dark">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6">
+          <div className="bg-white rounded-card p-6 sm:p-8 w-full max-w-md sm:max-w-lg shadow-float space-y-4 sm:space-y-5">
+            <h3 className="font-serif-med text-lg sm:text-xl font-bold text-dark">
               Новая дисциплина
             </h3>
-            <form onSubmit={handleCreateDiscipline} className="space-y-3">
+            <form onSubmit={handleCreateDiscipline} className="space-y-3 sm:space-y-4">
               <div>
-                <label className="text-xs font-mono-med text-neutral-500 uppercase">Название:</label>
+                <label className="text-xs sm:text-sm font-mono-med text-neutral-500 uppercase">Название:</label>
                 <input
                   type="text"
                   required
                   value={newDisciplineTitle}
                   onChange={e => setNewDisciplineTitle(e.target.value)}
                   placeholder="например, Эндокринология"
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 text-xs text-dark mt-1 focus:border-orange focus:outline-none"
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 sm:p-3 text-xs sm:text-sm text-dark mt-1 focus:border-orange focus:outline-none min-h-[42px]"
                 />
               </div>
               <div>
-                <label className="text-xs font-mono-med text-neutral-500 uppercase">Кафедра:</label>
+                <label className="text-xs sm:text-sm font-mono-med text-neutral-500 uppercase">Направление / Специализация:</label>
                 <input
                   type="text"
                   value={newDisciplineDept}
                   onChange={e => setNewDisciplineDept(e.target.value)}
-                  placeholder="Кафедра внутренних болезней №1"
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 text-xs text-dark mt-1 focus:border-orange focus:outline-none"
+                  placeholder="например, Терапия"
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 sm:p-3 text-xs sm:text-sm text-dark mt-1 focus:border-orange focus:outline-none min-h-[42px]"
                 />
               </div>
 
-              <div className="flex gap-2 pt-2">
+              <div className="flex gap-2 sm:gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowAddDisciplineModal(false)}
-                  className="flex-1 btn-pill bg-neutral-200 text-dark text-xs"
+                  className="flex-1 btn-pill bg-neutral-200 text-dark text-xs sm:text-sm font-medium py-2.5 min-h-[44px]"
                 >
                   Отмена
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 btn-pill bg-orange text-white text-xs font-semibold"
+                  className="flex-1 btn-pill bg-orange text-white text-xs sm:text-sm font-semibold py-2.5 min-h-[44px]"
                 >
                   Создать
                 </button>
@@ -631,39 +625,39 @@ export const AdminScreen: React.FC = () => {
 
       {/* Modal: Add Lecture */}
       {showAddLectureModal && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-card p-6 w-full max-w-md shadow-float space-y-4">
-            <h3 className="font-serif-med text-lg font-bold text-dark">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6">
+          <div className="bg-white rounded-card p-6 sm:p-8 w-full max-w-md sm:max-w-lg md:max-w-xl shadow-float space-y-4 sm:space-y-5 max-h-[90vh] overflow-y-auto">
+            <h3 className="font-serif-med text-lg sm:text-xl font-bold text-dark">
               Добавить лекцию в курс
             </h3>
-            <form onSubmit={handleCreateLecture} className="space-y-3">
+            <form onSubmit={handleCreateLecture} className="space-y-3 sm:space-y-4">
               <div>
-                <label className="text-xs font-mono-med text-neutral-500 uppercase">Название темы:</label>
+                <label className="text-xs sm:text-sm font-mono-med text-neutral-500 uppercase">Название темы:</label>
                 <input
                   type="text"
                   required
                   value={lectureTitle}
                   onChange={e => setLectureTitle(e.target.value)}
                   placeholder="например, Острая сердечная недостаточность"
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 text-xs text-dark mt-1 focus:border-orange focus:outline-none"
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 sm:p-3 text-xs sm:text-sm text-dark mt-1 focus:border-orange focus:outline-none min-h-[42px]"
                 />
               </div>
               <div>
-                <label className="text-xs font-mono-med text-neutral-500 uppercase">Краткий конспект / тезисы:</label>
+                <label className="text-xs sm:text-sm font-mono-med text-neutral-500 uppercase">Краткий конспект / тезисы:</label>
                 <textarea
                   rows={3}
                   value={lectureSummary}
                   onChange={e => setLectureSummary(e.target.value)}
                   placeholder="Основные патогенетические механизмы, критерии диагностики и клинические проявления..."
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 text-xs text-dark mt-1 focus:border-orange focus:outline-none"
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 sm:p-3 text-xs sm:text-sm text-dark mt-1 focus:border-orange focus:outline-none"
                 />
               </div>
               <div>
-                <label className="text-xs font-mono-med text-neutral-500 uppercase">Формат файла:</label>
+                <label className="text-xs sm:text-sm font-mono-med text-neutral-500 uppercase">Формат файла:</label>
                 <select
                   value={lectureFileFormat}
                   onChange={e => setLectureFileFormat(e.target.value as any)}
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 text-xs text-dark mt-1 focus:border-orange focus:outline-none"
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 sm:p-3 text-xs sm:text-sm text-dark mt-1 focus:border-orange focus:outline-none min-h-[42px]"
                 >
                   <option value="PDF">PDF (рекомендуется)</option>
                   <option value="DOCX">DOCX</option>
@@ -671,17 +665,17 @@ export const AdminScreen: React.FC = () => {
                 </select>
               </div>
 
-              <div className="flex gap-2 pt-2">
+              <div className="flex gap-2 sm:gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowAddLectureModal(false)}
-                  className="flex-1 btn-pill bg-neutral-200 text-dark text-xs"
+                  className="flex-1 btn-pill bg-neutral-200 text-dark text-xs sm:text-sm font-medium py-2.5 min-h-[44px]"
                 >
                   Отмена
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 btn-pill bg-orange text-white text-xs font-semibold"
+                  className="flex-1 btn-pill bg-orange text-white text-xs sm:text-sm font-semibold py-2.5 min-h-[44px]"
                 >
                   Сохранить
                 </button>
@@ -693,45 +687,45 @@ export const AdminScreen: React.FC = () => {
 
       {/* Modal: Add Exam Section */}
       {showAddExamSectionModal && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-card p-6 w-full max-w-md shadow-float space-y-4">
-            <h3 className="font-serif-med text-lg font-bold text-dark">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6">
+          <div className="bg-white rounded-card p-6 sm:p-8 w-full max-w-md sm:max-w-lg md:max-w-xl shadow-float space-y-4 sm:space-y-5 max-h-[90vh] overflow-y-auto">
+            <h3 className="font-serif-med text-lg sm:text-xl font-bold text-dark">
               Добавить экзаменационный раздел
             </h3>
-            <form onSubmit={handleCreateExamSection} className="space-y-3">
+            <form onSubmit={handleCreateExamSection} className="space-y-3 sm:space-y-4">
               <div>
-                <label className="text-xs font-mono-med text-neutral-500 uppercase">Название раздела:</label>
+                <label className="text-xs sm:text-sm font-mono-med text-neutral-500 uppercase">Название раздела:</label>
                 <input
                   type="text"
                   required
                   value={sectionTitle}
                   onChange={e => setSectionTitle(e.target.value)}
                   placeholder="например, Патология миокарда и сосудов"
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 text-xs text-dark mt-1 focus:border-orange focus:outline-none"
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 sm:p-3 text-xs sm:text-sm text-dark mt-1 focus:border-orange focus:outline-none min-h-[42px]"
                 />
               </div>
               <div>
-                <label className="text-xs font-mono-med text-neutral-500 uppercase">Описание / билеты:</label>
+                <label className="text-xs sm:text-sm font-mono-med text-neutral-500 uppercase">Описание / билеты:</label>
                 <textarea
                   rows={3}
                   value={sectionDescription}
                   onChange={e => setSectionDescription(e.target.value)}
                   placeholder="Билеты №1-15, типовые клинические кейсы и ситуационные задачи..."
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 text-xs text-dark mt-1 focus:border-orange focus:outline-none"
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 sm:p-3 text-xs sm:text-sm text-dark mt-1 focus:border-orange focus:outline-none"
                 />
               </div>
 
-              <div className="flex gap-2 pt-2">
+              <div className="flex gap-2 sm:gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowAddExamSectionModal(false)}
-                  className="flex-1 btn-pill bg-neutral-200 text-dark text-xs"
+                  className="flex-1 btn-pill bg-neutral-200 text-dark text-xs sm:text-sm font-medium py-2.5 min-h-[44px]"
                 >
                   Отмена
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 btn-pill bg-orange text-white text-xs font-semibold"
+                  className="flex-1 btn-pill bg-orange text-white text-xs sm:text-sm font-semibold py-2.5 min-h-[44px]"
                 >
                   Создать раздел
                 </button>
@@ -743,22 +737,22 @@ export const AdminScreen: React.FC = () => {
 
       {/* Modal: Add Question to Quiz */}
       {showAddQuestionModal && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-card p-6 w-full max-w-md shadow-float space-y-4 max-h-[90vh] overflow-y-auto">
-            <h3 className="font-serif-med text-lg font-bold text-dark">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6">
+          <div className="bg-white rounded-card p-6 sm:p-8 w-full max-w-md sm:max-w-xl md:max-w-2xl shadow-float space-y-4 sm:space-y-5 max-h-[90vh] overflow-y-auto">
+            <h3 className="font-serif-med text-lg sm:text-xl font-bold text-dark">
               Добавить вопрос к тестированию
             </h3>
-            <form onSubmit={handleAddQuestion} className="space-y-3">
+            <form onSubmit={handleAddQuestion} className="space-y-3 sm:space-y-4">
               <div>
-                <label className="text-xs font-mono-med text-neutral-500 uppercase">Тип вопроса:</label>
-                <div className="grid grid-cols-2 gap-2 mt-1">
+                <label className="text-xs sm:text-sm font-mono-med text-neutral-500 uppercase">Тип вопроса:</label>
+                <div className="grid grid-cols-2 gap-2 sm:gap-3 mt-1">
                   <button
                     type="button"
                     onClick={() => {
                       setQuestionType('single');
                       setSelectedCorrectOptions(['opt-1']);
                     }}
-                    className={`btn-pill py-2 text-xs font-medium min-h-[38px] ${
+                    className={`btn-pill py-2.5 sm:py-3 text-xs sm:text-sm font-medium min-h-[44px] ${
                       questionType === 'single' ? 'bg-orange text-white' : 'bg-neutral-100 text-neutral-700'
                     }`}
                   >
@@ -767,7 +761,7 @@ export const AdminScreen: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setQuestionType('multiple')}
-                    className={`btn-pill py-2 text-xs font-medium min-h-[38px] ${
+                    className={`btn-pill py-2.5 sm:py-3 text-xs sm:text-sm font-medium min-h-[44px] ${
                       questionType === 'multiple' ? 'bg-orange text-white' : 'bg-neutral-100 text-neutral-700'
                     }`}
                   >
@@ -777,36 +771,36 @@ export const AdminScreen: React.FC = () => {
               </div>
 
               <div>
-                <label className="text-xs font-mono-med text-neutral-500 uppercase">Формулировка вопроса:</label>
+                <label className="text-xs sm:text-sm font-mono-med text-neutral-500 uppercase">Формулировка вопроса:</label>
                 <textarea
                   required
                   rows={2}
                   value={questionText}
                   onChange={e => setQuestionText(e.target.value)}
                   placeholder="Какой фактор вызывает..."
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 text-xs text-dark mt-1 focus:border-orange focus:outline-none"
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 sm:p-3 text-xs sm:text-sm text-dark mt-1 focus:border-orange focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="text-xs font-mono-med text-neutral-500 uppercase">
+                <label className="text-xs sm:text-sm font-mono-med text-neutral-500 uppercase">
                   Варианты ответов ({questionType === 'single' ? 'отметьте радиокнопкой верный' : 'отметьте чекбоксами верные'}):
                 </label>
-                <div className="space-y-2 mt-1">
+                <div className="space-y-2 sm:space-y-2.5 mt-1">
                   {[
                     { id: 'opt-1', val: opt1, setVal: setOpt1, ph: 'Вариант 1 (обязательно)' },
                     { id: 'opt-2', val: opt2, setVal: setOpt2, ph: 'Вариант 2 (обязательно)' },
                     { id: 'opt-3', val: opt3, setVal: setOpt3, ph: 'Вариант 3 (необязательно)' },
                     { id: 'opt-4', val: opt4, setVal: setOpt4, ph: 'Вариант 4 (необязательно)' }
                   ].map((opt, i) => (
-                    <div key={opt.id} className="flex items-center gap-2">
+                    <div key={opt.id} className="flex items-center gap-2.5 sm:gap-3">
                       {questionType === 'single' ? (
                         <input
                           type="radio"
                           name="correct-opt"
                           checked={correctOptIndex === i}
                           onChange={() => setCorrectOptIndex(i)}
-                          className="w-4 h-4 text-orange focus:ring-orange"
+                          className="w-4 h-4 sm:w-5 sm:h-5 text-orange focus:ring-orange"
                         />
                       ) : (
                         <input
@@ -819,7 +813,7 @@ export const AdminScreen: React.FC = () => {
                                 : [...prev, opt.id]
                             );
                           }}
-                          className="w-4 h-4 text-orange rounded focus:ring-orange"
+                          className="w-4 h-4 sm:w-5 sm:h-5 text-orange rounded focus:ring-orange"
                         />
                       )}
                       <input
@@ -828,7 +822,7 @@ export const AdminScreen: React.FC = () => {
                         placeholder={opt.ph}
                         value={opt.val}
                         onChange={e => opt.setVal(e.target.value)}
-                        className="flex-1 bg-neutral-50 border border-neutral-200 rounded-btn p-2 text-xs text-dark focus:border-orange focus:outline-none"
+                        className="flex-1 bg-neutral-50 border border-neutral-200 rounded-btn p-2 sm:p-2.5 text-xs sm:text-sm text-dark focus:border-orange focus:outline-none min-h-[38px] sm:min-h-[42px]"
                       />
                     </div>
                   ))}
@@ -836,27 +830,27 @@ export const AdminScreen: React.FC = () => {
               </div>
 
               <div>
-                <label className="text-xs font-mono-med text-neutral-500 uppercase">Обоснование кафедры:</label>
+                <label className="text-xs sm:text-sm font-mono-med text-neutral-500 uppercase">Пояснение к ответу:</label>
                 <input
                   type="text"
                   value={questionExplanation}
                   onChange={e => setQuestionExplanation(e.target.value)}
                   placeholder="Объяснение для разбора ошибок..."
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 text-xs text-dark mt-1 focus:border-orange focus:outline-none"
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 sm:p-3 text-xs sm:text-sm text-dark mt-1 focus:border-orange focus:outline-none min-h-[42px]"
                 />
               </div>
 
-              <div className="flex gap-2 pt-2">
+              <div className="flex gap-2 sm:gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowAddQuestionModal(false)}
-                  className="flex-1 btn-pill bg-neutral-200 text-dark text-xs"
+                  className="flex-1 btn-pill bg-neutral-200 text-dark text-xs sm:text-sm font-medium py-2.5 min-h-[44px]"
                 >
                   Отмена
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 btn-pill bg-orange text-white text-xs font-semibold"
+                  className="flex-1 btn-pill bg-orange text-white text-xs sm:text-sm font-semibold py-2.5 min-h-[44px]"
                 >
                   Добавить вопрос
                 </button>

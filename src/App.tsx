@@ -7,6 +7,7 @@ import { LectureScreen } from './components/LectureScreen';
 import { AdminScreen } from './components/AdminScreen';
 import { MaterialsScreen } from './components/MaterialsScreen';
 import { ProfileModal } from './components/ProfileModal';
+import { DevInspector } from './components/inspector/DevInspector';
 import { GraduationCap, Heart } from 'lucide-react';
 
 export const AppContent: React.FC = () => {
@@ -26,24 +27,24 @@ export const AppContent: React.FC = () => {
         </main>
       </div>
 
-      {/* University Footer */}
-      <footer className="w-full max-w-xl mx-auto px-4 py-8 text-center text-xs text-neutral-500 space-y-2 border-t border-neutral-300/60 mt-12">
+      {/* Footer */}
+      <footer className="w-full max-w-xl sm:max-w-3xl md:max-w-5xl lg:max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 text-center text-xs text-neutral-500 space-y-2 border-t border-neutral-300/60 mt-12 sm:mt-16">
         <div className="flex items-center justify-center gap-2">
           <GraduationCap className="w-4 h-4 text-orange" />
           <span className="font-mono-med font-semibold uppercase tracking-wider text-dark">
-            СЗГМУ им. И. И. Мечникова
+            MedLectures
           </span>
         </div>
-        <p className="text-[11px] text-neutral-500">
-          ФГБОУ ВО «Северо-Западный государственный медицинский университет имени И. И. Мечникова» Минздрава России
-        </p>
-        <p className="font-mono-med text-[10px] text-neutral-400">
-          Соответствие ФГОС ВО 31.05.01 «Лечебное дело» · 2026
+        <p className="text-[11px] text-neutral-400">
+          Образовательная платформа · 2026
         </p>
       </footer>
 
       {/* Profile / Student Details Modal */}
       <ProfileModal />
+
+      {/* Localhost UI Inspector (MedSim style) */}
+      <DevInspector />
     </div>
   );
 };

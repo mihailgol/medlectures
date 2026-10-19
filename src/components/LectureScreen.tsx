@@ -61,11 +61,11 @@ export const LectureScreen: React.FC = () => {
 
   if (!activeDiscipline) {
     return (
-      <div className="w-full max-w-xl mx-auto px-3 py-12 text-center">
+      <div className="w-full max-w-xl sm:max-w-3xl md:max-w-4xl lg:max-w-5xl mx-auto px-3 sm:px-6 lg:px-8 py-12 text-center">
         <p className="text-neutral-500 mb-4">Материал не найден</p>
         <button
           onClick={() => navigateTo('home')}
-          className="btn-pill bg-dark text-white text-xs font-mono-med"
+          className="btn-pill bg-dark text-white text-xs sm:text-sm font-mono-med"
         >
           На главную
         </button>
@@ -156,35 +156,41 @@ export const LectureScreen: React.FC = () => {
   };
 
   return (
-    <div className="w-full max-w-xl mx-auto px-3 pb-16 space-y-4">
+    <div
+      className={`w-full ${
+        lectureStep === 1
+          ? 'max-w-xl sm:max-w-3xl md:max-w-4xl lg:max-w-5xl'
+          : 'max-w-xl sm:max-w-2xl md:max-w-3xl'
+      } mx-auto px-3 sm:px-6 lg:px-8 pb-16 space-y-4 sm:space-y-6 transition-all duration-200`}
+    >
       {/* 1. Top Bar */}
       <div className="flex items-center justify-between">
         <button
           onClick={() => navigateTo('discipline')}
-          className="btn-pill bg-dark hover:bg-neutral-800 text-white text-xs font-mono-med flex items-center gap-1.5 shadow-med-soft uppercase"
+          className="btn-pill bg-dark hover:bg-neutral-800 text-white text-xs sm:text-sm font-mono-med flex items-center gap-1.5 shadow-med-soft uppercase"
         >
           <ChevronLeft className="w-4 h-4" />
           <span>{topTag}</span>
         </button>
 
-        <span className="font-mono-med text-xs tracking-wider text-neutral-500 uppercase font-bold">
+        <span className="font-mono-med text-xs sm:text-sm tracking-wider text-neutral-500 uppercase font-bold">
           {topStepTag}
         </span>
       </div>
 
       {/* 2. Main Title */}
       <div className="px-1">
-        <h1 className="font-serif-med text-2xl sm:text-3xl font-bold text-dark leading-tight">
+        <h1 className="font-serif-med text-2xl sm:text-3xl md:text-4xl font-bold text-dark leading-tight">
           {titlePrefix} · <span className="text-orange italic font-normal">{titleSuffix}</span>
         </h1>
       </div>
 
       {/* 3. Steps Pill Indicator (1. Конспект / 2. Тест) */}
       {material && activeQuiz && (
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:gap-3">
           <button
             onClick={() => setLectureStep(1)}
-            className={`btn-pill text-xs font-mono-med font-bold tracking-wider uppercase transition-all ${
+            className={`btn-pill text-xs sm:text-sm font-mono-med font-bold tracking-wider uppercase transition-all py-2.5 sm:py-3 min-h-[44px] ${
               lectureStep === 1
                 ? 'bg-dark text-white shadow-sm'
                 : 'bg-white text-neutral-600 hover:text-dark border border-neutral-200 shadow-med-soft'
@@ -195,7 +201,7 @@ export const LectureScreen: React.FC = () => {
 
           <button
             onClick={() => setLectureStep(2)}
-            className={`btn-pill text-xs font-mono-med font-bold tracking-wider uppercase transition-all ${
+            className={`btn-pill text-xs sm:text-sm font-mono-med font-bold tracking-wider uppercase transition-all py-2.5 sm:py-3 min-h-[44px] ${
               lectureStep === 2
                 ? 'bg-orange text-white shadow-sm'
                 : 'bg-white text-neutral-600 hover:text-dark border border-neutral-200 shadow-med-soft'
@@ -208,18 +214,18 @@ export const LectureScreen: React.FC = () => {
 
       {/* STEP 1: КОНСПЕКТ */}
       {lectureStep === 1 && material && (
-        <div className="space-y-4">
+        <div className="space-y-4 sm:space-y-6">
           {/* File Card (Page 5 mockup style) */}
-          <div className="bg-white rounded-card p-4 sm:p-5 flex items-center justify-between shadow-med-soft border border-neutral-100/60">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-12 h-12 rounded-btn bg-dark flex items-center justify-center text-orange shrink-0 shadow-sm">
-                <FileText className="w-6 h-6 text-orange" />
+          <div className="bg-white rounded-card p-4 sm:p-6 flex items-center justify-between shadow-med-soft border border-neutral-100/60">
+            <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
+              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-btn bg-dark flex items-center justify-center text-orange shrink-0 shadow-sm">
+                <FileText className="w-6 h-6 sm:w-7 sm:h-7 text-orange" />
               </div>
               <div className="min-w-0">
-                <h3 className="font-semibold text-sm sm:text-base text-dark truncate">
+                <h3 className="font-semibold text-sm sm:text-base md:text-lg text-dark truncate">
                   Конспект лекции
                 </h3>
-                <div className="font-mono-med text-[11px] text-neutral-400 uppercase tracking-wider mt-0.5">
+                <div className="font-mono-med text-[11px] sm:text-xs text-neutral-400 uppercase tracking-wider mt-0.5">
                   ФАЙЛ · {material.format}, {material.size}
                 </div>
               </div>
@@ -231,7 +237,7 @@ export const LectureScreen: React.FC = () => {
               download={material.name}
               target="_blank"
               rel="noreferrer"
-              className="w-11 h-11 rounded-btn bg-orange hover:bg-orange-hover text-white flex items-center justify-center transition-colors shadow-sm shrink-0"
+              className="w-11 h-11 sm:w-12 sm:h-12 rounded-btn bg-orange hover:bg-orange-hover text-white flex items-center justify-center transition-colors shadow-sm shrink-0"
               title="Скачать файл конспекта"
             >
               <Download className="w-5 h-5" />
@@ -239,12 +245,12 @@ export const LectureScreen: React.FC = () => {
           </div>
 
           {/* Embedded Structured Reading View */}
-          <div className="bg-white rounded-card p-5 sm:p-6 shadow-med-soft border border-neutral-100/60 space-y-4">
+          <div className="bg-white rounded-card p-5 sm:p-8 lg:p-10 shadow-med-soft border border-neutral-100/60 space-y-5 sm:space-y-6">
             <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
               <div className="flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-orange" />
-                <span className="font-mono-med text-xs font-bold uppercase tracking-wider text-dark">
-                  Учебный материал кафедры
+                <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 text-orange" />
+                <span className="font-mono-med text-xs sm:text-sm font-bold uppercase tracking-wider text-dark">
+                  Учебный материал
                 </span>
               </div>
               {material.url && (
@@ -252,22 +258,44 @@ export const LectureScreen: React.FC = () => {
                   href={material.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-xs text-orange hover:underline inline-flex items-center gap-1 font-medium"
+                  className="text-xs sm:text-sm text-orange hover:underline inline-flex items-center gap-1 font-medium"
                 >
-                  <span>Оригинал</span>
+                  <span>Оригинал документа</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               )}
             </div>
 
-            <div className="text-xs sm:text-sm text-neutral-700 leading-relaxed space-y-3">
-              <p className="font-medium text-dark bg-neutral-50 p-3 rounded-item border border-neutral-100">
+            <div className="text-xs sm:text-sm md:text-base text-neutral-700 leading-relaxed space-y-4">
+              <p className="font-medium text-dark bg-neutral-50 p-4 sm:p-5 rounded-item border border-neutral-100">
                 {material.summary}
               </p>
 
               {material.fullContent && (
-                <div className="prose prose-sm max-w-none text-neutral-700 whitespace-pre-line font-normal">
-                  {material.fullContent}
+                <div className="space-y-3 pt-2 text-neutral-700">
+                  {material.fullContent.split('\n\n').map((paragraph, pIdx) => {
+                    const trimmed = paragraph.trim();
+                    if (!trimmed) return null;
+                    if (trimmed.startsWith('## ')) {
+                      return (
+                        <h3 key={pIdx} className="font-serif-med text-base sm:text-lg md:text-xl font-bold text-dark pt-3 pb-1 border-b border-neutral-200/80">
+                          {trimmed.replace(/^##\s+/, '')}
+                        </h3>
+                      );
+                    }
+                    if (trimmed.startsWith('### ')) {
+                      return (
+                        <h4 key={pIdx} className="font-mono-med text-xs sm:text-sm font-bold uppercase tracking-wider text-orange pt-2">
+                          {trimmed.replace(/^###\s+/, '')}
+                        </h4>
+                      );
+                    }
+                    return (
+                      <p key={pIdx} className="whitespace-pre-line leading-relaxed text-xs sm:text-sm md:text-base">
+                        {trimmed}
+                      </p>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -276,7 +304,7 @@ export const LectureScreen: React.FC = () => {
             <div className="pt-3 border-t border-neutral-100">
               <button
                 onClick={() => setLectureStep(2)}
-                className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-sm"
+                className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm md:text-base font-semibold flex items-center justify-center gap-2 shadow-sm py-3 sm:py-3.5 min-h-[46px]"
               >
                 <span>Перейти к тестированию по лекции</span>
                 <ArrowRight className="w-4 h-4" />
@@ -331,9 +359,9 @@ export const LectureScreen: React.FC = () => {
           {!isSubmitted ? (
             /* Active Test Card (28px radius, dark #1B1B1B) */
             <>
-              <div className="bg-dark text-white rounded-hero p-5 sm:p-7 shadow-med-soft space-y-5">
+              <div className="bg-dark text-white rounded-hero p-5 sm:p-7 md:p-8 shadow-med-soft space-y-5 sm:space-y-6">
                 {/* Header row */}
-                <div className="flex items-center justify-between font-mono-med text-[11px]">
+                <div className="flex items-center justify-between font-mono-med text-[11px] sm:text-xs">
                   <span className="text-orange font-bold uppercase tracking-wider">
                     {activeQuiz.title}
                   </span>
@@ -343,7 +371,7 @@ export const LectureScreen: React.FC = () => {
                 </div>
 
                 {/* Progress bar */}
-                <div className="w-full h-1.5 bg-[#2C2C2C] rounded-full overflow-hidden">
+                <div className="w-full h-1.5 sm:h-2 bg-[#2C2C2C] rounded-full overflow-hidden">
                   <div
                     className="h-full bg-orange transition-all duration-300 rounded-full"
                     style={{
@@ -354,19 +382,19 @@ export const LectureScreen: React.FC = () => {
 
                 {/* Question text */}
                 {currentQuestion && (
-                  <div className="space-y-4">
-                    <h2 className="text-sm sm:text-base font-bold leading-relaxed text-white">
+                  <div className="space-y-4 sm:space-y-5">
+                    <h2 className="text-sm sm:text-base md:text-lg font-bold leading-relaxed text-white">
                       {currentQuestion.text}
                     </h2>
 
                     {currentQuestion.type === 'multiple' && (
-                      <p className="text-[11px] font-mono-med text-neutral-400">
+                      <p className="text-[11px] sm:text-xs font-mono-med text-neutral-400">
                         (Выберите все верные варианты ответа)
                       </p>
                     )}
 
                     {/* Options List */}
-                    <div className="space-y-2.5">
+                    <div className="space-y-2.5 sm:space-y-3">
                       {currentQuestion.options.map(option => {
                         const isSelected = (selectedAnswers[currentQuestion.id] || []).includes(option.id);
 
@@ -374,19 +402,19 @@ export const LectureScreen: React.FC = () => {
                           <button
                             key={option.id}
                             onClick={() => handleOptionToggle(option.id)}
-                            className={`w-full text-left p-3.5 sm:p-4 rounded-item min-h-[44px] flex items-center gap-3 transition-all ${
+                            className={`w-full text-left p-3.5 sm:p-4 md:p-5 rounded-item min-h-[48px] sm:min-h-[52px] flex items-center gap-3.5 sm:gap-4 transition-all cursor-pointer group ${
                               isSelected
-                                ? 'bg-[#32231D] border-2 border-orange text-white'
-                                : 'bg-[#262626] hover:bg-[#2F2F2F] border border-neutral-800 text-neutral-200'
+                                ? 'bg-[#32231D] border-2 border-orange text-white shadow-sm'
+                                : 'bg-[#262626] hover:bg-[#2F2F2F] border border-neutral-800 text-neutral-200 hover:border-neutral-700'
                             }`}
                           >
                             <div
-                              className={`w-5 h-5 ${
+                              className={`w-5 h-5 sm:w-6 sm:h-6 ${
                                 currentQuestion.type === 'multiple' ? 'rounded-[6px]' : 'rounded-full'
                               } flex items-center justify-center shrink-0 transition-colors ${
                                 isSelected
                                   ? 'border-2 border-orange bg-orange text-white'
-                                  : 'border border-neutral-500'
+                                  : 'border border-neutral-500 group-hover:border-neutral-400'
                               }`}
                             >
                               {isSelected && (
@@ -397,7 +425,7 @@ export const LectureScreen: React.FC = () => {
                                 )
                               )}
                             </div>
-                            <span className="text-xs sm:text-sm font-medium leading-snug">
+                            <span className="text-xs sm:text-sm md:text-base font-medium leading-snug">
                               {option.text}
                             </span>
                           </button>
@@ -410,7 +438,7 @@ export const LectureScreen: React.FC = () => {
                       <button
                         onClick={handleNextOrFinish}
                         disabled={!(selectedAnswers[currentQuestion.id]?.length > 0)}
-                        className={`w-full btn-pill text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-sm ${
+                        className={`w-full btn-pill text-xs sm:text-sm md:text-base font-semibold flex items-center justify-center gap-2 shadow-sm py-3 sm:py-3.5 min-h-[46px] ${
                           selectedAnswers[currentQuestion.id]?.length > 0
                             ? 'bg-orange hover:bg-orange-hover text-white'
                             : 'bg-[#2A2A2A] text-neutral-500 cursor-not-allowed border border-neutral-800'
@@ -431,12 +459,12 @@ export const LectureScreen: React.FC = () => {
                 <div className="font-mono-med text-[10px] sm:text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
                   После теста
                 </div>
-                <p className="text-xs text-neutral-600 leading-relaxed">
+                <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed">
                   Результат и разбор ошибок, затем переход к следующей лекции.
                 </p>
                 <button
                   onClick={() => navigateTo('discipline')}
-                  className="w-full btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark border border-neutral-200 text-xs font-medium py-2 min-h-[44px]"
+                  className="w-full btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark border border-neutral-200 text-xs sm:text-sm font-medium py-2.5 min-h-[44px]"
                 >
                   К списку лекций
                 </button>
@@ -445,38 +473,38 @@ export const LectureScreen: React.FC = () => {
           ) : (
             /* Test Result Card (Page 5 mockup style) */
             <div className="space-y-4">
-              <div className="bg-white rounded-card p-5 sm:p-6 shadow-med-soft border border-neutral-100/60 space-y-4">
+              <div className="bg-white rounded-card p-5 sm:p-7 md:p-8 shadow-med-soft border border-neutral-100/60 space-y-4 sm:space-y-6">
                 <div className="font-mono-med text-[10px] sm:text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
                   После теста
                 </div>
 
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-4 sm:gap-5">
                   <div
-                    className={`w-14 h-14 rounded-btn flex items-center justify-center shrink-0 ${
+                    className={`w-14 h-14 sm:w-16 sm:h-16 rounded-btn flex items-center justify-center shrink-0 ${
                       testResult?.passed ? 'bg-orange text-white' : 'bg-neutral-800 text-white'
                     }`}
                   >
-                    <Award className="w-7 h-7" />
+                    <Award className="w-7 h-7 sm:w-8 sm:h-8" />
                   </div>
                   <div>
-                    <h3 className="font-serif-med text-xl font-bold text-dark">
+                    <h3 className="font-serif-med text-xl sm:text-2xl md:text-3xl font-bold text-dark">
                       {testResult?.passed ? 'Тест успешно пройден!' : 'Тест не сдан'}
                     </h3>
-                    <p className="text-xs text-neutral-500 mt-0.5">
+                    <p className="text-xs sm:text-sm text-neutral-500 mt-0.5">
                       Результат: <strong className="text-dark">{testResult?.score}</strong> из{' '}
                       <strong>{testResult?.maxScore}</strong> ({testResult?.percentage}%)
                     </p>
                   </div>
                 </div>
 
-                <p className="text-xs text-neutral-600 leading-relaxed bg-neutral-50 p-3 rounded-item">
-                  Результат и разбор ошибок сохранены в вашем профиле студента СЗГМУ им. И. И. Мечникова.
+                <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed bg-neutral-50 p-3.5 sm:p-4 rounded-item">
+                  Результат и разбор ошибок сохранены в вашем профиле.
                 </p>
 
                 {/* Review Questions Breakdown with option details */}
                 <div className="space-y-3 pt-2">
-                  <h4 className="font-mono-med text-xs font-bold uppercase tracking-wider text-dark">
-                    Разбор вопросов по эталонам кафедры:
+                  <h4 className="font-mono-med text-xs sm:text-sm font-bold uppercase tracking-wider text-dark">
+                    Разбор вопросов по эталонам:
                   </h4>
                   {questions.map((q, idx) => {
                     const userAns = selectedAnswers[q.id] || [];
@@ -487,25 +515,25 @@ export const LectureScreen: React.FC = () => {
                     return (
                       <div
                         key={q.id}
-                        className={`p-4 rounded-item border text-xs space-y-2.5 ${
+                        className={`p-4 sm:p-5 rounded-item border text-xs sm:text-sm space-y-2.5 ${
                           isCorrect
                             ? 'bg-green-50/50 border-green-200'
                             : 'bg-red-50/50 border-red-200'
                         }`}
                       >
-                        <div className="flex items-start gap-2">
+                        <div className="flex items-start gap-2 sm:gap-2.5">
                           {isCorrect ? (
-                            <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0 mt-0.5" />
+                            <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5 text-green-600 shrink-0 mt-0.5" />
                           ) : (
-                            <XCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+                            <XCircle className="w-4 h-4 sm:w-5 sm:h-5 text-red-500 shrink-0 mt-0.5" />
                           )}
-                          <div className="font-semibold text-dark text-xs sm:text-sm">
+                          <div className="font-semibold text-dark text-xs sm:text-sm md:text-base">
                             Вопрос {idx + 1}: {q.text}
                           </div>
                         </div>
 
                         {/* Options review */}
-                        <div className="pl-6 space-y-1 font-mono-med text-[11px]">
+                        <div className="pl-6 sm:pl-7 space-y-1 font-mono-med text-[11px] sm:text-xs">
                           {q.options.map(opt => {
                             const isUserSelected = userAns.includes(opt.id);
                             const isTargetCorrect = q.correctOptionIds.includes(opt.id);
@@ -514,7 +542,7 @@ export const LectureScreen: React.FC = () => {
                             let prefix = '• ';
                             if (isTargetCorrect) {
                               badgeStyle = 'text-green-700 font-semibold';
-                              prefix = '✓ [Эталон кафедры] ';
+                              prefix = '✓ [Эталонный ответ] ';
                             } else if (isUserSelected && !isTargetCorrect) {
                               badgeStyle = 'text-red-600 font-semibold line-through';
                               prefix = '✗ [Ваш ответ] ';
@@ -528,8 +556,8 @@ export const LectureScreen: React.FC = () => {
                           })}
                         </div>
 
-                        <div className="pl-6 text-[11px] text-neutral-600 leading-normal bg-white/70 p-2.5 rounded-btn border border-neutral-200/50">
-                          <strong className="text-neutral-700">Пояснение кафедры:</strong> {q.explanation}
+                        <div className="pl-6 sm:pl-7 text-[11px] sm:text-xs text-neutral-600 leading-normal bg-white/70 p-3 rounded-btn border border-neutral-200/50">
+                          <strong className="text-neutral-700">Пояснение:</strong> {q.explanation}
                         </div>
                       </div>
                     );
@@ -544,7 +572,7 @@ export const LectureScreen: React.FC = () => {
                       <div className="pt-2">
                         <button
                           onClick={() => selectLecture(activeDiscipline!.id, nextLecture.id, 1)}
-                          className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-sm"
+                          className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm md:text-base font-semibold flex items-center justify-center gap-2 shadow-sm py-3 sm:py-3.5 min-h-[46px]"
                         >
                           <span>Перейти к следующей лекции {nextLecture.order}: {nextLecture.title}</span>
                           <ArrowRight className="w-4 h-4" />
@@ -556,7 +584,7 @@ export const LectureScreen: React.FC = () => {
                       <div className="pt-2">
                         <button
                           onClick={() => startFinalCourseTest(activeDiscipline!.id)}
-                          className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-sm"
+                          className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm md:text-base font-semibold flex items-center justify-center gap-2 shadow-sm py-3 sm:py-3.5 min-h-[46px]"
                         >
                           <Award className="w-4 h-4" />
                           <span>Все лекции завершены! Начать итоговый тест курса</span>
@@ -568,10 +596,10 @@ export const LectureScreen: React.FC = () => {
                 })()}
 
                 {/* Bottom Action Buttons */}
-                <div className="grid grid-cols-2 gap-2.5 pt-3 border-t border-neutral-100">
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-4 pt-3 border-t border-neutral-100">
                   <button
                     onClick={() => navigateTo('discipline')}
-                    className="btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark border border-neutral-200 text-xs font-medium flex items-center justify-center gap-1.5"
+                    className="btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark border border-neutral-200 text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 py-2.5 min-h-[44px]"
                   >
                     <ChevronLeft className="w-4 h-4" />
                     <span>К списку лекций</span>
@@ -579,7 +607,7 @@ export const LectureScreen: React.FC = () => {
 
                   <button
                     onClick={restartTest}
-                    className="btn-pill bg-dark hover:bg-neutral-800 text-white text-xs font-medium flex items-center justify-center gap-1.5"
+                    className="btn-pill bg-dark hover:bg-neutral-800 text-white text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 py-2.5 min-h-[44px]"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                     <span>Пройти заново</span>

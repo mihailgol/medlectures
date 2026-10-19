@@ -16,64 +16,52 @@ export const Header: React.FC = () => {
   const unreadCount = profile.notifications?.filter(n => !n.isRead).length ?? 3;
 
   return (
-    <header className="w-full max-w-xl mx-auto px-3 pt-3 pb-2 space-y-2">
+    <header className="w-full max-w-xl sm:max-w-3xl md:max-w-5xl lg:max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-4 pb-2 space-y-2 sm:space-y-3">
       {/* 1. Top bar: Institution Branding & User Pill */}
-      <div className="bg-dark text-white rounded-pill px-4 py-2 flex items-center justify-between shadow-med-soft">
-        <div className="flex items-center gap-2">
-          <GraduationCap className="w-4 h-4 text-orange" />
-          <span className="font-mono-med text-[11px] sm:text-xs tracking-wider uppercase text-neutral-300 font-medium">
-            СЗГМУ им. И. И. Мечникова
+      <div className="bg-dark text-white rounded-pill px-4 sm:px-6 py-2 sm:py-2.5 flex items-center justify-between shadow-med-soft">
+        <div className="flex items-center gap-2 sm:gap-2.5">
+          <GraduationCap className="w-4 h-4 sm:w-5 sm:h-5 text-orange shrink-0" />
+          <span className="font-mono-med text-[11px] sm:text-xs md:text-sm tracking-wider uppercase text-neutral-300 font-medium">
+            MedLectures
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-3">
           <button
             onClick={() => setIsProfileOpen(true)}
-            className="flex items-center gap-1.5 bg-neutral-800 hover:bg-neutral-700 text-white rounded-pill px-3 py-1 text-xs font-medium transition-colors min-h-[32px]"
-            title="Открыть профиль студента"
+            className="flex items-center gap-1.5 text-[11px] sm:text-xs font-mono-med text-neutral-300 hover:text-white px-3 py-1 sm:py-1.5 rounded-pill bg-neutral-800 hover:bg-neutral-700 transition-colors min-h-[32px] sm:min-h-[36px]"
+            title="Открыть профиль"
           >
-            <div className="w-3.5 h-3.5 rounded-full border border-neutral-400 flex items-center justify-center">
-              <span className="w-1.5 h-1.5 rounded-full bg-orange"></span>
-            </div>
-            <span className="font-mono-med text-[11px] truncate max-w-[100px] sm:max-w-none">
-              {profile.name}
-            </span>
-          </button>
-
-          <button
-            onClick={() => setIsProfileOpen(true)}
-            className="flex items-center gap-1 text-[11px] font-mono-med text-neutral-300 hover:text-white px-2 py-1 rounded-pill hover:bg-neutral-800 transition-colors"
-          >
-            <LogIn className="w-3.5 h-3.5 text-neutral-400" />
-            <span className="hidden sm:inline">Войти</span>
+            <User className="w-3.5 h-3.5 text-orange" />
+            <span>Профиль</span>
           </button>
         </div>
       </div>
 
       {/* 2. Portal Brand Card with Serif Typography and Notification Badge */}
-      <div className="bg-white rounded-[22px] p-3.5 sm:p-4 flex items-center justify-between shadow-med-soft">
-        <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-btn bg-dark flex items-center justify-center text-orange shrink-0 shadow-sm">
-            <BookOpen className="w-5 h-5 text-orange" />
+      <div className="bg-white rounded-[22px] sm:rounded-card p-3.5 sm:p-5 lg:p-6 flex items-center justify-between shadow-med-soft">
+        <div className="flex items-center gap-3 sm:gap-4">
+          <div className="w-11 h-11 sm:w-14 sm:h-14 rounded-btn bg-dark flex items-center justify-center text-orange shrink-0 shadow-sm">
+            <BookOpen className="w-5 h-5 sm:w-6 sm:h-6 text-orange" />
           </div>
           <div>
-            <div className="text-xl sm:text-2xl leading-none">
+            <div className="text-xl sm:text-2xl md:text-3xl leading-none">
               <span className="font-serif-med font-bold text-dark tracking-tight">Лекции</span>
               <span className="font-serif-med italic font-semibold text-orange ml-1.5">материалы</span>
             </div>
-            <div className="font-mono-med text-[10px] sm:text-[11px] tracking-widest uppercase text-neutral-400 mt-1 font-medium">
+            <div className="font-mono-med text-[10px] sm:text-[11px] md:text-xs tracking-widest uppercase text-neutral-400 mt-1 sm:mt-1.5 font-medium">
               Образовательный портал
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 sm:gap-3">
           <button
             onClick={() => setIsProfileOpen(true)}
-            className="relative w-10 h-10 rounded-full border border-neutral-200 hover:border-neutral-400 flex items-center justify-center text-dark hover:bg-neutral-50 transition-colors"
+            className="relative w-10 h-10 sm:w-11 sm:h-11 rounded-full border border-neutral-200 hover:border-neutral-400 flex items-center justify-center text-dark hover:bg-neutral-50 transition-colors"
             title="Уведомления и профиль"
           >
-            <User className="w-4 h-4 text-dark" />
+            <User className="w-4 h-4 sm:w-5 sm:h-5 text-dark" />
             {unreadCount > 0 && (
               <span className="absolute -top-1 -right-1 w-5 h-5 bg-orange text-white text-[11px] font-mono-med font-bold rounded-badge flex items-center justify-center shadow-sm">
                 {unreadCount}
@@ -84,10 +72,10 @@ export const Header: React.FC = () => {
       </div>
 
       {/* 3. Navigation Pills (999px) */}
-      <nav className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+      <nav className="flex items-center gap-2 sm:gap-2.5 overflow-x-auto pb-1 scrollbar-none">
         <button
           onClick={() => navigateTo('home')}
-          className={`btn-pill text-xs sm:text-sm font-medium transition-all ${
+          className={`btn-pill text-xs sm:text-sm font-medium transition-all px-4 sm:px-5 py-2.5 min-h-[44px] ${
             currentView === 'home'
               ? 'bg-orange text-white shadow-sm'
               : 'bg-dark text-white hover:bg-neutral-800'
@@ -98,7 +86,7 @@ export const Header: React.FC = () => {
 
         <button
           onClick={() => navigateTo('discipline')}
-          className={`btn-pill text-xs sm:text-sm font-medium transition-all ${
+          className={`btn-pill text-xs sm:text-sm font-medium transition-all px-4 sm:px-5 py-2.5 min-h-[44px] ${
             currentView === 'discipline' || currentView === 'lecture'
               ? 'bg-orange text-white shadow-sm'
               : 'bg-dark text-white hover:bg-neutral-800'
@@ -109,7 +97,7 @@ export const Header: React.FC = () => {
 
         <button
           onClick={() => navigateTo('materials')}
-          className={`btn-pill text-xs sm:text-sm font-medium transition-all ${
+          className={`btn-pill text-xs sm:text-sm font-medium transition-all px-4 sm:px-5 py-2.5 min-h-[44px] ${
             currentView === 'materials'
               ? 'bg-orange text-white shadow-sm'
               : 'bg-dark text-white hover:bg-neutral-800'
@@ -121,7 +109,7 @@ export const Header: React.FC = () => {
 
         <button
           onClick={() => navigateTo('admin')}
-          className={`btn-pill text-xs sm:text-sm font-medium transition-all ml-auto ${
+          className={`btn-pill text-xs sm:text-sm font-medium transition-all ml-auto px-4 sm:px-5 py-2.5 min-h-[44px] ${
             currentView === 'admin'
               ? 'bg-orange text-white shadow-sm'
               : 'bg-neutral-800 text-neutral-300 hover:text-white hover:bg-neutral-700'
