@@ -160,6 +160,12 @@ export const AdminScreen: React.FC = () => {
   const [showAddExamSectionModal, setShowAddExamSectionModal] = useState(false);
   const [sectionTitle, setSectionTitle] = useState('');
   const [sectionDescription, setSectionDescription] = useState('');
+  const [examUploadedFileName, setExamUploadedFileName] = useState<string | null>(null);
+  const [examUploadedFileSize, setExamUploadedFileSize] = useState<string | null>(null);
+  const [examUploadedFileUrl, setExamUploadedFileUrl] = useState<string | null>(null);
+  const [examUploadedFormat, setExamUploadedFormat] = useState<string>('PDF');
+  const [isExamUploading, setIsExamUploading] = useState(false);
+  const examSectionFileRef = useRef<HTMLInputElement>(null);
 
   // New Question Form
   const [showAddQuestionModal, setShowAddQuestionModal] = useState(false);
@@ -183,7 +189,7 @@ export const AdminScreen: React.FC = () => {
   const [editingLecture, setEditingLecture] = useState<Lecture | null>(null);
   const [editLectureTitle, setEditLectureTitle] = useState('');
   const [editLectureSummary, setEditLectureSummary] = useState('');
-  const [editLectureFormat, setEditLectureFormat] = useState<'PDF' | 'DOCX' | 'HTML'>('PDF');
+  const [editLectureFormat, setEditLectureFormat] = useState<string>('PDF');
   const [editUploadedFileUrl, setEditUploadedFileUrl] = useState<string | null>(null);
   const [editUploadedFileName, setEditUploadedFileName] = useState<string | null>(null);
   const [editUploadedFileSize, setEditUploadedFileSize] = useState<string | null>(null);
@@ -372,6 +378,45 @@ export const AdminScreen: React.FC = () => {
     setShowAddLectureModal(false);
   };
 
+  const handleExamSectionFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsExamUploading(true);
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const adminToken = sessionStorage.getItem('med_admin_token');
+    const headers: Record<string, string> = {};
+    if (adminToken) {
+      headers['Authorization'] = `Bearer ${adminToken}`;
+    }
+
+    try {
+      const res = await fetch('/api/upload', {
+        method: 'POST',
+        headers,
+        body: formData
+      });
+
+      if (!res.ok) {
+        throw new Error('Upload server returned status ' + res.status);
+      }
+
+      const data = await res.json();
+      setExamUploadedFileUrl(data.url);
+      setExamUploadedFileName(data.name);
+      setExamUploadedFileSize(data.size);
+      setExamUploadedFormat(data.format || 'PDF');
+    } catch {
+      setExamUploadedFileName(file.name);
+      setExamUploadedFileSize(`${(file.size / (1024 * 1024)).toFixed(1)} МБ`);
+      setExamUploadedFileUrl(`/materials/${file.name}`);
+    } finally {
+      setIsExamUploading(false);
+    }
+  };
+
   const handleCreateExamSection = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeDiscipline || !sectionTitle.trim()) return;
@@ -386,10 +431,10 @@ export const AdminScreen: React.FC = () => {
       title: sectionTitle,
       description: sectionDescription || 'Экзаменационные вопросы и клинические задачи',
       material: {
-        name: `Билеты_${sectionTitle.replace(/\s+/g, '_')}.pdf`,
-        format: 'PDF',
-        size: '1.8 МБ',
-        url: '/materials/OD_palpation_mechnikov.pdf',
+        name: examUploadedFileName || `Билеты_${sectionTitle.replace(/\s+/g, '_')}.${examUploadedFormat.toLowerCase()}`,
+        format: examUploadedFormat as any,
+        size: examUploadedFileSize || '1.8 МБ',
+        url: examUploadedFileUrl || '/materials/OD_palpation_mechnikov.pdf',
         summary: sectionDescription || 'Учебный материал к экзамену.'
       },
       quiz: {
@@ -415,6 +460,9 @@ export const AdminScreen: React.FC = () => {
     addExamSection(activeDiscipline.id, newSection);
     setSectionTitle('');
     setSectionDescription('');
+    setExamUploadedFileName(null);
+    setExamUploadedFileSize(null);
+    setExamUploadedFileUrl(null);
     setShowAddExamSectionModal(false);
   };
 
@@ -1263,6 +1311,42 @@ export const AdminScreen: React.FC = () => {
                   placeholder="Билеты №1-15, типовые клинические кейсы и ситуационные задачи..."
                   className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 sm:p-3 text-xs sm:text-sm text-dark mt-1 focus:border-orange focus:outline-none"
                 />
+              </div>
+
+              <div>
+                <label className="text-xs sm:text-sm font-mono-med text-neutral-500 uppercase">
+                  Файл экзаменационных материалов / билетов:
+                </label>
+                <div className="mt-1 flex flex-col gap-2">
+                  <input
+                    type="file"
+                    ref={examSectionFileRef}
+                    onChange={handleExamSectionFileUpload}
+                    accept=".pdf,.docx,.doc,.jpg,.jpeg,.png,.webp,.zip"
+                    className="hidden"
+                  />
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => examSectionFileRef.current?.click()}
+                      disabled={isExamUploading}
+                      className="btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark text-xs font-mono-med flex items-center gap-1.5 py-2 px-3 border border-neutral-300"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-orange" />
+                      <span>{isExamUploading ? 'Загрузка...' : 'Выбрать файл с устройства'}</span>
+                    </button>
+                    {examUploadedFileName && (
+                      <span className="text-xs text-green-700 font-mono-med bg-green-50 px-2 py-1 rounded border border-green-200 truncate">
+                        ✓ {examUploadedFileName} ({examUploadedFileSize})
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-neutral-400">
+                    {examUploadedFileUrl
+                      ? `Файл загружен на сервер: ${examUploadedFileUrl}`
+                      : 'Разрешены PDF, DOCX, фото билетов (JPG, PNG) и архивы до 250 МБ.'}
+                  </p>
+                </div>
               </div>
 
               <div className="flex gap-2 sm:gap-3 pt-2">

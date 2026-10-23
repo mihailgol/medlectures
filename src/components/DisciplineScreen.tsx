@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { 
   ChevronLeft, 
@@ -7,13 +7,28 @@ import {
   Lock, 
   ArrowRight, 
   Award,
-  Sparkles
+  Sparkles,
+  Upload,
+  Download,
+  AlertCircle
 } from 'lucide-react';
 import { Lecture, ExamSection } from '../types';
 
 export const DisciplineScreen: React.FC = () => {
   const [showAllLectures, setShowAllLectures] = useState(false);
   const [showAllExamSections, setShowAllExamSections] = useState(false);
+
+  // Exam file direct upload state
+  const examFileInputRef = useRef<HTMLInputElement>(null);
+  const [isUploadingExamFile, setIsUploadingExamFile] = useState(false);
+  const [examUploadSuccess, setExamUploadSuccess] = useState<string | null>(null);
+  const [examUploadError, setExamUploadError] = useState<string | null>(null);
+
+  // Admin password prompt for upload
+  const [showAdminAuthModal, setShowAdminAuthModal] = useState(false);
+  const [adminPassInput, setAdminPassInput] = useState('');
+  const [adminAuthErr, setAdminAuthErr] = useState<string | null>(null);
+  const [isAuthorizing, setIsAuthorizing] = useState(false);
 
   const { 
     activeDiscipline, 
@@ -22,6 +37,7 @@ export const DisciplineScreen: React.FC = () => {
     navigateTo, 
     selectLecture, 
     selectExamSection, 
+    updateDisciplineExamMaterial,
     startFinalCourseTest, 
     startFinalExamTest,
     profile,
@@ -55,6 +71,90 @@ export const DisciplineScreen: React.FC = () => {
   }).length;
 
   const totalExamSections = activeDiscipline.examSections.length;
+
+  const triggerExamUpload = () => {
+    const adminToken = sessionStorage.getItem('med_admin_token');
+    if (!adminToken) {
+      setShowAdminAuthModal(true);
+      return;
+    }
+    examFileInputRef.current?.click();
+  };
+
+  const handleAdminAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsAuthorizing(true);
+    setAdminAuthErr(null);
+
+    try {
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: adminPassInput })
+      });
+      const data = await res.json();
+
+      if (res.ok && data.success && data.token) {
+        sessionStorage.setItem('med_admin_auth', 'true');
+        sessionStorage.setItem('med_admin_token', data.token);
+        setShowAdminAuthModal(false);
+        setAdminPassInput('');
+        setTimeout(() => {
+          examFileInputRef.current?.click();
+        }, 150);
+      } else {
+        setAdminAuthErr(data.error || 'Неверный пароль администратора.');
+      }
+    } catch {
+      setAdminAuthErr('Ошибка соединения с сервером.');
+    } finally {
+      setIsAuthorizing(false);
+    }
+  };
+
+  const handleExamFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsUploadingExamFile(true);
+    setExamUploadError(null);
+    setExamUploadSuccess(null);
+
+    const adminToken = sessionStorage.getItem('med_admin_token');
+    const formData = new FormData();
+    formData.append('file', file);
+
+    try {
+      const res = await fetch('/api/upload', {
+        method: 'POST',
+        headers: adminToken ? { Authorization: `Bearer ${adminToken}` } : {},
+        body: formData
+      });
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || `Ошибка сервера: ${res.status}`);
+      }
+
+      const data = await res.json();
+      updateDisciplineExamMaterial(activeDiscipline.id, {
+        name: data.name || file.name,
+        url: data.url,
+        size: data.size,
+        format: data.format || 'PDF',
+        summary: `Официальные экзаменационные билеты и программа кафедры (${data.format || 'PDF'})`
+      });
+
+      setExamUploadSuccess(`Файл «${file.name}» успешно загружен и прикреплен к экзамену!`);
+      setTimeout(() => setExamUploadSuccess(null), 5000);
+    } catch (err: any) {
+      setExamUploadError(err.message || 'Не удалось загрузить файл на сервер.');
+      setTimeout(() => setExamUploadError(null), 6000);
+    } finally {
+      setIsUploadingExamFile(false);
+      if (examFileInputRef.current) examFileInputRef.current.value = '';
+    }
+  };
 
   return (
     <div className="w-full max-w-xl sm:max-w-3xl md:max-w-5xl lg:max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 pb-16 space-y-4 sm:space-y-6">
@@ -322,6 +422,89 @@ export const DisciplineScreen: React.FC = () => {
             </p>
           </div>
 
+          {/* 1. Official Exam Material & Direct File Upload */}
+          <div className="bg-gradient-to-br from-neutral-900 via-neutral-900 to-[#1f1f1f] text-white rounded-card p-5 sm:p-6 shadow-med-soft border border-neutral-700/60 space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono-med text-[10px] sm:text-[11px] font-bold text-orange uppercase tracking-wider bg-orange/20 px-2.5 py-0.5 rounded-pill border border-orange/30">
+                    Экзаменационный файл кафедры
+                  </span>
+                  <span className="text-neutral-400 text-xs font-mono-med">
+                    {activeDiscipline.academicDepartment}
+                  </span>
+                </div>
+                <h3 className="font-serif-med text-lg sm:text-xl font-bold text-white">
+                  Экзаменационные билеты, вопросы и ситуационные задачи
+                </h3>
+                <p className="text-xs text-neutral-300 max-w-2xl leading-relaxed">
+                  Официальный перечень вопросов, клинических ситуационных задач и методических указаний для сдачи экзамена по дисциплине «{activeDiscipline.title}».
+                </p>
+                {activeDiscipline.examMaterial && (
+                  <div className="flex items-center gap-2 pt-1 font-mono-med text-xs text-neutral-300">
+                    <FileText className="w-4 h-4 text-orange shrink-0" />
+                    <span className="font-semibold text-white truncate max-w-xs">{activeDiscipline.examMaterial.name}</span>
+                    <span className="text-neutral-500">·</span>
+                    <span className="text-orange uppercase">{activeDiscipline.examMaterial.format}</span>
+                    <span className="text-neutral-500">·</span>
+                    <span className="text-neutral-400">{activeDiscipline.examMaterial.size}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <a
+                  href={activeDiscipline.examMaterial?.url || '/materials/OD_palpation_mechnikov.pdf'}
+                  download={activeDiscipline.examMaterial?.name || 'Экзаменационные_билеты.pdf'}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn-pill bg-white hover:bg-neutral-100 text-dark font-semibold text-xs sm:text-sm py-2.5 px-4 flex items-center gap-2 shadow-sm"
+                  title="Скачать или открыть файл экзамена"
+                >
+                  <Download className="w-4 h-4 text-orange" />
+                  <span>
+                    {activeDiscipline.examMaterial ? 'Скачать билеты' : 'Скачать методичку (PDF)'}
+                  </span>
+                </a>
+
+                <button
+                  type="button"
+                  onClick={triggerExamUpload}
+                  disabled={isUploadingExamFile}
+                  className="btn-pill bg-orange hover:bg-orange-hover text-white font-semibold text-xs sm:text-sm py-2.5 px-4 flex items-center gap-2 shadow-sm cursor-pointer"
+                  title="Загрузить файл билетов с вашего устройства (до 250 МБ)"
+                >
+                  <Upload className="w-4 h-4" />
+                  <span>{isUploadingExamFile ? 'Загрузка...' : '+ Загрузить файл к экзамену'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Hidden Input for Upload */}
+            <input
+              type="file"
+              ref={examFileInputRef}
+              onChange={handleExamFileUpload}
+              accept=".pdf,.docx,.doc,.jpg,.jpeg,.png,.webp,.zip"
+              className="hidden"
+            />
+
+            {/* Notification Badges */}
+            {examUploadSuccess && (
+              <div className="bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-xs px-3.5 py-2.5 rounded-btn font-mono-med flex items-center gap-2">
+                <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>{examUploadSuccess}</span>
+              </div>
+            )}
+            {examUploadError && (
+              <div className="bg-red-500/20 border border-red-400/50 text-red-300 text-xs px-3.5 py-2.5 rounded-btn font-mono-med flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                <span>{examUploadError}</span>
+              </div>
+            )}
+          </div>
+
           {/* Exam Sections List (1 col on mobile, 2 cols on tablet/desktop) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
             {activeDiscipline.examSections.slice(0, showAllExamSections ? undefined : 1).map((section) => {
@@ -376,7 +559,7 @@ export const DisciplineScreen: React.FC = () => {
                     ) : (
                       <>
                         <button
-                          onClick={() => selectExamSection(activeDiscipline.id, section.id)}
+                          onClick={() => selectExamSection(activeDiscipline.id, section.id, 1)}
                           className="btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark border border-neutral-200 text-xs font-medium flex items-center justify-center gap-2"
                         >
                           <FileText className="w-4 h-4 text-neutral-600" />
@@ -385,7 +568,7 @@ export const DisciplineScreen: React.FC = () => {
 
                         {isPassed ? (
                           <button
-                            onClick={() => selectExamSection(activeDiscipline.id, section.id)}
+                            onClick={() => selectExamSection(activeDiscipline.id, section.id, 2)}
                             className="btn-pill bg-dark hover:bg-neutral-800 text-white text-xs font-medium flex items-center justify-center gap-1.5"
                           >
                             <Check className="w-4 h-4 text-green-400 stroke-[3]" />
@@ -393,7 +576,7 @@ export const DisciplineScreen: React.FC = () => {
                           </button>
                         ) : (
                           <button
-                            onClick={() => selectExamSection(activeDiscipline.id, section.id)}
+                            onClick={() => selectExamSection(activeDiscipline.id, section.id, 2)}
                             className="btn-pill bg-orange hover:bg-orange-hover text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm"
                           >
                             <Check className="w-3.5 h-3.5 stroke-[3]" />
@@ -477,6 +660,55 @@ export const DisciplineScreen: React.FC = () => {
               <span>К лекциям</span>
               <ArrowRight className="w-3.5 h-3.5 ml-1" />
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Admin Password for Direct Exam Upload */}
+      {showAdminAuthModal && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6">
+          <div className="bg-white rounded-card p-6 sm:p-7 w-full max-w-md shadow-float space-y-4">
+            <div className="flex items-center gap-2 text-dark font-serif-med text-lg font-bold">
+              <Lock className="w-5 h-5 text-orange" />
+              <span>Доступ преподавателя</span>
+            </div>
+            <p className="text-xs text-neutral-600 leading-relaxed">
+              Загрузка экзаменационных материалов доступна преподавателям. Введите мастер-пароль админки для загрузки файлов:
+            </p>
+            <form onSubmit={handleAdminAuthSubmit} className="space-y-3">
+              <div>
+                <input
+                  type="password"
+                  required
+                  autoFocus
+                  value={adminPassInput}
+                  onChange={e => setAdminPassInput(e.target.value)}
+                  placeholder="Мастер-пароль (например: medadmin2026)"
+                  className="w-full bg-neutral-50 border border-neutral-300 rounded-btn px-3 py-2 text-xs sm:text-sm text-dark focus:border-orange focus:outline-none min-h-[42px]"
+                />
+              </div>
+              {adminAuthErr && (
+                <div className="text-xs text-red-600 font-mono-med bg-red-50 p-2 rounded border border-red-200">
+                  {adminAuthErr}
+                </div>
+              )}
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowAdminAuthModal(false)}
+                  className="flex-1 btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark text-xs font-medium py-2 min-h-[40px]"
+                >
+                  Отмена
+                </button>
+                <button
+                  type="submit"
+                  disabled={isAuthorizing}
+                  className="flex-1 btn-pill bg-orange hover:bg-orange-hover text-white text-xs font-semibold py-2 min-h-[40px]"
+                >
+                  {isAuthorizing ? 'Проверка...' : 'Продолжить'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

@@ -3,6 +3,7 @@ import {
   Discipline, 
   UserProfile, 
   Lecture, 
+  LectureMaterial,
   ExamSection, 
   Quiz, 
   QuizAttemptResult, 
@@ -70,7 +71,9 @@ interface AppContextType {
   selectDiscipline: (disciplineId: string) => void;
   setDisciplineTab: (tab: 'lectures' | 'exam') => void;
   selectLecture: (disciplineId: string, lectureId: string, initialStep?: 1 | 2) => void;
-  selectExamSection: (disciplineId: string, sectionId: string) => void;
+  selectExamSection: (disciplineId: string, sectionId: string, initialStep?: 1 | 2) => void;
+  updateDisciplineExamMaterial: (disciplineId: string, material: LectureMaterial) => void;
+  updateExamSectionMaterial: (disciplineId: string, sectionId: string, material: LectureMaterial) => void;
   startFinalCourseTest: (disciplineId: string) => void;
   startFinalExamTest: (disciplineId: string) => void;
   setLectureStep: (step: 1 | 2) => void;
@@ -613,7 +616,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const selectExamSection = (disciplineId: string, sectionId: string) => {
+  const selectExamSection = (disciplineId: string, sectionId: string, initialStep: 1 | 2 = 1) => {
     const disc = disciplines.find(d => d.id === disciplineId);
     const sec = disc?.examSections.find(s => s.id === sectionId);
 
@@ -626,9 +629,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSelectedLectureId(null);
     setSelectedExamSectionId(sectionId);
     setActiveQuizContext('examSection');
-    setLectureStep(2);
+    setLectureStep(initialStep);
     setCurrentView('lecture');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const updateDisciplineExamMaterial = (disciplineId: string, material: LectureMaterial) => {
+    setDisciplines(prev =>
+      prev.map(d => {
+        if (d.id !== disciplineId) return d;
+        return {
+          ...d,
+          examMaterial: material
+        };
+      })
+    );
+  };
+
+  const updateExamSectionMaterial = (disciplineId: string, sectionId: string, material: LectureMaterial) => {
+    setDisciplines(prev =>
+      prev.map(d => {
+        if (d.id !== disciplineId) return d;
+        return {
+          ...d,
+          examSections: d.examSections.map(s => {
+            if (s.id !== sectionId) return s;
+            return {
+              ...s,
+              material
+            };
+          })
+        };
+      })
+    );
   };
 
   const startFinalCourseTest = (disciplineId: string) => {
@@ -1135,6 +1168,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setDisciplineTab,
         selectLecture,
         selectExamSection,
+        updateDisciplineExamMaterial,
+        updateExamSectionMaterial,
         startFinalCourseTest,
         startFinalExamTest,
         setLectureStep,

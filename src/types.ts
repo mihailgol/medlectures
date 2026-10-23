@@ -24,7 +24,7 @@ export interface Quiz {
 
 export interface LectureMaterial {
   name: string;
-  format: 'PDF' | 'DOCX' | 'HTML';
+  format: 'PDF' | 'DOCX' | 'HTML' | 'MD' | 'JPG' | 'PNG' | 'WEBP' | 'ZIP' | string;
   size: string;
   url?: string;
   summary: string;
@@ -101,6 +101,7 @@ export interface Discipline {
   academicDepartment: string;
   lectures: Lecture[];
   examSections: ExamSection[];
+  examMaterial?: LectureMaterial;
   finalCourseQuiz: Quiz;
   finalExamQuiz: Quiz;
 }
