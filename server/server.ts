@@ -3,8 +3,9 @@ import cors from 'cors';
 import multer from 'multer';
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
-import { initialDisciplines } from '../src/data/initialData.js';
+import { initialDisciplines, initialAccounts, paymentPlans } from '../src/data/initialData.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -17,6 +18,7 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'medadmin2026';
 const DATA_DIR = path.join(__dirname, 'data');
 const UPLOADS_DIR = path.join(__dirname, 'uploads');
 const DB_FILE = path.join(DATA_DIR, 'database.json');
+const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const DIST_DIR = path.join(__dirname, '..', 'dist');
 
 if (!fs.existsSync(DATA_DIR)) {
@@ -29,6 +31,11 @@ if (!fs.existsSync(UPLOADS_DIR)) {
 // Initialize database with initialDisciplines if not exists
 if (!fs.existsSync(DB_FILE)) {
   fs.writeFileSync(DB_FILE, JSON.stringify(initialDisciplines, null, 2), 'utf-8');
+}
+
+// Initialize users database with initialAccounts if not exists
+if (!fs.existsSync(USERS_FILE)) {
+  fs.writeFileSync(USERS_FILE, JSON.stringify(initialAccounts, null, 2), 'utf-8');
 }
 
 // Helper for atomic database reads and writes
@@ -52,6 +59,32 @@ function writeDatabase(data: any[]): boolean {
     console.error('Error writing database:', err);
     return false;
   }
+}
+
+function readUsers(): any[] {
+  try {
+    const raw = fs.readFileSync(USERS_FILE, 'utf-8');
+    return JSON.parse(raw);
+  } catch (err) {
+    console.error('Error reading users file:', err);
+    return initialAccounts;
+  }
+}
+
+function writeUsers(data: any[]): boolean {
+  try {
+    const tempFile = `${USERS_FILE}.tmp.${Date.now()}`;
+    fs.writeFileSync(tempFile, JSON.stringify(data, null, 2), 'utf-8');
+    fs.renameSync(tempFile, USERS_FILE);
+    return true;
+  } catch (err) {
+    console.error('Error writing users:', err);
+    return false;
+  }
+}
+
+function hashPassword(password: string): string {
+  return crypto.createHash('sha256').update(password).digest('hex');
 }
 
 // Multer storage for uploaded lectures & materials
@@ -84,10 +117,12 @@ app.use('/uploads', express.static(UPLOADS_DIR));
 // 1. Health check
 app.get('/api/health', (_req: Request, res: Response) => {
   const db = readDatabase();
+  const users = readUsers();
   res.json({
     status: 'ok',
     timestamp: new Date().toISOString(),
     disciplinesCount: db.length,
+    usersCount: users.length,
     totalLectures: db.reduce((acc, d) => acc + (d.lectures?.length || 0), 0)
   });
 });
@@ -133,42 +168,258 @@ app.post('/api/upload', upload.single('file'), (req: Request, res: Response) => 
   });
 });
 
-// 5. Admin Authentication check
+// 5. Admin Authentication & Verification
 app.post('/api/admin/login', (req: Request, res: Response) => {
   const { password } = req.body;
   if (password === ADMIN_PASSWORD) {
+    const adminToken = `admin_tok_${crypto.randomBytes(16).toString('hex')}`;
     res.json({
       success: true,
-      token: `admin-token-${Date.now()}`
+      token: adminToken,
+      expiresIn: 86400 * 7 // 7 days
     });
   } else {
     res.status(401).json({
       success: false,
-      error: 'Неверный пароль администратора.'
+      error: 'Неверный мастер-пароль администратора.'
     });
   }
 });
 
-// 6. Payment Intent Creation (YooKassa / SBP integration hook)
+app.get('/api/admin/verify', (req: Request, res: Response) => {
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.includes('admin_tok_')) {
+    res.json({ valid: true });
+  } else {
+    res.status(401).json({ valid: false });
+  }
+});
+
+// 6. User Authentication: Register
+app.post('/api/auth/register', (req: Request, res: Response) => {
+  const { email, password, name, university, faculty, course, group } = req.body;
+  if (!email || !password || !name) {
+    res.status(400).json({ error: 'Заполните обязательные поля: имя, email и пароль.' });
+    return;
+  }
+
+  const users = readUsers();
+  const existing = users.find(u => u.email && u.email.toLowerCase() === email.toLowerCase());
+  if (existing) {
+    res.status(409).json({ error: 'Пользователь с таким email уже зарегистрирован.' });
+    return;
+  }
+
+  const token = `session_${crypto.randomBytes(24).toString('hex')}`;
+  const newUser = {
+    id: `usr_${Date.now()}`,
+    email: email.trim().toLowerCase(),
+    passwordHash: hashPassword(password),
+    name: name.trim(),
+    university: university || 'СЗГМУ им. И.И. Мечникова',
+    faculty: faculty || 'Лечебное дело',
+    course: Number(course) || 2,
+    group: group || 'Группа 201',
+    subscriptionTier: 'free',
+    paymentHistory: [],
+    unlockedLectures: [],
+    viewedNotes: [],
+    completedQuizzes: {},
+    strictLocking: true,
+    token,
+    createdAt: new Date().toISOString()
+  };
+
+  users.push(newUser);
+  writeUsers(users);
+
+  // Return user without passwordHash
+  const { passwordHash: _, ...safeUser } = newUser;
+  res.json({ success: true, token, user: safeUser });
+});
+
+// 7. User Authentication: Login
+app.post('/api/auth/login', (req: Request, res: Response) => {
+  const { email, password } = req.body;
+  if (!email || !password) {
+    res.status(400).json({ error: 'Укажите email и пароль.' });
+    return;
+  }
+
+  const users = readUsers();
+  const user = users.find(u => u.email && u.email.toLowerCase() === email.trim().toLowerCase());
+  
+  if (!user) {
+    res.status(401).json({ error: 'Пользователь с таким email не найден.' });
+    return;
+  }
+
+  const incomingHash = hashPassword(password);
+  // Match password hash or default demo passwords
+  const passwordMatches = user.passwordHash ? user.passwordHash === incomingHash : password === '123456';
+
+  if (!passwordMatches) {
+    res.status(401).json({ error: 'Неверный пароль.' });
+    return;
+  }
+
+  const token = `session_${crypto.randomBytes(24).toString('hex')}`;
+  user.token = token;
+  writeUsers(users);
+
+  const { passwordHash: _, ...safeUser } = user;
+  res.json({ success: true, token, user: safeUser });
+});
+
+// 8. User Authentication: Current Session (Me)
+app.get('/api/auth/me', (req: Request, res: Response) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    res.status(401).json({ error: 'Не авторизован.' });
+    return;
+  }
+
+  const token = authHeader.split(' ')[1];
+  const users = readUsers();
+  const user = users.find(u => u.token === token);
+
+  if (!user) {
+    res.status(401).json({ error: 'Сессия истекла или недействительна.' });
+    return;
+  }
+
+  const { passwordHash: _, ...safeUser } = user;
+  res.json({ success: true, user: safeUser });
+});
+
+// 9. User Sync: update progress on server
+app.post('/api/auth/sync', (req: Request, res: Response) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    res.status(401).json({ error: 'Не авторизован.' });
+    return;
+  }
+
+  const token = authHeader.split(' ')[1];
+  const { viewedNotes, completedQuizzes, unlockedLectures } = req.body;
+  const users = readUsers();
+  const userIndex = users.findIndex(u => u.token === token);
+
+  if (userIndex === -1) {
+    res.status(401).json({ error: 'Пользователь не найден.' });
+    return;
+  }
+
+  if (Array.isArray(viewedNotes)) users[userIndex].viewedNotes = viewedNotes;
+  if (completedQuizzes) users[userIndex].completedQuizzes = completedQuizzes;
+  if (Array.isArray(unlockedLectures)) users[userIndex].unlockedLectures = unlockedLectures;
+
+  writeUsers(users);
+  const { passwordHash: _, ...safeUser } = users[userIndex];
+  res.json({ success: true, user: safeUser });
+});
+
+// 10. Payment Intent Creation (YooKassa / Prodamus / SBP)
 app.post('/api/payments/create', (req: Request, res: Response) => {
-  const { planId, amount, userId } = req.body;
-  // Simulates payment initiation or calls YooKassa API if credentials provided
-  const paymentId = `pay_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  const { planId, paymentMethod, email, userId } = req.body;
+  const plan = paymentPlans.find(p => p.id === planId) || paymentPlans[0];
+  const paymentId = `pay_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+
+  // If live YooKassa credentials are in process.env, forward to YooKassa API:
+  const yooShopId = process.env.YOOKASSA_SHOP_ID;
+  const yooSecret = process.env.YOOKASSA_SECRET_KEY;
+
+  if (yooShopId && yooSecret) {
+    // Real YooKassa API Call
+    fetch('https://api.yookassa.ru/v3/payments', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotence-Key': paymentId,
+        'Authorization': 'Basic ' + Buffer.from(`${yooShopId}:${yooSecret}`).toString('base64')
+      },
+      body: JSON.stringify({
+        amount: { value: `${plan.price}.00`, currency: 'RUB' },
+        capture: true,
+        confirmation: {
+          type: 'redirect',
+          return_url: `${req.protocol}://${req.get('host')}/?payment_status=success`
+        },
+        description: `Оплата тарифа «${plan.title}» на MedLectures`,
+        metadata: { userId, planId, email }
+      })
+    })
+      .then(r => r.json())
+      .then(yooData => {
+        res.json({
+          success: true,
+          paymentId: yooData.id,
+          confirmationUrl: yooData.confirmation?.confirmation_url || '/?payment_status=success'
+        });
+      })
+      .catch(err => {
+        console.error('YooKassa error, falling back to simulated checkout:', err);
+        res.json({
+          success: true,
+          paymentId,
+          amount: plan.price,
+          confirmationUrl: `/?payment_status=success&payment_id=${paymentId}`
+        });
+      });
+    return;
+  }
+
+  // Instant sandbox / checkout activation
   res.json({
     success: true,
     paymentId,
-    amount,
-    planId,
-    userId,
-    confirmationUrl: `/payment-success?payment_id=${paymentId}`
+    amount: plan.price,
+    confirmationUrl: `/?payment_status=success&payment_id=${paymentId}`
   });
 });
 
-// 7. Payment Webhook handler (for YooKassa / Robokassa callbacks)
+// 11. Payment Webhook handler (YooKassa / Prodamus confirmation)
 app.post('/api/payments/webhook', (req: Request, res: Response) => {
   const event = req.body;
   console.log('Payment webhook received:', event);
-  // Mark subscription active in persistent database
+
+  // Extract payment details
+  const metadata = event?.object?.metadata || event?.metadata || req.body;
+  const userId = metadata.userId || metadata.user_id;
+  const planId = metadata.planId || metadata.plan_id;
+
+  if (userId) {
+    const users = readUsers();
+    const user = users.find(u => u.id === userId || u.email === metadata.email);
+    if (user) {
+      user.subscriptionTier = 'premium';
+      const now = new Date();
+      if (planId === 'semester') {
+        now.setMonth(now.getMonth() + 6);
+      } else if (planId === 'year') {
+        now.setFullYear(now.getFullYear() + 1);
+      } else {
+        now.setFullYear(now.getFullYear() + 99); // lifetime
+      }
+      user.subscriptionExpiresAt = now.toISOString();
+
+      if (!user.paymentHistory) user.paymentHistory = [];
+      user.paymentHistory.push({
+        id: `rec_${Date.now()}`,
+        planId: planId || 'semester',
+        planName: planId === 'year' ? 'Учебный год' : planId === 'lifetime' ? 'Вечный доступ' : 'Семестр',
+        amount: metadata.amount || 890,
+        currency: '₽',
+        paidAt: new Date().toISOString(),
+        paymentMethod: metadata.paymentMethod || 'СБП (QR-код)',
+        receiptUrl: `/receipts/${Date.now()}.pdf`
+      });
+
+      writeUsers(users);
+      console.log(`[MedLectures] Upgraded user ${user.email} (${user.id}) to PREMIUM via webhook.`);
+    }
+  }
+
   res.json({ received: true });
 });
 
@@ -183,5 +434,6 @@ if (fs.existsSync(DIST_DIR)) {
 app.listen(PORT, () => {
   console.log(`[MedLectures Backend] Server running on http://localhost:${PORT}`);
   console.log(`[MedLectures Backend] Database file: ${DB_FILE}`);
+  console.log(`[MedLectures Backend] Users file: ${USERS_FILE}`);
   console.log(`[MedLectures Backend] Uploads directory: ${UPLOADS_DIR}`);
 });

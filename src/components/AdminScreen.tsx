@@ -18,7 +18,14 @@ import {
   Download,
   Upload,
   Copy,
-  Info
+  Info,
+  Lock,
+  Unlock,
+  LogOut,
+  Key,
+  Eye,
+  EyeOff,
+  ShieldCheck
 } from 'lucide-react';
 import { Discipline, Lecture, ExamSection, Question } from '../types';
 
@@ -47,6 +54,63 @@ export const AdminScreen: React.FC = () => {
   const lectureFileRef = useRef<HTMLInputElement>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [showSyncGuide, setShowSyncGuide] = useState(false);
+
+  // Admin Master-Password Authentication Gate
+  const [isAdminUnlocked, setIsAdminUnlocked] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem('med_admin_auth') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [adminPasswordInput, setAdminPasswordInput] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [adminAuthError, setAdminAuthError] = useState<string | null>(null);
+  const [isAuthenticating, setIsAuthenticating] = useState(false);
+
+  const handleAdminLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminPasswordInput.trim()) return;
+
+    setIsAuthenticating(true);
+    setAdminAuthError(null);
+
+    try {
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: adminPasswordInput })
+      });
+
+      const data = await res.json();
+      if (res.ok && data.success) {
+        sessionStorage.setItem('med_admin_auth', 'true');
+        if (data.token) sessionStorage.setItem('med_admin_token', data.token);
+        setIsAdminUnlocked(true);
+        setAdminPasswordInput('');
+      } else {
+        setAdminAuthError(data.error || 'Неверный мастер-пароль администратора.');
+      }
+    } catch {
+      // Offline fallback
+      if (adminPasswordInput === 'medadmin2026') {
+        sessionStorage.setItem('med_admin_auth', 'true');
+        setIsAdminUnlocked(true);
+        setAdminPasswordInput('');
+      } else {
+        setAdminAuthError('Неверный мастер-пароль администратора.');
+      }
+    } finally {
+      setIsAuthenticating(false);
+    }
+  };
+
+  const handleAdminLogout = () => {
+    sessionStorage.removeItem('med_admin_auth');
+    sessionStorage.removeItem('med_admin_token');
+    setIsAdminUnlocked(false);
+    setAdminPasswordInput('');
+  };
 
   // File Upload State for Lectures
   const [uploadedFileUrl, setUploadedFileUrl] = useState<string | null>(null);
@@ -391,6 +455,86 @@ export const AdminScreen: React.FC = () => {
     });
   };
 
+  // Master Password Lock Screen Gate
+  if (!isAdminUnlocked) {
+    return (
+      <div className="w-full max-w-md mx-auto px-4 py-12 sm:py-20">
+        <div className="bg-white rounded-card p-6 sm:p-8 shadow-med-soft border border-neutral-200/80 space-y-6 text-center">
+          <div className="w-16 h-16 rounded-2xl bg-orange/10 border border-orange/20 flex items-center justify-center mx-auto text-orange">
+            <Lock className="w-8 h-8 text-orange" />
+          </div>
+
+          <div>
+            <h2 className="font-serif-med text-2xl font-bold text-dark">
+              Вход для преподавателя
+            </h2>
+            <p className="text-xs sm:text-sm text-neutral-500 mt-1.5">
+              Для добавления тестов, лекций и методичек введите мастер-пароль доступа к платформе.
+            </p>
+          </div>
+
+          <form onSubmit={handleAdminLogin} className="space-y-4 text-left">
+            <div>
+              <label className="text-xs font-mono-med uppercase text-neutral-500 font-semibold block mb-1.5">
+                Мастер-пароль:
+              </label>
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  autoFocus
+                  value={adminPasswordInput}
+                  onChange={e => {
+                    setAdminPasswordInput(e.target.value);
+                    if (adminAuthError) setAdminAuthError(null);
+                  }}
+                  placeholder="Введите пароль администратора"
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-3 pr-10 text-sm text-dark focus:border-orange focus:outline-none min-h-[46px]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-dark p-1"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            {adminAuthError && (
+              <div className="p-3 bg-red-50 border border-red-200 rounded-btn text-xs text-red-600 font-medium">
+                {adminAuthError}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={isAuthenticating}
+              className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-sm font-semibold py-3 min-h-[46px] shadow-sm flex items-center justify-center gap-2"
+            >
+              <Key className="w-4 h-4" />
+              <span>{isAuthenticating ? 'Проверка...' : 'Войти в панель'}</span>
+            </button>
+          </form>
+
+          <div className="pt-2 border-t border-neutral-100 flex items-center justify-between text-xs text-neutral-400">
+            <span className="flex items-center gap-1 font-mono-med">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+              Защищенная сессия
+            </span>
+            <button
+              type="button"
+              onClick={() => navigateTo('home')}
+              className="text-orange hover:underline font-medium"
+            >
+              На главную
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="w-full max-w-xl sm:max-w-3xl md:max-w-5xl lg:max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 pb-16 space-y-4 sm:space-y-6">
       {/* Top Header */}
@@ -489,6 +633,15 @@ export const AdminScreen: React.FC = () => {
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Сброс</span>
+          </button>
+
+          <button
+            onClick={handleAdminLogout}
+            className="btn-pill bg-red-50 hover:bg-red-100 text-red-700 text-xs font-mono-med flex items-center gap-1.5 py-2 px-3 min-h-[40px] border border-red-200"
+            title="Выйти из режима администратора"
+          >
+            <LogOut className="w-3.5 h-3.5 text-red-600" />
+            <span>Выйти</span>
           </button>
         </div>
       </div>

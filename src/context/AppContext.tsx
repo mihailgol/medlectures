@@ -38,7 +38,19 @@ interface AppContextType {
   cancelSubscription: () => void;
   isItemProLocked: (discipline: Discipline, lecture?: Lecture, examSection?: ExamSection) => boolean;
 
-  // Accounts
+  // Accounts & Server Auth
+  authToken: string | null;
+  loginUser: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  registerUser: (data: {
+    email: string;
+    password: string;
+    name: string;
+    university: string;
+    faculty: string;
+    course: number;
+    group: string;
+  }) => Promise<{ success: boolean; error?: string }>;
+  logoutUser: () => void;
   switchAccount: (userId: string) => void;
   createAccount: (data: {
     name: string;
@@ -165,6 +177,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isCloudConnected, setIsCloudConnected] = useState<boolean>(false);
+
+  // Server Authentication Token
+  const [authToken, setAuthToken] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem('med_auth_token');
+    } catch {
+      return null;
+    }
+  });
+
+  // Fetch current user from server session if authToken exists
+  useEffect(() => {
+    if (!authToken) return;
+    fetch('/api/auth/me', {
+      headers: { Authorization: `Bearer ${authToken}` }
+    })
+      .then(res => res.json())
+      .then(data => {
+        if (data.success && data.user) {
+          setAccounts(prev => {
+            const idx = prev.findIndex(a => a.id === data.user.id || (a.email && a.email === data.user.email));
+            if (idx >= 0) {
+              const updated = [...prev];
+              updated[idx] = { ...updated[idx], ...data.user };
+              return updated;
+            }
+            return [data.user, ...prev];
+          });
+          setActiveUserId(data.user.id);
+        } else {
+          localStorage.removeItem('med_auth_token');
+          setAuthToken(null);
+        }
+      })
+      .catch(() => {});
+  }, [authToken]);
 
   // Initial cloud fetch from central backend database
   useEffect(() => {
@@ -386,6 +434,76 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const remaining = accounts.filter(a => a.id !== userId);
       setActiveUserId(remaining[0]?.id || initialAccounts[0].id);
     }
+  };
+
+  const loginUser = async (email: string, password: string): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.user) {
+        localStorage.setItem('med_auth_token', data.token);
+        setAuthToken(data.token);
+        setAccounts(prev => {
+          const idx = prev.findIndex(a => a.id === data.user.id || (a.email && a.email === data.user.email));
+          if (idx >= 0) {
+            const updated = [...prev];
+            updated[idx] = { ...updated[idx], ...data.user };
+            return updated;
+          }
+          return [data.user, ...prev];
+        });
+        setActiveUserId(data.user.id);
+        return { success: true };
+      }
+      return { success: false, error: data.error || 'Ошибка входа' };
+    } catch (err: any) {
+      const found = accounts.find(a => a.email?.toLowerCase() === email.toLowerCase());
+      if (found) {
+        setActiveUserId(found.id);
+        return { success: true };
+      }
+      return { success: false, error: 'Сервер недоступен: ' + err.message };
+    }
+  };
+
+  const registerUser = async (formData: {
+    email: string;
+    password: string;
+    name: string;
+    university: string;
+    faculty: string;
+    course: number;
+    group: string;
+  }): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(formData)
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.user) {
+        localStorage.setItem('med_auth_token', data.token);
+        setAuthToken(data.token);
+        setAccounts(prev => [data.user, ...prev]);
+        setActiveUserId(data.user.id);
+        return { success: true };
+      }
+      return { success: false, error: data.error || 'Ошибка регистрации' };
+    } catch {
+      createAccount(formData);
+      return { success: true };
+    }
+  };
+
+  const logoutUser = () => {
+    localStorage.removeItem('med_auth_token');
+    setAuthToken(null);
+    setActiveUserId(initialAccounts[0].id);
   };
 
   // Navigation functions
@@ -877,7 +995,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         cancelSubscription,
         isItemProLocked,
 
-        // Accounts
+        // Accounts & Server Auth
+        authToken,
+        loginUser,
+        registerUser,
+        logoutUser,
         switchAccount,
         createAccount,
         deleteAccount,

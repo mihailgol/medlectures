@@ -16,7 +16,13 @@ import {
   UserPlus,
   Receipt,
   Check,
-  ArrowRight
+  ArrowRight,
+  Lock,
+  Key,
+  Mail,
+  LogOut,
+  LogIn,
+  Globe
 } from 'lucide-react';
 
 export const ProfileModal: React.FC = () => {
@@ -29,7 +35,11 @@ export const ProfileModal: React.FC = () => {
     isProfileOpen, 
     setIsProfileOpen, 
     toggleStrictLocking, 
-    openPaymentModal 
+    openPaymentModal,
+    authToken,
+    loginUser,
+    registerUser,
+    logoutUser
   } = useApp();
 
   const [activeTab, setActiveTab] = useState<'profile' | 'subscription' | 'accounts'>('profile');
@@ -39,6 +49,67 @@ export const ProfileModal: React.FC = () => {
   const [newFaculty, setNewFaculty] = useState('Лечебное дело');
   const [newCourse, setNewCourse] = useState(2);
   const [newGroup, setNewGroup] = useState('Группа 201');
+
+  // Server Auth State
+  const [authSubMode, setAuthSubMode] = useState<'login' | 'register'>('login');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [regName, setRegName] = useState('');
+  const [regUniversity, setRegUniversity] = useState('СЗГМУ им. И.И. Мечникова');
+  const [regFaculty, setRegFaculty] = useState('Лечебное дело');
+  const [regCourse, setRegCourse] = useState(2);
+  const [regGroup, setRegGroup] = useState('Группа 201');
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authSuccess, setAuthSuccess] = useState<string | null>(null);
+
+  const handleServerLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authEmail.trim() || !authPassword) return;
+
+    setAuthLoading(true);
+    setAuthError(null);
+    setAuthSuccess(null);
+
+    const res = await loginUser(authEmail.trim(), authPassword);
+    setAuthLoading(false);
+
+    if (res.success) {
+      setAuthSuccess('Успешный вход! Профиль синхронизирован с сервером.');
+      setAuthPassword('');
+      setTimeout(() => setAuthSuccess(null), 3000);
+    } else {
+      setAuthError(res.error || 'Неверный логин или пароль.');
+    }
+  };
+
+  const handleServerRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authEmail.trim() || !authPassword || !regName.trim()) return;
+
+    setAuthLoading(true);
+    setAuthError(null);
+    setAuthSuccess(null);
+
+    const res = await registerUser({
+      email: authEmail.trim(),
+      password: authPassword,
+      name: regName.trim(),
+      university: regUniversity,
+      faculty: regFaculty,
+      course: regCourse,
+      group: regGroup
+    });
+    setAuthLoading(false);
+
+    if (res.success) {
+      setAuthSuccess('Аккаунт успешно создан на сервере!');
+      setAuthPassword('');
+      setTimeout(() => setAuthSuccess(null), 3000);
+    } else {
+      setAuthError(res.error || 'Ошибка при регистрации.');
+    }
+  };
 
   if (!isProfileOpen) return null;
 
@@ -147,8 +218,9 @@ export const ProfileModal: React.FC = () => {
                 : 'border-transparent text-neutral-500 hover:text-dark'
             }`}
           >
-            <User className="w-3.5 h-3.5" />
-            <span>Аккаунты ({accounts.length})</span>
+            <Globe className="w-3.5 h-3.5" />
+            <span>Синхронизация и вход</span>
+            {authToken && <span className="w-2 h-2 rounded-full bg-emerald-500" />}
           </button>
         </div>
 
@@ -378,12 +450,206 @@ export const ProfileModal: React.FC = () => {
           </div>
         )}
 
-        {/* TAB 3: Accounts Switcher */}
+        {/* TAB 3: Accounts Switcher & Server Auth */}
         {activeTab === 'accounts' && (
           <div className="p-5 sm:p-6 lg:p-7 space-y-5">
+            {/* Server Cloud Sync Status / Form */}
+            {authToken ? (
+              <div className="bg-emerald-50 border border-emerald-200 rounded-card p-4 sm:p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-700">
+                      <Globe className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h4 className="font-semibold text-xs sm:text-sm text-emerald-950">
+                        Облачная сессия активна
+                      </h4>
+                      <span className="text-[11px] font-mono-med text-emerald-700 block">
+                        {profile.email}
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={logoutUser}
+                    className="btn-pill bg-white hover:bg-red-50 text-red-600 border border-red-200 text-xs py-1.5 px-3 flex items-center gap-1 font-mono-med"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Выйти</span>
+                  </button>
+                </div>
+                <p className="text-xs text-emerald-800 leading-relaxed">
+                  Ваш прогресс тестов, изученные материалы и статус подписки <strong>{profile.subscriptionTier.toUpperCase()}</strong> привязаны к серверу и автоматически синхронизируются на смартфонах и ПК.
+                </p>
+              </div>
+            ) : (
+              <div className="bg-neutral-50 border border-neutral-200 rounded-card p-4 sm:p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-neutral-200 pb-3">
+                  <div>
+                    <h4 className="font-serif-med font-bold text-sm sm:text-base text-dark">
+                      Облачный аккаунт студента
+                    </h4>
+                    <p className="text-xs text-neutral-500">
+                      Войдите или зарегистрируйтесь для синхронизации подписки между телефоном и ПК.
+                    </p>
+                  </div>
+                  <div className="flex rounded-pill bg-neutral-200 p-0.5 text-xs font-mono-med self-start sm:self-auto">
+                    <button
+                      type="button"
+                      onClick={() => setAuthSubMode('login')}
+                      className={`px-3 py-1 rounded-pill transition-all ${
+                        authSubMode === 'login' ? 'bg-white text-dark shadow-sm font-bold' : 'text-neutral-600'
+                      }`}
+                    >
+                      Вход
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAuthSubMode('register')}
+                      className={`px-3 py-1 rounded-pill transition-all ${
+                        authSubMode === 'register' ? 'bg-white text-dark shadow-sm font-bold' : 'text-neutral-600'
+                      }`}
+                    >
+                      Регистрация
+                    </button>
+                  </div>
+                </div>
+
+                {authSuccess && (
+                  <div className="p-3 bg-green-50 border border-green-200 rounded-btn text-xs text-green-700 font-medium">
+                    ✓ {authSuccess}
+                  </div>
+                )}
+                {authError && (
+                  <div className="p-3 bg-red-50 border border-red-200 rounded-btn text-xs text-red-600 font-medium">
+                    ⚠ {authError}
+                  </div>
+                )}
+
+                {authSubMode === 'login' ? (
+                  <form onSubmit={handleServerLogin} className="space-y-3">
+                    <div>
+                      <label className="text-[11px] font-mono-med font-semibold text-neutral-500 uppercase block mb-1">
+                        Email адрес:
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        value={authEmail}
+                        onChange={e => setAuthEmail(e.target.value)}
+                        placeholder="student@med.ru"
+                        className="w-full bg-white rounded-pill px-3 py-2 text-xs text-dark border border-neutral-300 focus:outline-none focus:border-orange min-h-[38px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-mono-med font-semibold text-neutral-500 uppercase block mb-1">
+                        Пароль:
+                      </label>
+                      <input
+                        type="password"
+                        required
+                        value={authPassword}
+                        onChange={e => setAuthPassword(e.target.value)}
+                        placeholder="••••••••"
+                        className="w-full bg-white rounded-pill px-3 py-2 text-xs text-dark border border-neutral-300 focus:outline-none focus:border-orange min-h-[38px]"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={authLoading}
+                      className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-xs font-semibold py-2.5 min-h-[40px] flex items-center justify-center gap-1.5"
+                    >
+                      <LogIn className="w-3.5 h-3.5" />
+                      <span>{authLoading ? 'Авторизация...' : 'Войти в облачный аккаунт'}</span>
+                    </button>
+                  </form>
+                ) : (
+                  <form onSubmit={handleServerRegister} className="space-y-3">
+                    <div>
+                      <label className="text-[11px] font-mono-med font-semibold text-neutral-500 uppercase block mb-1">
+                        ФИО студента:
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={regName}
+                        onChange={e => setRegName(e.target.value)}
+                        placeholder="Например: Иван Петров"
+                        className="w-full bg-white rounded-pill px-3 py-2 text-xs text-dark border border-neutral-300 focus:outline-none focus:border-orange min-h-[38px]"
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-[11px] font-mono-med font-semibold text-neutral-500 uppercase block mb-1">
+                          Email:
+                        </label>
+                        <input
+                          type="email"
+                          required
+                          value={authEmail}
+                          onChange={e => setAuthEmail(e.target.value)}
+                          placeholder="ivan@med.ru"
+                          className="w-full bg-white rounded-pill px-3 py-2 text-xs text-dark border border-neutral-300 focus:outline-none focus:border-orange min-h-[38px]"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-mono-med font-semibold text-neutral-500 uppercase block mb-1">
+                          Пароль:
+                        </label>
+                        <input
+                          type="password"
+                          required
+                          value={authPassword}
+                          onChange={e => setAuthPassword(e.target.value)}
+                          placeholder="Не менее 6 символов"
+                          className="w-full bg-white rounded-pill px-3 py-2 text-xs text-dark border border-neutral-300 focus:outline-none focus:border-orange min-h-[38px]"
+                        />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-[11px] font-mono-med font-semibold text-neutral-500 uppercase block mb-1">
+                          Факультет:
+                        </label>
+                        <input
+                          type="text"
+                          value={regFaculty}
+                          onChange={e => setRegFaculty(e.target.value)}
+                          placeholder="Лечебное дело"
+                          className="w-full bg-white rounded-pill px-3 py-2 text-xs text-dark border border-neutral-300 focus:outline-none focus:border-orange min-h-[38px]"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-mono-med font-semibold text-neutral-500 uppercase block mb-1">
+                          Курс (1-6):
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={6}
+                          value={regCourse}
+                          onChange={e => setRegCourse(Number(e.target.value))}
+                          className="w-full bg-white rounded-pill px-3 py-2 text-xs text-dark border border-neutral-300 focus:outline-none focus:border-orange min-h-[38px]"
+                        />
+                      </div>
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={authLoading}
+                      className="w-full btn-pill bg-dark hover:bg-neutral-800 text-white text-xs font-semibold py-2.5 min-h-[40px] flex items-center justify-center gap-1.5"
+                    >
+                      <UserPlus className="w-3.5 h-3.5 text-orange" />
+                      <span>{authLoading ? 'Создание...' : 'Зарегистрировать аккаунт'}</span>
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
+
             <div>
-              <h3 className="font-serif-med text-lg font-bold text-dark">
-                Подключенные аккаунты пользователей
+              <h3 className="font-serif-med text-sm sm:text-base font-bold text-dark">
+                Быстрое переключение профилей
               </h3>
               <p className="text-xs text-neutral-500 mt-0.5">
                 Вы можете переключаться между студентами или зарегистрировать новый аккаунт с индивидуальной оплатой.
