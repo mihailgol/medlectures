@@ -864,25 +864,61 @@ export const AdminScreen: React.FC = () => {
 
       {/* Sync Guide Banner */}
       {showSyncGuide && (
-        <div className="bg-amber-50 border border-amber-200 rounded-card p-4 sm:p-5 text-dark space-y-3">
-          <div className="flex items-center gap-2 text-amber-900 font-semibold text-sm sm:text-base">
-            <Info className="w-5 h-5 text-amber-600 shrink-0" />
-            <span>Как сохранять новые лекции, тесты и материалы для всех пользователей:</span>
+        <div className="bg-blue-50/70 border border-blue-200 rounded-card p-4 sm:p-5 text-dark space-y-3.5 shadow-sm">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-blue-950 font-bold text-sm sm:text-base">
+              <Info className="w-5 h-5 text-blue-600 shrink-0" />
+              <span>Как работает сохранение и публикация материалов:</span>
+            </div>
+            <button
+              onClick={() => setShowSyncGuide(false)}
+              className="text-xs text-neutral-400 hover:text-dark px-2 py-1 rounded cursor-pointer"
+            >
+              ✕ Закрыть
+            </button>
           </div>
-          <ol className="list-decimal list-inside space-y-1.5 text-xs sm:text-sm text-neutral-700">
-            <li>
-              <strong>Редактирование в браузере:</strong> вы или ваш коллега создаете лекции, вопросы и темы прямо на этой странице. Изменения сохраняются моментально в браузере.
-            </li>
-            <li>
-              <strong>Фиксация для деплоя на сервере:</strong> нажмите <em>«Код базы»</em> или <em>«Экспорт JSON»</em>, откройте файл <code>src/data/initialData.ts</code> и вставьте скопированный массив в константу <code>initialDisciplines = [...]</code>.
-            </li>
-            <li>
-              <strong>Загрузка файлов (PDF / конспекты):</strong> положите файлы в папку <code>public/materials/</code> репозитория и укажите путь <code>/materials/имя_файла.pdf</code> при создании лекции.
-            </li>
-            <li>
-              <strong>Публикация:</strong> сделайте <code>git commit -m "Добавлены новые материалы" && git push</code>. GitHub Actions автоматически выкатит обновленный сайт в открытый доступ.
-            </li>
-          </ol>
+          
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs sm:text-sm text-neutral-700">
+            <div className="bg-white p-3.5 rounded-lg border border-blue-100 space-y-1">
+              <div className="font-semibold text-blue-900 flex items-center gap-1.5">
+                <span className="w-5 h-5 rounded-full bg-blue-100 text-blue-700 text-xs flex items-center justify-center font-bold">1</span>
+                <span>Мгновенное сохранение в облаке</span>
+              </div>
+              <p className="text-neutral-600 leading-relaxed">
+                Все созданные дисциплины, лекции, тесты и экзаменационные разделы сразу отправляются в центральную базу данных сервера. Никаких ручных коммитов в Git или правок в коде не требуется.
+              </p>
+            </div>
+
+            <div className="bg-white p-3.5 rounded-lg border border-blue-100 space-y-1">
+              <div className="font-semibold text-blue-900 flex items-center gap-1.5">
+                <span className="w-5 h-5 rounded-full bg-blue-100 text-blue-700 text-xs flex items-center justify-center font-bold">2</span>
+                <span>Прямая загрузка файлов (до 250 МБ)</span>
+              </div>
+              <p className="text-neutral-600 leading-relaxed">
+                При создании лекций или экзаменационных разделов нажимайте <em>«Выбрать файл с устройства»</em>. Поддерживаются PDF, DOCX, фотографии конспектов (JPG, PNG) и ZIP-архивы. Файлы сохраняются прямо на сервере.
+              </p>
+            </div>
+
+            <div className="bg-white p-3.5 rounded-lg border border-blue-100 space-y-1">
+              <div className="font-semibold text-blue-900 flex items-center gap-1.5">
+                <span className="w-5 h-5 rounded-full bg-blue-100 text-blue-700 text-xs flex items-center justify-center font-bold">3</span>
+                <span>Автосинхронизация у студентов</span>
+              </div>
+              <p className="text-neutral-600 leading-relaxed">
+                Студенты на любом устройстве видят обновлённые материалы автоматически — при входе на сайт или при переключении между вкладками портала.
+              </p>
+            </div>
+
+            <div className="bg-white p-3.5 rounded-lg border border-blue-100 space-y-1">
+              <div className="font-semibold text-blue-900 flex items-center gap-1.5">
+                <span className="w-5 h-5 rounded-full bg-blue-100 text-blue-700 text-xs flex items-center justify-center font-bold">4</span>
+                <span>Резервная копия (бэкап)</span>
+              </div>
+              <p className="text-neutral-600 leading-relaxed">
+                Кнопки <em>«Экспорт JSON»</em> и <em>«Импорт JSON»</em> нужны для скачивания резервной копии базы данных на ваш компьютер или восстановления контента при необходимости.
+              </p>
+            </div>
+          </div>
         </div>
       )}
 

@@ -101,35 +101,21 @@ export const Header: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3">
-          {isAuthenticated ? (
-            <button
-              onClick={() => {
-                setProfileModalTab('profile');
-                setIsProfileOpen(true);
-              }}
-              className="relative w-10 h-10 sm:w-11 sm:h-11 rounded-full border border-neutral-200 hover:border-neutral-400 flex items-center justify-center text-dark hover:bg-neutral-50 transition-colors"
-              title="Личный кабинет студента"
-            >
-              <User className="w-4 h-4 sm:w-5 sm:h-5 text-dark" />
-              {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-5 h-5 bg-orange text-white text-[11px] font-mono-med font-bold rounded-badge flex items-center justify-center shadow-sm">
-                  {unreadCount}
-                </span>
-              )}
-            </button>
-          ) : (
-            <button
-              onClick={() => {
-                setProfileModalTab('accounts');
-                setIsProfileOpen(true);
-              }}
-              className="btn-pill bg-dark hover:bg-neutral-800 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 px-3.5 sm:px-4 py-2 min-h-[40px] shadow-sm cursor-pointer"
-              title="Войти или создать аккаунт"
-            >
-              <LogIn className="w-4 h-4 text-orange" />
-              <span>Войти в аккаунт</span>
-            </button>
-          )}
+          <button
+            onClick={() => {
+              setProfileModalTab(isAuthenticated ? 'profile' : 'accounts');
+              setIsProfileOpen(true);
+            }}
+            className="relative w-10 h-10 sm:w-11 sm:h-11 rounded-full border border-neutral-200 hover:border-neutral-400 flex items-center justify-center text-dark hover:bg-neutral-50 transition-colors cursor-pointer"
+            title={isAuthenticated ? "Личный кабинет студента" : "Личный кабинет (войти или создать аккаунт)"}
+          >
+            <User className="w-4 h-4 sm:w-5 sm:h-5 text-dark" />
+            {unreadCount > 0 && isAuthenticated && (
+              <span className="absolute -top-1 -right-1 w-5 h-5 bg-orange text-white text-[11px] font-mono-med font-bold rounded-badge flex items-center justify-center shadow-sm">
+                {unreadCount}
+              </span>
+            )}
+          </button>
         </div>
       </div>
 
