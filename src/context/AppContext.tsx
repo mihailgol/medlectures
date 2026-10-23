@@ -44,7 +44,13 @@ interface AppContextType {
   isAuthenticated: boolean;
   profileModalTab: 'profile' | 'subscription' | 'accounts';
   setProfileModalTab: (tab: 'profile' | 'subscription' | 'accounts') => void;
+  oauthConfig: {
+    telegram: { configured: boolean; botUsername: string };
+    vk: { configured: boolean; appId: string };
+  };
   loginUser: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  loginWithTelegram: (data: any) => Promise<{ success: boolean; error?: string }>;
+  loginWithVk: (data: any) => Promise<{ success: boolean; error?: string }>;
   registerUser: (data: {
     email: string;
     password: string;
@@ -242,6 +248,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isCloudConnected, setIsCloudConnected] = useState<boolean>(false);
+  const [oauthConfig, setOauthConfig] = useState<{
+    telegram: { configured: boolean; botUsername: string };
+    vk: { configured: boolean; appId: string };
+  }>({
+    telegram: { configured: false, botUsername: '' },
+    vk: { configured: false, appId: '' }
+  });
+
+  // Fetch OAuth configuration status
+  useEffect(() => {
+    fetch('/api/auth/oauth-config')
+      .then(res => res.json())
+      .then(data => {
+        if (data && data.telegram && data.vk) {
+          setOauthConfig(data);
+        }
+      })
+      .catch(err => console.warn('Could not fetch oauth config:', err));
+  }, []);
 
   // Fetch current user from server session if authToken exists
   useEffect(() => {
@@ -588,6 +613,76 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return { success: true };
     }
   };
+
+  const loginWithTelegram = async (telegramData: any): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const res = await fetch('/api/auth/telegram', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(telegramData)
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.user) {
+        localStorage.setItem('med_auth_token', data.token);
+        setAuthToken(data.token);
+        setAccounts(prev => {
+          const idx = prev.findIndex(a => a.id === data.user.id || (a.telegramId && a.telegramId === data.user.telegramId));
+          if (idx >= 0) {
+            const updated = [...prev];
+            updated[idx] = { ...updated[idx], ...data.user };
+            return updated;
+          }
+          return [data.user, ...prev];
+        });
+        setActiveUserId(data.user.id);
+        return { success: true };
+      }
+      return { success: false, error: data.error || 'Ошибка входа через Telegram' };
+    } catch (err: any) {
+      return { success: false, error: 'Сервер недоступен: ' + err.message };
+    }
+  };
+
+  const loginWithVk = async (vkData: any): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const res = await fetch('/api/auth/vk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(vkData)
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.user) {
+        localStorage.setItem('med_auth_token', data.token);
+        setAuthToken(data.token);
+        setAccounts(prev => {
+          const idx = prev.findIndex(a => a.id === data.user.id || (a.vkId && a.vkId === data.user.vkId));
+          if (idx >= 0) {
+            const updated = [...prev];
+            updated[idx] = { ...updated[idx], ...data.user };
+            return updated;
+          }
+          return [data.user, ...prev];
+        });
+        setActiveUserId(data.user.id);
+        return { success: true };
+      }
+      return { success: false, error: data.error || 'Ошибка входа через VK ID' };
+    } catch (err: any) {
+      return { success: false, error: 'Сервер недоступен: ' + err.message };
+    }
+  };
+
+  // Handle incoming OAuth callback query/hash on load
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const vkCode = params.get('code');
+    if (vkCode) {
+      const cleanUrl = window.location.origin + window.location.pathname;
+      window.history.replaceState({}, document.title, cleanUrl);
+      loginWithVk({ code: vkCode, redirectUri: cleanUrl });
+    }
+  }, []);
 
   const logoutUser = () => {
     localStorage.removeItem('med_auth_token');
@@ -1178,7 +1273,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         isAuthenticated,
         profileModalTab,
         setProfileModalTab,
+        oauthConfig,
         loginUser,
+        loginWithTelegram,
+        loginWithVk,
         registerUser,
         logoutUser,
         switchAccount,

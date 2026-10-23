@@ -40,7 +40,10 @@ export const ProfileModal: React.FC = () => {
     isAuthenticated,
     profileModalTab,
     setProfileModalTab,
+    oauthConfig,
     loginUser,
+    loginWithTelegram,
+    loginWithVk,
     registerUser,
     logoutUser
   } = useApp();
@@ -71,6 +74,58 @@ export const ProfileModal: React.FC = () => {
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authSuccess, setAuthSuccess] = useState<string | null>(null);
+  const [oauthHelpModal, setOauthHelpModal] = useState<'telegram' | 'vk' | null>(null);
+
+  useEffect(() => {
+    (window as any).onTelegramAuth = async (user: any) => {
+      setAuthLoading(true);
+      setAuthError(null);
+      const res = await loginWithTelegram(user);
+      setAuthLoading(false);
+      if (res.success) {
+        setAuthSuccess('Успешный вход через Telegram! Профиль синхронизирован.');
+        setTimeout(() => {
+          setAuthSuccess(null);
+          setActiveTab('profile');
+          setProfileModalTab('profile');
+        }, 1500);
+      } else {
+        setAuthError(res.error || 'Ошибка входа через Telegram.');
+      }
+    };
+  }, [loginWithTelegram, setProfileModalTab]);
+
+  const handleTelegramClick = () => {
+    setAuthError(null);
+    if (!oauthConfig.telegram.configured) {
+      setOauthHelpModal('telegram');
+      return;
+    }
+
+    if ((window as any).Telegram?.Login?.auth) {
+      (window as any).Telegram.Login.auth(
+        { bot_id: oauthConfig.telegram.botUsername, request_access: true },
+        (user: any) => {
+          if (user) (window as any).onTelegramAuth?.(user);
+        }
+      );
+    } else {
+      const authUrl = `https://oauth.telegram.org/auth?bot_id=${oauthConfig.telegram.botUsername}&origin=${encodeURIComponent(window.location.origin)}&request_access=write`;
+      window.open(authUrl, 'telegram_oauth', 'width=550,height=470');
+    }
+  };
+
+  const handleVkClick = () => {
+    setAuthError(null);
+    if (!oauthConfig.vk.configured) {
+      setOauthHelpModal('vk');
+      return;
+    }
+
+    const redirectUri = window.location.origin + window.location.pathname;
+    const vkAuthUrl = `https://oauth.vk.com/authorize?client_id=${oauthConfig.vk.appId}&display=page&redirect_uri=${encodeURIComponent(redirectUri)}&scope=email&response_type=code&v=5.131`;
+    window.location.href = vkAuthUrl;
+  };
 
   const handleServerLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -155,8 +210,9 @@ export const ProfileModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6">
-      <div className="bg-white rounded-card w-full max-w-lg sm:max-w-xl md:max-w-2xl shadow-float max-h-[90vh] overflow-y-auto border border-neutral-200">
+    <>
+      <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6">
+        <div className="bg-white rounded-card w-full max-w-lg sm:max-w-xl md:max-w-2xl shadow-float max-h-[90vh] overflow-y-auto border border-neutral-200">
         
         {/* Header */}
         <div className="p-5 sm:p-6 lg:p-7 border-b border-neutral-100 flex items-center justify-between">
@@ -318,36 +374,6 @@ export const ProfileModal: React.FC = () => {
                 </span>
                 <span className="font-mono-med text-[10px] sm:text-xs text-neutral-500 uppercase tracking-wider mt-1 block">
                   Конспектов
-                </span>
-              </div>
-            </div>
-
-            {/* Academic Info */}
-            <div className="bg-neutral-50 rounded-item p-4 sm:p-5 border border-neutral-100 text-xs sm:text-sm space-y-2">
-              <div className="flex justify-between">
-                <span className="text-neutral-500">Вуз:</span>
-                <span className="font-semibold text-dark">{profile.university}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-neutral-500">Факультет:</span>
-                <span className="font-semibold text-dark">{profile.faculty}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-neutral-500">Курс / Группа:</span>
-                <span className="font-semibold text-dark">{profile.course} курс · {profile.group}</span>
-              </div>
-              <div className="flex justify-between items-center pt-1 border-t border-neutral-200/50">
-                <span className="text-neutral-500">Тарифный план:</span>
-                <span className="font-bold flex items-center gap-1.5">
-                  {isPremium ? (
-                    <span className="text-orange flex items-center gap-1">
-                      <Crown className="w-3.5 h-3.5 text-yellow-500" /> MedLectures PRO (Активен)
-                    </span>
-                  ) : (
-                    <span className="text-neutral-600">
-                      Базовый (Free)
-                    </span>
-                  )}
                 </span>
               </div>
             </div>
@@ -527,11 +553,23 @@ export const ProfileModal: React.FC = () => {
                       <Globe className="w-4 h-4" />
                     </div>
                     <div>
-                      <h4 className="font-semibold text-xs sm:text-sm text-emerald-950">
-                        Облачная сессия активна
-                      </h4>
+                      <div className="flex items-center gap-1.5">
+                        <h4 className="font-semibold text-xs sm:text-sm text-emerald-950">
+                          Облачная сессия активна
+                        </h4>
+                        {profile.authProvider === 'telegram' && (
+                          <span className="bg-[#229ED9] text-white text-[9px] font-mono-med font-bold px-1.5 py-0.5 rounded-pill">
+                            TG
+                          </span>
+                        )}
+                        {profile.authProvider === 'vk' && (
+                          <span className="bg-[#0077FF] text-white text-[9px] font-mono-med font-bold px-1.5 py-0.5 rounded-pill">
+                            VK
+                          </span>
+                        )}
+                      </div>
                       <span className="text-[11px] font-mono-med text-emerald-700 block">
-                        {profile.email}
+                        {profile.email || (profile.telegramUsername ? `@${profile.telegramUsername}` : profile.name)}
                       </span>
                     </div>
                   </div>
@@ -591,6 +629,45 @@ export const ProfileModal: React.FC = () => {
                     ⚠ {authError}
                   </div>
                 )}
+
+                {/* Social Login Buttons: Telegram & VK ID */}
+                <div className="space-y-2.5 pt-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={handleTelegramClick}
+                      disabled={authLoading}
+                      className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-pill bg-[#229ED9] hover:bg-[#1E88C7] active:scale-98 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer min-h-[42px]"
+                      title="Войти через Telegram"
+                    >
+                      <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24">
+                        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/>
+                      </svg>
+                      <span>Войти через Telegram</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleVkClick}
+                      disabled={authLoading}
+                      className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-pill bg-[#0077FF] hover:bg-[#0066DD] active:scale-98 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer min-h-[42px]"
+                      title="Войти через VK ID"
+                    >
+                      <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24">
+                        <path d="M15.684 0H8.316C3.592 0 0 3.592 0 8.316v7.368C0 20.408 3.592 24 8.316 24h7.368C20.408 24 24 20.408 24 15.684V8.316C24 3.592 20.408 0 15.684 0zm4.566 17.388h-1.89c-.714 0-.934-.567-2.217-1.85-1.113-1.092-1.607-1.23-1.88-1.23-.388 0-.494.115-.494.661v1.739c0 .462-.147.68-1.365.68-2.016 0-4.263-1.218-5.848-3.497-2.384-3.37-3.045-5.912-3.045-6.437 0-.231.084-.441.525-.441h1.89c.451 0 .62.21.798.693 1.05 2.583 2.804 4.851 3.518 4.851.273 0 .4-.126.4-.819V9.522c-.084-1.281-.746-1.386-.746-1.838 0-.21.179-.42.462-.42h2.972c.4 0 .546.21.546.682v3.686c0 .4.179.546.294.546.231 0 .42-.147.85-.577 1.323-1.491 2.268-3.759 2.268-3.759.126-.273.336-.504.788-.504h1.89c.567 0 .693.284.567.682-.231.998-2.32 3.99-2.425 4.148-.21.315-.294.462 0 .861.21.294.903.882 1.365 1.417 1.701 1.943 2.069 2.762 2.069 2.762.063.137.094.273.094.389 0 .399-.336.536-.788.536z"/>
+                      </svg>
+                      <span>Войти через VK ID</span>
+                    </button>
+                  </div>
+
+                  <div className="relative flex py-1 items-center">
+                    <div className="flex-grow border-t border-neutral-200"></div>
+                    <span className="flex-shrink mx-3 text-[10px] font-mono-med text-neutral-400 uppercase tracking-wider">
+                      или с помощью email
+                    </span>
+                    <div className="flex-grow border-t border-neutral-200"></div>
+                  </div>
+                </div>
 
                 {authSubMode === 'login' ? (
                   <form onSubmit={handleServerLogin} className="space-y-3">
@@ -884,5 +961,85 @@ export const ProfileModal: React.FC = () => {
         </div>
       </div>
     </div>
+
+      {/* OAuth Setup Guidance Modal */}
+      {oauthHelpModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white rounded-card max-w-md w-full p-5 sm:p-6 shadow-2xl border border-neutral-200 space-y-4">
+            <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
+              <div className="flex items-center gap-2">
+                {oauthHelpModal === 'telegram' ? (
+                  <div className="w-8 h-8 rounded-full bg-[#229ED9] text-white flex items-center justify-center">
+                    <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
+                      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/>
+                    </svg>
+                  </div>
+                ) : (
+                  <div className="w-8 h-8 rounded-full bg-[#0077FF] text-white flex items-center justify-center">
+                    <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
+                      <path d="M15.684 0H8.316C3.592 0 0 3.592 0 8.316v7.368C0 20.408 3.592 24 8.316 24h7.368C20.408 24 24 20.408 24 15.684V8.316C24 3.592 20.408 0 15.684 0zm4.566 17.388h-1.89c-.714 0-.934-.567-2.217-1.85-1.113-1.092-1.607-1.23-1.88-1.23-.388 0-.494.115-.494.661v1.739c0 .462-.147.68-1.365.68-2.016 0-4.263-1.218-5.848-3.497-2.384-3.37-3.045-5.912-3.045-6.437 0-.231.084-.441.525-.441h1.89c.451 0 .62.21.798.693 1.05 2.583 2.804 4.851 3.518 4.851.273 0 .4-.126.4-.819V9.522c-.084-1.281-.746-1.386-.746-1.838 0-.21.179-.42.462-.42h2.972c.4 0 .546.21.546.682v3.686c0 .4.179.546.294.546.231 0 .42-.147.85-.577 1.323-1.491 2.268-3.759 2.268-3.759.126-.273.336-.504.788-.504h1.89c.567 0 .693.284.567.682-.231.998-2.32 3.99-2.425 4.148-.21.315-.294.462 0 .861.21.294.903.882 1.365 1.417 1.701 1.943 2.069 2.762 2.069 2.762.063.137.094.273.094.389 0 .399-.336.536-.788.536z"/>
+                    </svg>
+                  </div>
+                )}
+                <h3 className="font-serif-med font-bold text-dark text-sm sm:text-base">
+                  {oauthHelpModal === 'telegram' ? 'Подключение Telegram бота' : 'Подключение приложения VK ID'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOauthHelpModal(null)}
+                className="w-7 h-7 rounded-full bg-neutral-100 hover:bg-neutral-200 flex items-center justify-center text-neutral-500 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            {oauthHelpModal === 'telegram' ? (
+              <div className="space-y-3 text-xs text-neutral-700">
+                <p>
+                  Для включения авторизации через Telegram на сервере нужны данные от бота:
+                </p>
+                <ol className="list-decimal list-inside space-y-2 bg-neutral-50 p-3 rounded-lg border border-neutral-200">
+                  <li>Откройте бота <strong>@BotFather</strong> в Telegram и отправьте команду <code>/newbot</code>.</li>
+                  <li>Задайте имя и username бота (например, <code>medlectures_bot</code>). Скопируйте полученный <strong>API Token</strong>.</li>
+                  <li>В @BotFather отправьте команду <code>/setdomain</code>, выберите вашего бота и укажите домен: <code>141.133.201.56</code>.</li>
+                  <li>Пришлите разработчику (или сохраните в <code>.env</code>):
+                    <div className="font-mono-med bg-neutral-900 text-neutral-100 p-2 rounded mt-1 text-[11px] select-all">
+                      TELEGRAM_BOT_TOKEN=...<br />
+                      TELEGRAM_BOT_USERNAME=...
+                    </div>
+                  </li>
+                </ol>
+              </div>
+            ) : (
+              <div className="space-y-3 text-xs text-neutral-700">
+                <p>
+                  Для включения авторизации через VK ID на сервере нужны ключи приложения:
+                </p>
+                <ol className="list-decimal list-inside space-y-2 bg-neutral-50 p-3 rounded-lg border border-neutral-200">
+                  <li>Перейдите на <strong>dev.vk.com</strong> или <strong>id.vk.com/business/go</strong> и создайте приложение (тип: «Сайт»).</li>
+                  <li>В настройках укажите адрес сайта: <code>http://141.133.201.56/</code> и доверенный Redirect URL: <code>http://141.133.201.56/</code>.</li>
+                  <li>Скопируйте <strong>ID приложения</strong> и <strong>Защищённый ключ</strong>.</li>
+                  <li>Пришлите разработчику (или сохраните в <code>.env</code>):
+                    <div className="font-mono-med bg-neutral-900 text-neutral-100 p-2 rounded mt-1 text-[11px] select-all">
+                      VK_APP_ID=...<br />
+                      VK_APP_SECRET=...
+                    </div>
+                  </li>
+                </ol>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setOauthHelpModal(null)}
+              className="w-full btn-pill bg-dark hover:bg-neutral-800 text-white text-xs font-semibold py-2.5 min-h-[40px] cursor-pointer"
+            >
+              Понятно
+            </button>
+          </div>
+        </div>
+      )}
+    </>
   );
 };

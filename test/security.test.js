@@ -11,7 +11,8 @@ import {
   InMemoryRateLimiter,
   generateAdminToken,
   isValidAdminToken,
-  verifyMagicBytes
+  verifyMagicBytes,
+  verifyTelegramAuth
 } from '../server/server.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -252,4 +253,54 @@ test('VULN-08: Progress Sync - Rejects unauthenticated requests and bounds paylo
     body: JSON.stringify({ unlockedLectures: ['lec-1'] })
   });
   assert.equal(badTokenRes.status, 401, 'Invalid session token must be rejected');
+});
+
+// 8. OAuth Security & Cryptographic Validation
+test('OAuth Security: Telegram HMAC verification and OAuth config endpoint', async () => {
+  // Test oauth config endpoint
+  const configRes = await fetch(`${baseUrl}/api/auth/oauth-config`);
+  assert.equal(configRes.status, 200);
+  const configData = await configRes.json();
+  assert.ok('telegram' in configData);
+  assert.ok('vk' in configData);
+
+  // Test verifyTelegramAuth
+  const mockToken = '123456789:ABCDefghIJKlmnoPQRstuvWXyz';
+  const now = Math.floor(Date.now() / 1000);
+  const fields = {
+    auth_date: String(now),
+    first_name: 'Иван',
+    id: '987654321',
+    username: 'ivan_med'
+  };
+
+  const checkString = Object.keys(fields)
+    .sort()
+    .map(k => `${k}=${fields[k]}`)
+    .join('\n');
+
+  const crypto = await import('node:crypto');
+  const secretKey = crypto.createHash('sha256').update(mockToken).digest();
+  const validHash = crypto.createHmac('sha256', secretKey).update(checkString).digest('hex');
+
+  // 1. Valid signature
+  const validData = { ...fields, hash: validHash };
+  assert.equal(verifyTelegramAuth(validData, mockToken), true, 'Valid telegram payload must verify');
+
+  // 2. Tampered field
+  const tamperedData = { ...fields, username: 'hacker', hash: validHash };
+  assert.equal(verifyTelegramAuth(tamperedData, mockToken), false, 'Tampered payload must be rejected');
+
+  // 3. Stale timestamp (> 24 hours)
+  const staleFields = {
+    ...fields,
+    auth_date: String(now - 100000)
+  };
+  const staleCheckString = Object.keys(staleFields)
+    .sort()
+    .map(k => `${k}=${staleFields[k]}`)
+    .join('\n');
+  const staleHash = crypto.createHmac('sha256', secretKey).update(staleCheckString).digest('hex');
+  const staleData = { ...staleFields, hash: staleHash };
+  assert.equal(verifyTelegramAuth(staleData, mockToken), false, 'Stale telegram payload must be rejected');
 });

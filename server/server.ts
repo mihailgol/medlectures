@@ -34,6 +34,10 @@ const app = express();
 const PORT = process.env.PORT || 4000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'medadmin2026';
 const PAYMENT_WEBHOOK_SECRET = process.env.PAYMENT_WEBHOOK_SECRET || '';
+const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
+const TELEGRAM_BOT_USERNAME = process.env.TELEGRAM_BOT_USERNAME || '';
+const VK_APP_ID = process.env.VK_APP_ID || '';
+const VK_APP_SECRET = process.env.VK_APP_SECRET || '';
 
 // Trust proxy for Nginx reverse-proxy deployment
 app.set('trust proxy', 1);
@@ -138,6 +142,27 @@ export function verifyPassword(password: string, storedHash?: string): boolean {
   }
 
   return false;
+}
+
+// --- Telegram Login Cryptographic Verification ---
+export function verifyTelegramAuth(data: Record<string, any>, botToken: string): boolean {
+  if (!botToken || !data || !data.hash) return false;
+  const { hash, ...fields } = data;
+
+  // Stale check (prevent replay attacks: 86400s / 24 hours max)
+  if (fields.auth_date && Math.floor(Date.now() / 1000) - Number(fields.auth_date) > 86400) {
+    return false;
+  }
+
+  const checkString = Object.keys(fields)
+    .sort()
+    .filter(k => fields[k] !== undefined && fields[k] !== null)
+    .map(k => `${k}=${fields[k]}`)
+    .join('\n');
+
+  const secretKey = crypto.createHash('sha256').update(botToken).digest();
+  const hmac = crypto.createHmac('sha256', secretKey).update(checkString).digest('hex');
+  return hmac.toLowerCase() === String(hash).toLowerCase();
 }
 
 // --- Sliding Window In-Memory Rate Limiter ---
@@ -612,6 +637,186 @@ app.post('/api/auth/login', authLimiter.middleware(), (req: Request, res: Respon
 
   const { passwordHash: _, ...safeUser } = user;
   res.json({ success: true, token, user: safeUser });
+});
+
+// 7b. OAuth Configuration status
+app.get('/api/auth/oauth-config', (req: Request, res: Response) => {
+  res.json({
+    telegram: {
+      configured: !!TELEGRAM_BOT_TOKEN,
+      botUsername: TELEGRAM_BOT_USERNAME || ''
+    },
+    vk: {
+      configured: !!(VK_APP_ID && VK_APP_SECRET),
+      appId: VK_APP_ID || ''
+    }
+  });
+});
+
+// 7c. User Authentication: Telegram Web Widget / Login
+app.post('/api/auth/telegram', authLimiter.middleware(), (req: Request, res: Response) => {
+  const telegramData = req.body;
+  if (!telegramData || !telegramData.id) {
+    res.status(400).json({ error: 'Не переданы данные авторизации Telegram.' });
+    return;
+  }
+
+  if (!TELEGRAM_BOT_TOKEN) {
+    res.status(503).json({
+      error: 'Авторизация через Telegram ожидает настройки TELEGRAM_BOT_TOKEN на сервере.',
+      code: 'TELEGRAM_NOT_CONFIGURED',
+      details: 'Требуется указать TELEGRAM_BOT_TOKEN и TELEGRAM_BOT_USERNAME в .env'
+    });
+    return;
+  }
+
+  const isValid = verifyTelegramAuth(telegramData, TELEGRAM_BOT_TOKEN);
+  if (!isValid) {
+    res.status(401).json({ error: 'Подпись данных Telegram недействительна или истёк срок давности.' });
+    return;
+  }
+
+  const tgId = String(telegramData.id);
+  const users = readUsers();
+  let user = users.find(u => u.telegramId === tgId);
+
+  const fullName = [telegramData.first_name, telegramData.last_name].filter(Boolean).join(' ') || telegramData.username || `Студент TG ${tgId}`;
+  const token = `session_${crypto.randomBytes(32).toString('hex')}`;
+
+  if (user) {
+    user.token = token;
+    user.name = fullName.slice(0, 100);
+    if (telegramData.photo_url) user.avatarUrl = telegramData.photo_url;
+    if (telegramData.username) user.telegramUsername = telegramData.username;
+  } else {
+    user = {
+      id: `usr_tg_${tgId}`,
+      telegramId: tgId,
+      telegramUsername: telegramData.username || '',
+      authProvider: 'telegram',
+      name: fullName.slice(0, 100),
+      avatarUrl: telegramData.photo_url || undefined,
+      university: 'СЗГМУ им. И.И. Мечникова',
+      faculty: 'Лечебное дело',
+      course: 2,
+      group: 'Группа 201',
+      subscriptionTier: 'free',
+      paymentHistory: [],
+      unlockedLectures: [],
+      viewedNotes: [],
+      completedQuizzes: {},
+      strictLocking: true,
+      token,
+      createdAt: new Date().toISOString()
+    };
+    users.push(user);
+  }
+
+  writeUsers(users);
+  const { passwordHash: _, ...safeUser } = user;
+  res.json({ success: true, token, user: safeUser });
+});
+
+// 7d. User Authentication: VK ID / VK OAuth
+app.post('/api/auth/vk', authLimiter.middleware(), async (req: Request, res: Response) => {
+  const { code, redirectUri, userId, firstName, lastName, photoUrl, email } = req.body;
+
+  if (!VK_APP_ID || !VK_APP_SECRET) {
+    res.status(503).json({
+      error: 'Авторизация через VK ID ожидает настройки VK_APP_ID и VK_APP_SECRET на сервере.',
+      code: 'VK_NOT_CONFIGURED',
+      details: 'Требуется указать VK_APP_ID и VK_APP_SECRET в .env'
+    });
+    return;
+  }
+
+  try {
+    let resolvedVkId: string | null = null;
+    let resolvedName = 'Студент VK';
+    let resolvedAvatar: string | undefined = undefined;
+    let resolvedEmail: string | undefined = undefined;
+
+    // 1. Code flow (OAuth 2.1)
+    if (code && redirectUri) {
+      const tokenUrl = `https://oauth.vk.com/access_token?client_id=${VK_APP_ID}&client_secret=${VK_APP_SECRET}&redirect_uri=${encodeURIComponent(redirectUri)}&code=${code}`;
+      const tokenRes = await fetch(tokenUrl);
+      const tokenData: any = await tokenRes.json();
+
+      if (tokenData.error) {
+        res.status(401).json({ error: tokenData.error_description || 'Ошибка обмена кода VK ID.' });
+        return;
+      }
+
+      resolvedVkId = String(tokenData.user_id);
+      if (tokenData.email) resolvedEmail = tokenData.email;
+
+      // Fetch user profile info
+      try {
+        const userRes = await fetch(`https://api.vk.com/method/users.get?user_ids=${resolvedVkId}&fields=photo_200&access_token=${tokenData.access_token}&v=5.131`);
+        const userData: any = await userRes.json();
+        if (userData.response && userData.response[0]) {
+          const u = userData.response[0];
+          resolvedName = [u.first_name, u.last_name].filter(Boolean).join(' ') || resolvedName;
+          resolvedAvatar = u.photo_200;
+        }
+      } catch (err) {
+        console.warn('VK users.get profile fetch warning:', err);
+      }
+    } else if (userId) {
+      resolvedVkId = String(userId);
+      resolvedName = [firstName, lastName].filter(Boolean).join(' ') || resolvedName;
+      resolvedAvatar = photoUrl;
+      resolvedEmail = email;
+    } else {
+      res.status(400).json({ error: 'Не переданы данные для авторизации VK.' });
+      return;
+    }
+
+    if (!resolvedVkId) {
+      res.status(400).json({ error: 'Не удалось определить идентификатор пользователя VK.' });
+      return;
+    }
+
+    const users = readUsers();
+    let user = users.find(u => u.vkId === resolvedVkId);
+    const token = `session_${crypto.randomBytes(32).toString('hex')}`;
+
+    if (user) {
+      user.token = token;
+      user.name = resolvedName.slice(0, 100);
+      if (resolvedAvatar) user.avatarUrl = resolvedAvatar;
+      if (resolvedEmail && !user.email) user.email = resolvedEmail;
+    } else {
+      user = {
+        id: `usr_vk_${resolvedVkId}`,
+        vkId: resolvedVkId,
+        authProvider: 'vk',
+        name: resolvedName.slice(0, 100),
+        email: resolvedEmail || undefined,
+        avatarUrl: resolvedAvatar || undefined,
+        university: 'СЗГМУ им. И.И. Мечникова',
+        faculty: 'Лечебное дело',
+        course: 2,
+        group: 'Группа 201',
+        subscriptionTier: 'free',
+        paymentHistory: [],
+        unlockedLectures: [],
+        viewedNotes: [],
+        completedQuizzes: {},
+        strictLocking: true,
+        token,
+        createdAt: new Date().toISOString()
+      };
+      users.push(user);
+    }
+
+    writeUsers(users);
+    const { passwordHash: _, ...safeUser } = user;
+    res.json({ success: true, token, user: safeUser });
+  } catch (err: any) {
+    console.error('VK auth error:', err);
+    res.status(500).json({ error: 'Внутренняя ошибка при авторизации VK: ' + err.message });
+  }
 });
 
 // 8. User Authentication: Current Session (Me)
