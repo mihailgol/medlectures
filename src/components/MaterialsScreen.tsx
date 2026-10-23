@@ -12,6 +12,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { resolveAssetUrl } from '../utils/assetUrl';
+import { cleanFileName } from '../utils/cleanFileName';
 
 export const MaterialsScreen: React.FC = () => {
   const { disciplines, selectLecture, navigateTo, profile, openPaymentModal } = useApp();
@@ -125,7 +126,7 @@ export const MaterialsScreen: React.FC = () => {
                     {item.lectureTitle}
                   </h3>
                   <p className="font-mono-med text-[11px] text-neutral-400 mt-1">
-                    {item.material.name} ({item.material.format}, {item.material.size})
+                    {cleanFileName(item.material.name)} ({item.material.format}, {item.material.size})
                   </p>
                 </div>
               </div>
@@ -143,7 +144,7 @@ export const MaterialsScreen: React.FC = () => {
               ) : (
                 <a
                   href={resolveAssetUrl(item.material.url)}
-                  download={item.material.name}
+                  download={cleanFileName(item.material.name)}
                   target="_blank"
                   rel="noreferrer"
                   className="w-10 h-10 rounded-btn bg-neutral-100 hover:bg-orange hover:text-white text-neutral-700 flex items-center justify-center transition-colors shrink-0 border border-neutral-200"

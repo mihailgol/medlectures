@@ -183,8 +183,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (saved) {
         const parsed: UserProfile[] = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          // Filter out legacy mock accounts (user-alex, user-daria, user-elena)
-          const valid = parsed.filter(a => a.id !== 'user-alex' && a.id !== 'user-daria' && a.id !== 'user-elena');
+          // Filter out legacy mock demo accounts (user-alex, user-kate, user-dmitry, etc.)
+          const valid = parsed.filter(a => !a.id.startsWith('user-'));
           if (!valid.some(a => a.id === 'guest_device')) {
             return [DEFAULT_GUEST_PROFILE, ...valid];
           }

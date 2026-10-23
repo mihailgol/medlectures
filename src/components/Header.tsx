@@ -20,7 +20,8 @@ export const Header: React.FC = () => {
     setIsProfileOpen, 
     openPaymentModal,
     isAuthenticated,
-    setProfileModalTab
+    setProfileModalTab,
+    activeDiscipline
   } = useApp();
 
   const unreadCount = profile.notifications?.filter(n => !n.isRead).length ?? (isAuthenticated ? 1 : 0);
@@ -30,12 +31,17 @@ export const Header: React.FC = () => {
     <header className="w-full max-w-xl sm:max-w-3xl md:max-w-5xl lg:max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-4 pb-2 space-y-2 sm:space-y-3">
       {/* 1. Top bar: Institution Branding & User Pill */}
       <div className="bg-dark text-white rounded-pill px-4 sm:px-6 py-2 sm:py-2.5 flex items-center justify-between shadow-med-soft">
-        <div className="flex items-center gap-2 sm:gap-2.5">
+        <button
+          type="button"
+          onClick={() => navigateTo('home')}
+          className="flex items-center gap-2 sm:gap-2.5 cursor-pointer hover:opacity-85 transition-opacity"
+          title="На главную страницу"
+        >
           <GraduationCap className="w-4 h-4 sm:w-5 sm:h-5 text-orange shrink-0" />
           <span className="font-mono-med text-[11px] sm:text-xs md:text-sm tracking-wider uppercase text-neutral-300 font-medium">
             MedLectures
           </span>
-        </div>
+        </button>
 
         <div className="flex items-center gap-2 sm:gap-3">
           {/* Subscription Status Pill */}
@@ -85,8 +91,13 @@ export const Header: React.FC = () => {
 
       {/* 2. Portal Brand Card with Serif Typography and Notification Badge */}
       <div className="bg-white rounded-[22px] sm:rounded-card p-3.5 sm:p-5 lg:p-6 flex items-center justify-between shadow-med-soft">
-        <div className="flex items-center gap-3 sm:gap-4">
-          <div className="w-11 h-11 sm:w-14 sm:h-14 rounded-btn bg-dark flex items-center justify-center text-orange shrink-0 shadow-sm">
+        <button
+          type="button"
+          onClick={() => navigateTo('home')}
+          className="flex items-center gap-3 sm:gap-4 text-left cursor-pointer group"
+          title="На главную страницу"
+        >
+          <div className="w-11 h-11 sm:w-14 sm:h-14 rounded-btn bg-dark flex items-center justify-center text-orange shrink-0 shadow-sm group-hover:scale-105 transition-transform">
             <BookOpen className="w-5 h-5 sm:w-6 sm:h-6 text-orange" />
           </div>
           <div>
@@ -98,7 +109,7 @@ export const Header: React.FC = () => {
               Образовательный портал
             </div>
           </div>
-        </div>
+        </button>
 
         <div className="flex items-center gap-2 sm:gap-3">
           <button
@@ -119,33 +130,32 @@ export const Header: React.FC = () => {
         </div>
       </div>
 
-      {/* 3. Navigation Pills (999px) */}
+      {/* 3. Navigation Pills */}
       <nav className="flex items-center gap-2 sm:gap-2.5 overflow-x-auto pb-1 scrollbar-none">
         <button
           onClick={() => navigateTo('home')}
-          className={`btn-pill text-xs sm:text-sm font-medium transition-all px-4 sm:px-5 py-2.5 min-h-[44px] ${
+          className={`btn-pill text-xs sm:text-sm font-medium transition-all px-4 sm:px-5 py-2.5 min-h-[44px] shrink-0 ${
             currentView === 'home'
               ? 'bg-orange text-white shadow-sm'
               : 'bg-dark text-white hover:bg-neutral-800'
           }`}
         >
-          Главная
+          Все предметы
         </button>
 
-        <button
-          onClick={() => navigateTo('discipline')}
-          className={`btn-pill text-xs sm:text-sm font-medium transition-all px-4 sm:px-5 py-2.5 min-h-[44px] ${
-            currentView === 'discipline' || currentView === 'lecture'
-              ? 'bg-orange text-white shadow-sm'
-              : 'bg-dark text-white hover:bg-neutral-800'
-          }`}
-        >
-          Дисциплины
-        </button>
+        {(currentView === 'discipline' || currentView === 'lecture') && (
+          <button
+            onClick={() => navigateTo('discipline')}
+            className="btn-pill text-xs sm:text-sm font-medium transition-all px-4 sm:px-5 py-2.5 min-h-[44px] bg-orange text-white shadow-sm shrink-0 truncate max-w-[200px]"
+            title={activeDiscipline?.title}
+          >
+            {activeDiscipline ? activeDiscipline.title.split(' ')[0] : 'Предмет'}
+          </button>
+        )}
 
         <button
           onClick={() => navigateTo('materials')}
-          className={`btn-pill text-xs sm:text-sm font-medium transition-all px-4 sm:px-5 py-2.5 min-h-[44px] ${
+          className={`btn-pill text-xs sm:text-sm font-medium transition-all px-4 sm:px-5 py-2.5 min-h-[44px] shrink-0 ${
             currentView === 'materials'
               ? 'bg-orange text-white shadow-sm'
               : 'bg-dark text-white hover:bg-neutral-800'
@@ -157,7 +167,7 @@ export const Header: React.FC = () => {
 
         <button
           onClick={() => navigateTo('admin')}
-          className={`btn-pill text-xs sm:text-sm font-medium transition-all ml-auto px-4 sm:px-5 py-2.5 min-h-[44px] ${
+          className={`btn-pill text-xs sm:text-sm font-medium transition-all ml-auto px-4 sm:px-5 py-2.5 min-h-[44px] shrink-0 ${
             currentView === 'admin'
               ? 'bg-orange text-white shadow-sm'
               : 'bg-neutral-800 text-neutral-300 hover:text-white hover:bg-neutral-700'

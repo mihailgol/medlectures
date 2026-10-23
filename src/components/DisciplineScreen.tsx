@@ -13,6 +13,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { Lecture, ExamSection } from '../types';
+import { cleanFileName } from '../utils/cleanFileName';
 
 export const DisciplineScreen: React.FC = () => {
   const [showAllLectures, setShowAllLectures] = useState(false);
@@ -162,10 +163,11 @@ export const DisciplineScreen: React.FC = () => {
       <div className="flex items-center justify-between">
         <button
           onClick={() => navigateTo('home')}
-          className="btn-pill bg-dark hover:bg-neutral-800 text-white text-xs sm:text-sm font-mono-med flex items-center gap-1.5 shadow-med-soft"
+          className="btn-pill bg-dark hover:bg-neutral-800 text-white text-xs sm:text-sm font-medium flex items-center gap-1.5 shadow-med-soft cursor-pointer"
+          title="Вернуться ко всем предметам"
         >
-          <ChevronLeft className="w-4 h-4" />
-          <span>дисциплины</span>
+          <ChevronLeft className="w-4 h-4 text-orange" />
+          <span>Все предметы</span>
         </button>
 
         <span className="font-mono-med text-xs sm:text-sm tracking-widest text-neutral-500 uppercase font-semibold">
@@ -443,7 +445,7 @@ export const DisciplineScreen: React.FC = () => {
                 {activeDiscipline.examMaterial && (
                   <div className="flex items-center gap-2 pt-1 font-mono-med text-xs text-neutral-300">
                     <FileText className="w-4 h-4 text-orange shrink-0" />
-                    <span className="font-semibold text-white truncate max-w-xs">{activeDiscipline.examMaterial.name}</span>
+                    <span className="font-semibold text-white truncate max-w-xs">{cleanFileName(activeDiscipline.examMaterial.name)}</span>
                     <span className="text-neutral-500">·</span>
                     <span className="text-orange uppercase">{activeDiscipline.examMaterial.format}</span>
                     <span className="text-neutral-500">·</span>
@@ -456,7 +458,7 @@ export const DisciplineScreen: React.FC = () => {
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                 <a
                   href={activeDiscipline.examMaterial?.url || '/materials/OD_palpation_mechnikov.pdf'}
-                  download={activeDiscipline.examMaterial?.name || 'Экзаменационные_билеты.pdf'}
+                  download={cleanFileName(activeDiscipline.examMaterial?.name) || 'Экзаменационные_билеты.pdf'}
                   target="_blank"
                   rel="noreferrer"
                   className="btn-pill bg-white hover:bg-neutral-100 text-dark font-semibold text-xs sm:text-sm py-2.5 px-4 flex items-center gap-2 shadow-sm"

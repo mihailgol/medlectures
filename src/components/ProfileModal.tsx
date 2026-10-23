@@ -212,10 +212,10 @@ export const ProfileModal: React.FC = () => {
   return (
     <>
       <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6">
-        <div className="bg-white rounded-card w-full max-w-lg sm:max-w-xl md:max-w-2xl shadow-float max-h-[90vh] overflow-y-auto border border-neutral-200">
+        <div className="bg-white rounded-card w-full max-w-lg sm:max-w-xl md:max-w-2xl shadow-float max-h-[90vh] flex flex-col overflow-hidden border border-neutral-200">
         
         {/* Header */}
-        <div className="p-5 sm:p-6 lg:p-7 border-b border-neutral-100 flex items-center justify-between">
+        <div className="p-4 sm:p-6 lg:p-7 border-b border-neutral-100 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3 sm:gap-4">
             <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-btn bg-dark flex items-center justify-center text-orange font-mono-med font-bold text-lg sm:text-xl shrink-0 relative">
               {isAuthenticated ? (
@@ -318,7 +318,9 @@ export const ProfileModal: React.FC = () => {
           </button>
         </div>
 
-        {/* TAB 1: Profile & Stats */}
+        {/* Scrollable Tab Content Container (Scrollbar never cuts rounded corners) */}
+        <div className="flex-1 overflow-y-auto overscroll-contain">
+          {/* TAB 1: Profile & Stats */}
         {activeTab === 'profile' && (
           <div className="p-5 sm:p-6 lg:p-7 space-y-5 sm:space-y-6">
             {!isAuthenticated && (
@@ -789,7 +791,7 @@ export const ProfileModal: React.FC = () => {
               </div>
             )}
 
-            {accounts.filter(a => a.id !== 'guest_device').length > 0 && (
+            {accounts.filter(a => a.id !== 'guest_device' && !a.id.startsWith('user-')).length > 0 && (
               <div className="space-y-3 pt-2 border-t border-neutral-200">
                 <div>
                   <h3 className="font-serif-med text-sm sm:text-base font-bold text-dark">
@@ -802,7 +804,7 @@ export const ProfileModal: React.FC = () => {
 
                 <div className="space-y-2.5">
                   {accounts
-                    .filter(a => a.id !== 'guest_device')
+                    .filter(a => a.id !== 'guest_device' && !a.id.startsWith('user-'))
                     .map(acc => {
                       const isActive = acc.id === activeUserId;
                       const accIsPro = acc.subscriptionTier === 'premium';
@@ -946,9 +948,10 @@ export const ProfileModal: React.FC = () => {
             )}
           </div>
         )}
+        </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-neutral-100 flex items-center justify-between bg-neutral-50 rounded-b-card">
+        <div className="p-3.5 sm:p-4 border-t border-neutral-100 flex items-center justify-between bg-neutral-50 shrink-0">
           <span className="text-[11px] text-neutral-400 font-mono-med">
             {isAuthenticated ? `Активен: ${profile.name}` : 'Режим: Гость (без аккаунта)'}
           </span>

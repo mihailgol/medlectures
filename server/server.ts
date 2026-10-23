@@ -462,6 +462,17 @@ app.post('/api/disciplines', express.json({ limit: '10mb' }), requireAdmin, (req
   }
 });
 
+// Helper to decode multipart UTF-8 filenames erroneously interpreted as Latin-1 (mojibake)
+export function decodeFilename(filename: string): string {
+  try {
+    const decoded = Buffer.from(filename, 'latin1').toString('utf8');
+    if (decoded && !decoded.includes('\uFFFD') && /[\u0400-\u04FF]/.test(decoded)) {
+      return decoded;
+    }
+  } catch {}
+  return filename;
+}
+
 // 4. File upload endpoint (Restricted: Admin Only with Extension & Magic Bytes Check)
 app.post(
   '/api/upload',
@@ -480,7 +491,8 @@ app.post(
       return;
     }
 
-    const ext = path.extname(req.file.originalname).toLowerCase();
+    const cleanOriginalName = decodeFilename(req.file.originalname);
+    const ext = path.extname(cleanOriginalName).toLowerCase();
     const isValidSignature = verifyMagicBytes(req.file.path, ext);
 
     if (!isValidSignature) {
@@ -499,7 +511,7 @@ app.post(
     res.json({
       success: true,
       url: fileUrl,
-      name: req.file.originalname,
+      name: cleanOriginalName,
       format: ext.slice(1).toUpperCase() || 'PDF',
       size: sizeMb
     });

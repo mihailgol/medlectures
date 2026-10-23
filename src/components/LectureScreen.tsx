@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { Question } from '../types';
 import { resolveAssetUrl } from '../utils/assetUrl';
+import { cleanFileName } from '../utils/cleanFileName';
 
 export const LectureScreen: React.FC = () => {
   const { 
@@ -235,7 +236,7 @@ export const LectureScreen: React.FC = () => {
             {/* Download Button (Orange tile 14-16px radius) */}
             <a
               href={resolveAssetUrl(material.url)}
-              download={material.name}
+              download={cleanFileName(material.name)}
               target="_blank"
               rel="noreferrer"
               className="w-11 h-11 sm:w-12 sm:h-12 rounded-btn bg-orange hover:bg-orange-hover text-white flex items-center justify-center transition-colors shadow-sm shrink-0"
@@ -345,7 +346,7 @@ export const LectureScreen: React.FC = () => {
                 </button>
                 <a
                   href={resolveAssetUrl(material.url)}
-                  download={material.name}
+                  download={cleanFileName(material.name)}
                   target="_blank"
                   rel="noreferrer"
                   className="w-10 h-10 rounded-btn bg-orange hover:bg-orange-hover text-white flex items-center justify-center transition-colors shadow-sm shrink-0"
