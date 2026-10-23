@@ -270,22 +270,45 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       .catch(() => {});
   }, [authToken]);
 
-  // Initial cloud fetch from central backend database
+  // Cloud fetch from central backend database on mount & when returning to tab
   useEffect(() => {
-    fetch('/api/disciplines')
-      .then(res => {
-        if (!res.ok) throw new Error('API unreachable');
-        return res.json();
-      })
-      .then((data: Discipline[]) => {
-        if (Array.isArray(data) && data.length > 0) {
-          setDisciplines(data);
-          setIsCloudConnected(true);
-        }
-      })
-      .catch(() => {
-        setIsCloudConnected(false);
-      });
+    const fetchLatestDisciplines = () => {
+      fetch('/api/disciplines')
+        .then(res => {
+          if (!res.ok) throw new Error('API unreachable');
+          return res.json();
+        })
+        .then((data: Discipline[]) => {
+          if (Array.isArray(data) && data.length > 0) {
+            setDisciplines(data);
+            setIsCloudConnected(true);
+          }
+        })
+        .catch(() => {
+          setIsCloudConnected(false);
+        });
+    };
+
+    fetchLatestDisciplines();
+
+    const onFocus = () => {
+      // Re-fetch only if not an active admin editor to avoid losing local draft state
+      const adminToken = sessionStorage.getItem('med_admin_token');
+      if (!adminToken) {
+        fetchLatestDisciplines();
+      }
+    };
+
+    window.addEventListener('focus', onFocus);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') onFocus();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, []);
 
   // Payment modal state
