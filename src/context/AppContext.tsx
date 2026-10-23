@@ -102,6 +102,7 @@ interface AppContextType {
   reorderExamSections: (disciplineId: string, direction: 'up' | 'down', sectionIndex: number) => void;
   generateFinalCourseQuiz: (disciplineId: string) => void;
   addQuestionToQuiz: (quizId: string, question: Question) => void;
+  updateQuestionInQuiz: (quizId: string, question: Question) => void;
   deleteQuestionFromQuiz: (quizId: string, questionId: string) => void;
   importDisciplines: (data: Discipline[]) => void;
   resetToDefaults: () => void;
@@ -958,6 +959,62 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   };
 
+  const updateQuestionInQuiz = (quizId: string, question: Question) => {
+    setDisciplines(prev =>
+      prev.map(d => {
+        const updatedLectures = d.lectures.map(l => {
+          if (l.quiz.id === quizId) {
+            return {
+              ...l,
+              quiz: {
+                ...l.quiz,
+                questions: l.quiz.questions.map(q => (q.id === question.id ? question : q))
+              }
+            };
+          }
+          return l;
+        });
+
+        const updatedExamSections = d.examSections.map(s => {
+          if (s.quiz.id === quizId) {
+            return {
+              ...s,
+              quiz: {
+                ...s.quiz,
+                questions: s.quiz.questions.map(q => (q.id === question.id ? question : q))
+              }
+            };
+          }
+          return s;
+        });
+
+        let updatedFinalCourse = d.finalCourseQuiz;
+        if (d.finalCourseQuiz.id === quizId) {
+          updatedFinalCourse = {
+            ...d.finalCourseQuiz,
+            questions: d.finalCourseQuiz.questions.map(q => (q.id === question.id ? question : q))
+          };
+        }
+
+        let updatedFinalExam = d.finalExamQuiz;
+        if (d.finalExamQuiz.id === quizId) {
+          updatedFinalExam = {
+            ...d.finalExamQuiz,
+            questions: d.finalExamQuiz.questions.map(q => (q.id === question.id ? question : q))
+          };
+        }
+
+        return {
+          ...d,
+          lectures: updatedLectures,
+          examSections: updatedExamSections,
+          finalCourseQuiz: updatedFinalCourse,
+          finalExamQuiz: updatedFinalExam
+        };
+      })
+    );
+  };
+
   const importDisciplines = (data: Discipline[]) => {
     if (!Array.isArray(data) || data.length === 0) return;
     setDisciplines(data);
@@ -1048,6 +1105,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         reorderExamSections,
         generateFinalCourseQuiz,
         addQuestionToQuiz,
+        updateQuestionInQuiz,
         deleteQuestionFromQuiz,
         importDisciplines,
         resetToDefaults

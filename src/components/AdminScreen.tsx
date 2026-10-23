@@ -25,7 +25,10 @@ import {
   Key,
   Eye,
   EyeOff,
-  ShieldCheck
+  ShieldCheck,
+  Pencil,
+  X,
+  ListOrdered
 } from 'lucide-react';
 import { Discipline, Lecture, ExamSection, Question } from '../types';
 
@@ -36,6 +39,7 @@ export const AdminScreen: React.FC = () => {
     updateDiscipline, 
     deleteDiscipline, 
     addLecture, 
+    updateLecture,
     deleteLecture, 
     reorderLectures, 
     addExamSection,
@@ -43,6 +47,7 @@ export const AdminScreen: React.FC = () => {
     reorderExamSections,
     generateFinalCourseQuiz,
     addQuestionToQuiz, 
+    updateQuestionInQuiz,
     deleteQuestionFromQuiz,
     importDisciplines,
     resetToDefaults,
@@ -168,6 +173,21 @@ export const AdminScreen: React.FC = () => {
   const [opt4, setOpt4] = useState('');
   const [correctOptIndex, setCorrectOptIndex] = useState(0);
   const [selectedCorrectOptions, setSelectedCorrectOptions] = useState<string[]>(['opt-1']);
+
+  // Manage Quiz Questions Modal
+  const [manageQuizId, setManageQuizId] = useState<string | null>(null);
+  const [editingQuestion, setEditingQuestion] = useState<Question | null>(null);
+
+  // Edit Lecture Modal
+  const [showEditLectureModal, setShowEditLectureModal] = useState(false);
+  const [editingLecture, setEditingLecture] = useState<Lecture | null>(null);
+  const [editLectureTitle, setEditLectureTitle] = useState('');
+  const [editLectureSummary, setEditLectureSummary] = useState('');
+  const [editLectureFormat, setEditLectureFormat] = useState<'PDF' | 'DOCX' | 'HTML'>('PDF');
+  const [editUploadedFileUrl, setEditUploadedFileUrl] = useState<string | null>(null);
+  const [editUploadedFileName, setEditUploadedFileName] = useState<string | null>(null);
+  const [editUploadedFileSize, setEditUploadedFileSize] = useState<string | null>(null);
+  const editLectureFileRef = useRef<HTMLInputElement>(null);
 
   const handleCreateDiscipline = (e: React.FormEvent) => {
     e.preventDefault();
@@ -418,16 +438,28 @@ export const AdminScreen: React.FC = () => {
       if (finalCorrect.length === 0) finalCorrect = ['opt-1'];
     }
 
-    const newQ: Question = {
-      id: `q-custom-${Date.now()}`,
-      text: questionText,
-      type: questionType,
-      options,
-      correctOptionIds: finalCorrect,
-      explanation: questionExplanation || 'Правильный ответ подтвержден эталоном.'
-    };
+    if (editingQuestion) {
+      const updatedQ: Question = {
+        ...editingQuestion,
+        text: questionText,
+        type: questionType,
+        options,
+        correctOptionIds: finalCorrect,
+        explanation: questionExplanation || 'Правильный ответ подтвержден эталоном.'
+      };
+      updateQuestionInQuiz(targetQuizId, updatedQ);
+    } else {
+      const newQ: Question = {
+        id: `q-custom-${Date.now()}`,
+        text: questionText,
+        type: questionType,
+        options,
+        correctOptionIds: finalCorrect,
+        explanation: questionExplanation || 'Правильный ответ подтвержден эталоном.'
+      };
+      addQuestionToQuiz(targetQuizId, newQ);
+    }
 
-    addQuestionToQuiz(targetQuizId, newQ);
     setQuestionText('');
     setQuestionExplanation('');
     setOpt1('');
@@ -437,7 +469,117 @@ export const AdminScreen: React.FC = () => {
     setCorrectOptIndex(0);
     setSelectedCorrectOptions(['opt-1']);
     setQuestionType('single');
+    setEditingQuestion(null);
     setShowAddQuestionModal(false);
+  };
+
+  const findQuizById = (quizId: string) => {
+    if (!activeDiscipline) return null;
+    for (const l of activeDiscipline.lectures) {
+      if (l.quiz.id === quizId) return { quiz: l.quiz, parentTitle: `Лекция #${l.order}: ${l.title}` };
+    }
+    for (const s of activeDiscipline.examSections) {
+      if (s.quiz.id === quizId) return { quiz: s.quiz, parentTitle: `Экзаменационный раздел #${s.order}: ${s.title}` };
+    }
+    if (activeDiscipline.finalCourseQuiz.id === quizId) {
+      return { quiz: activeDiscipline.finalCourseQuiz, parentTitle: 'Итоговый зачет по курсу' };
+    }
+    if (activeDiscipline.finalExamQuiz.id === quizId) {
+      return { quiz: activeDiscipline.finalExamQuiz, parentTitle: 'Экзаменационный итоговый тест' };
+    }
+    return null;
+  };
+
+  const handleOpenEditQuestion = (q: Question) => {
+    setEditingQuestion(q);
+    setQuestionText(q.text);
+    setQuestionExplanation(q.explanation || '');
+    setQuestionType(q.type);
+    setOpt1(q.options[0]?.text || '');
+    setOpt2(q.options[1]?.text || '');
+    setOpt3(q.options[2]?.text || '');
+    setOpt4(q.options[3]?.text || '');
+    if (q.type === 'single') {
+      const idx = q.options.findIndex(o => q.correctOptionIds.includes(o.id));
+      setCorrectOptIndex(idx >= 0 ? idx : 0);
+    } else {
+      setSelectedCorrectOptions(q.correctOptionIds);
+    }
+    setShowAddQuestionModal(true);
+  };
+
+  const handleOpenEditLecture = (lecture: Lecture) => {
+    setEditingLecture(lecture);
+    setEditLectureTitle(lecture.title);
+    setEditLectureSummary(lecture.material.summary || '');
+    setEditLectureFormat(lecture.material.format);
+    setEditUploadedFileUrl(lecture.material.url || null);
+    setEditUploadedFileName(lecture.material.name);
+    setEditUploadedFileSize(lecture.material.size);
+    setShowEditLectureModal(true);
+  };
+
+  const handleEditLectureFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsUploading(true);
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const adminToken = sessionStorage.getItem('med_admin_token');
+    const headers: Record<string, string> = {};
+    if (adminToken) {
+      headers['Authorization'] = `Bearer ${adminToken}`;
+    }
+
+    try {
+      const res = await fetch('/api/upload', {
+        method: 'POST',
+        headers,
+        body: formData
+      });
+
+      if (!res.ok) {
+        throw new Error('Upload error: ' + res.status);
+      }
+
+      const data = await res.json();
+      setEditUploadedFileUrl(data.url);
+      setEditUploadedFileName(data.name);
+      setEditUploadedFileSize(data.size);
+      if (data.format === 'PDF' || data.format === 'DOCX' || data.format === 'HTML') {
+        setEditLectureFormat(data.format);
+      }
+    } catch {
+      setEditUploadedFileName(file.name);
+      setEditUploadedFileSize(`${(file.size / (1024 * 1024)).toFixed(1)} МБ`);
+      setEditUploadedFileUrl(`/materials/${file.name}`);
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const handleSaveEditLecture = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeDiscipline || !editingLecture || !editLectureTitle.trim()) return;
+
+    const updatedLecture: Lecture = {
+      ...editingLecture,
+      title: editLectureTitle.trim(),
+      material: {
+        ...editingLecture.material,
+        name: editUploadedFileName || editingLecture.material.name,
+        format: editLectureFormat,
+        size: editUploadedFileSize || editingLecture.material.size,
+        url: editUploadedFileUrl || editingLecture.material.url,
+        summary: editLectureSummary.trim() || editingLecture.material.summary
+      }
+    };
+
+    updateLecture(activeDiscipline.id, updatedLecture);
+    setShowEditLectureModal(false);
+    setEditingLecture(null);
   };
 
   const handleExportJSON = () => {
@@ -779,16 +921,23 @@ export const AdminScreen: React.FC = () => {
                     <ArrowDown className="w-3.5 h-3.5" />
                   </button>
 
-                  {/* Add Question to this Quiz */}
+                  {/* Edit Lecture */}
                   <button
-                    onClick={() => {
-                      setTargetQuizId(lecture.quiz.id);
-                      setShowAddQuestionModal(true);
-                    }}
-                    className="p-1.5 rounded-badge bg-white border border-neutral-200 text-orange hover:bg-orange-light"
-                    title="Добавить вопрос к тесту лекции"
+                    onClick={() => handleOpenEditLecture(lecture)}
+                    className="p-1.5 rounded-badge bg-white border border-neutral-200 text-blue-600 hover:bg-blue-50"
+                    title="Редактировать название и конспект"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+
+                  {/* Manage / Edit Questions in this Quiz */}
+                  <button
+                    onClick={() => setManageQuizId(lecture.quiz.id)}
+                    className="p-1.5 rounded-badge bg-white border border-neutral-200 text-orange hover:bg-orange-light flex items-center gap-1 text-[11px] font-mono-med px-2"
+                    title="Управление вопросами теста (просмотр, редактирование, удаление)"
                   >
                     <HelpCircle className="w-3.5 h-3.5" />
+                    <span>Тест ({lecture.quiz.questions.length})</span>
                   </button>
 
                   {/* Delete Lecture */}
@@ -865,16 +1014,14 @@ export const AdminScreen: React.FC = () => {
                     <ArrowDown className="w-3.5 h-3.5" />
                   </button>
 
-                  {/* Add Question to this Exam Quiz */}
+                  {/* Manage Questions in this Exam Quiz */}
                   <button
-                    onClick={() => {
-                      setTargetQuizId(section.quiz.id);
-                      setShowAddQuestionModal(true);
-                    }}
-                    className="p-1.5 rounded-badge bg-white border border-neutral-200 text-orange hover:bg-orange-light"
-                    title="Добавить вопрос к тесту раздела"
+                    onClick={() => setManageQuizId(section.quiz.id)}
+                    className="p-1.5 rounded-badge bg-white border border-neutral-200 text-orange hover:bg-orange-light flex items-center gap-1 text-[11px] font-mono-med px-2"
+                    title="Управление вопросами раздела"
                   >
                     <HelpCircle className="w-3.5 h-3.5" />
+                    <span>Тест ({section.quiz.questions.length})</span>
                   </button>
 
                   {/* Delete Section */}
@@ -929,14 +1076,11 @@ export const AdminScreen: React.FC = () => {
             </button>
 
             <button
-              onClick={() => {
-                setTargetQuizId(activeDiscipline.finalCourseQuiz.id);
-                setShowAddQuestionModal(true);
-              }}
+              onClick={() => setManageQuizId(activeDiscipline.finalCourseQuiz.id)}
               className="btn-pill bg-neutral-800 hover:bg-neutral-700 text-white text-xs sm:text-sm font-medium flex items-center justify-center gap-2 border border-neutral-700 py-2.5 sm:py-3 flex-1 min-h-[44px]"
             >
-              <Plus className="w-4 h-4" />
-              <span>Добавить свой вопрос</span>
+              <HelpCircle className="w-4 h-4 text-orange" />
+              <span>Вопросы теста ({activeDiscipline.finalCourseQuiz.questions.length})</span>
             </button>
           </div>
         </div>
@@ -1146,7 +1290,7 @@ export const AdminScreen: React.FC = () => {
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6">
           <div className="bg-white rounded-card p-6 sm:p-8 w-full max-w-md sm:max-w-xl md:max-w-2xl shadow-float space-y-4 sm:space-y-5 max-h-[90vh] overflow-y-auto">
             <h3 className="font-serif-med text-lg sm:text-xl font-bold text-dark">
-              Добавить вопрос к тестированию
+              {editingQuestion ? 'Редактировать вопрос' : 'Добавить вопрос к тестированию'}
             </h3>
             <form onSubmit={handleAddQuestion} className="space-y-3 sm:space-y-4">
               <div>
@@ -1249,7 +1393,10 @@ export const AdminScreen: React.FC = () => {
               <div className="flex gap-2 sm:gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowAddQuestionModal(false)}
+                  onClick={() => {
+                    setEditingQuestion(null);
+                    setShowAddQuestionModal(false);
+                  }}
                   className="flex-1 btn-pill bg-neutral-200 text-dark text-xs sm:text-sm font-medium py-2.5 min-h-[44px]"
                 >
                   Отмена
@@ -1258,13 +1405,249 @@ export const AdminScreen: React.FC = () => {
                   type="submit"
                   className="flex-1 btn-pill bg-orange text-white text-xs sm:text-sm font-semibold py-2.5 min-h-[44px]"
                 >
-                  Добавить вопрос
+                  {editingQuestion ? 'Сохранить вопрос' : 'Добавить вопрос'}
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
+
+      {/* Modal: Edit Lecture */}
+      {showEditLectureModal && editingLecture && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6">
+          <div className="bg-white rounded-card p-6 sm:p-8 w-full max-w-md sm:max-w-lg md:max-w-xl shadow-float space-y-4 max-h-[90vh] overflow-y-auto">
+            <h3 className="font-serif-med text-lg sm:text-xl font-bold text-dark">
+              Редактировать лекцию #{editingLecture.order}
+            </h3>
+            <form onSubmit={handleSaveEditLecture} className="space-y-3 sm:space-y-4">
+              <div>
+                <label className="text-xs sm:text-sm font-mono-med text-neutral-500 uppercase">Название темы:</label>
+                <input
+                  type="text"
+                  required
+                  value={editLectureTitle}
+                  onChange={e => setEditLectureTitle(e.target.value)}
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 sm:p-3 text-xs sm:text-sm text-dark mt-1 focus:border-orange focus:outline-none min-h-[42px]"
+                />
+              </div>
+              <div>
+                <label className="text-xs sm:text-sm font-mono-med text-neutral-500 uppercase">Краткий конспект / тезисы:</label>
+                <textarea
+                  rows={3}
+                  value={editLectureSummary}
+                  onChange={e => setEditLectureSummary(e.target.value)}
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 sm:p-3 text-xs sm:text-sm text-dark mt-1 focus:border-orange focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-xs sm:text-sm font-mono-med text-neutral-500 uppercase">Формат файла:</label>
+                <select
+                  value={editLectureFormat}
+                  onChange={e => setEditLectureFormat(e.target.value as any)}
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 sm:p-3 text-xs sm:text-sm text-dark mt-1 focus:border-orange focus:outline-none min-h-[42px]"
+                >
+                  <option value="PDF">PDF</option>
+                  <option value="DOCX">DOCX</option>
+                  <option value="HTML">HTML</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs sm:text-sm font-mono-med text-neutral-500 uppercase">
+                  Файл методички / конспекта:
+                </label>
+                <div className="mt-1 flex flex-col gap-2">
+                  <input
+                    type="file"
+                    ref={editLectureFileRef}
+                    onChange={handleEditLectureFileUpload}
+                    accept=".pdf,.docx,.doc"
+                    className="hidden"
+                  />
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => editLectureFileRef.current?.click()}
+                      disabled={isUploading}
+                      className="btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark text-xs font-mono-med flex items-center gap-1.5 py-2 px-3 border border-neutral-300"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-orange" />
+                      <span>{isUploading ? 'Загрузка...' : 'Заменить файл на сервере'}</span>
+                    </button>
+                    {editUploadedFileName && (
+                      <span className="text-xs text-green-700 font-mono-med bg-green-50 px-2 py-1 rounded border border-green-200 truncate">
+                        ✓ {editUploadedFileName} ({editUploadedFileSize})
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-neutral-400">
+                    {editUploadedFileUrl
+                      ? `Текущий URL файла: ${editUploadedFileUrl}`
+                      : `Прикреплен: ${editingLecture.material.name}`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex gap-2 sm:gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowEditLectureModal(false);
+                    setEditingLecture(null);
+                  }}
+                  className="flex-1 btn-pill bg-neutral-200 text-dark text-xs sm:text-sm font-medium py-2.5 min-h-[44px]"
+                >
+                  Отмена
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 btn-pill bg-orange text-white text-xs sm:text-sm font-semibold py-2.5 min-h-[44px]"
+                >
+                  Сохранить изменения
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Manage Quiz Questions */}
+      {manageQuizId && (() => {
+        const managed = findQuizById(manageQuizId);
+        if (!managed) return null;
+        const { quiz, parentTitle } = managed;
+
+        return (
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6">
+            <div className="bg-white rounded-card p-5 sm:p-7 w-full max-w-2xl lg:max-w-3xl shadow-float space-y-4 max-h-[90vh] flex flex-col">
+              <div className="flex items-start justify-between border-b border-neutral-200 pb-3 shrink-0">
+                <div>
+                  <span className="font-mono-med text-[10px] text-orange uppercase font-bold tracking-wider">
+                    {parentTitle}
+                  </span>
+                  <h3 className="font-serif-med text-lg sm:text-xl font-bold text-dark">
+                    {quiz.title} ({quiz.questions.length} вопросов)
+                  </h3>
+                </div>
+                <button
+                  onClick={() => setManageQuizId(null)}
+                  className="p-1 rounded-full text-neutral-400 hover:text-dark hover:bg-neutral-100"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Questions List */}
+              <div className="overflow-y-auto space-y-3 pr-1 flex-1">
+                {quiz.questions.length === 0 ? (
+                  <p className="text-sm text-neutral-400 py-8 text-center">
+                    В этом тесте пока нет вопросов. Нажмите кнопку ниже, чтобы добавить первый вопрос.
+                  </p>
+                ) : (
+                  quiz.questions.map((q, qIdx) => (
+                    <div
+                      key={q.id}
+                      className="p-3.5 bg-neutral-50 rounded-item border border-neutral-200 space-y-2 hover:border-neutral-300 transition-colors"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-2">
+                          <span className="font-mono-med text-xs font-bold text-orange shrink-0 pt-0.5">
+                            #{qIdx + 1}
+                          </span>
+                          <span className="text-xs sm:text-sm font-semibold text-dark">
+                            {q.text}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            onClick={() => handleOpenEditQuestion(q)}
+                            className="p-1.5 rounded-badge bg-white border border-neutral-200 text-blue-600 hover:bg-blue-50"
+                            title="Редактировать вопрос"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => {
+                              if (confirm(`Удалить вопрос #${qIdx + 1}?`)) {
+                                deleteQuestionFromQuiz(manageQuizId, q.id);
+                              }
+                            }}
+                            className="p-1.5 rounded-badge bg-white border border-neutral-200 text-red-500 hover:bg-red-50"
+                            title="Удалить вопрос"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Options */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
+                        {q.options.map(opt => {
+                          const isCorrect = q.correctOptionIds.includes(opt.id);
+                          return (
+                            <div
+                              key={opt.id}
+                              className={`text-xs p-2 rounded border flex items-center gap-1.5 ${
+                                isCorrect
+                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800 font-medium'
+                                  : 'bg-white border-neutral-200 text-neutral-600'
+                              }`}
+                            >
+                              <span className="shrink-0 text-[10px] font-mono-med">
+                                {isCorrect ? '✓' : '•'}
+                              </span>
+                              <span className="truncate">{opt.text}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {q.explanation && (
+                        <p className="text-[11px] text-neutral-500 bg-white p-2 rounded border border-neutral-100">
+                          <span className="font-semibold text-dark">Пояснение:</span> {q.explanation}
+                        </p>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* Bottom Actions */}
+              <div className="flex items-center justify-between pt-3 border-t border-neutral-200 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTargetQuizId(manageQuizId);
+                    setEditingQuestion(null);
+                    setQuestionText('');
+                    setQuestionExplanation('');
+                    setOpt1('');
+                    setOpt2('');
+                    setOpt3('');
+                    setOpt4('');
+                    setCorrectOptIndex(0);
+                    setSelectedCorrectOptions(['opt-1']);
+                    setQuestionType('single');
+                    setShowAddQuestionModal(true);
+                  }}
+                  className="btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 py-2 px-4"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Добавить новый вопрос</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setManageQuizId(null)}
+                  className="btn-pill bg-neutral-200 text-dark text-xs sm:text-sm font-medium py-2 px-4"
+                >
+                  Закрыть
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };
