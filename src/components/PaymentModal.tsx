@@ -29,9 +29,9 @@ export const PaymentModal: React.FC = () => {
 
   const [selectedPlanId, setSelectedPlanId] = useState<PaymentPlanId>(selectedPaymentPlan || 'year');
   const [paymentMethod, setPaymentMethod] = useState<'sbp' | 'card' | 'tpay'>('sbp');
-  const [cardNumber, setCardNumber] = useState('2200 4812 3456 7890');
-  const [cardExpiry, setCardExpiry] = useState('08/28');
-  const [cardCvc, setCardCvc] = useState('789');
+  const [cardNumber, setCardNumber] = useState('');
+  const [cardExpiry, setCardExpiry] = useState('');
+  const [cardCvc, setCardCvc] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [lastTxId, setLastTxId] = useState('');
@@ -248,8 +248,14 @@ export const PaymentModal: React.FC = () => {
                     <div className="relative">
                       <input
                         type="text"
+                        inputMode="numeric"
+                        maxLength={19}
                         value={cardNumber}
-                        onChange={e => setCardNumber(e.target.value)}
+                        onChange={e => {
+                          const digits = e.target.value.replace(/\D/g, '').slice(0, 16);
+                          const formatted = digits.replace(/(\d{4})(?=\d)/g, '$1 ');
+                          setCardNumber(formatted);
+                        }}
                         placeholder="0000 0000 0000 0000"
                         className="w-full bg-white rounded-pill px-4 py-2.5 text-xs sm:text-sm font-mono-med text-dark border border-neutral-300 focus:outline-none focus:border-orange min-h-[44px]"
                       />
@@ -266,8 +272,16 @@ export const PaymentModal: React.FC = () => {
                       </label>
                       <input
                         type="text"
+                        inputMode="numeric"
+                        maxLength={5}
                         value={cardExpiry}
-                        onChange={e => setCardExpiry(e.target.value)}
+                        onChange={e => {
+                          let val = e.target.value.replace(/\D/g, '').slice(0, 4);
+                          if (val.length >= 3) {
+                            val = val.slice(0, 2) + '/' + val.slice(2);
+                          }
+                          setCardExpiry(val);
+                        }}
                         placeholder="ММ/ГГ"
                         className="w-full bg-white rounded-pill px-4 py-2.5 text-xs sm:text-sm font-mono-med text-dark border border-neutral-300 focus:outline-none focus:border-orange min-h-[44px]"
                       />
@@ -279,9 +293,10 @@ export const PaymentModal: React.FC = () => {
                       </label>
                       <input
                         type="password"
+                        inputMode="numeric"
                         maxLength={3}
                         value={cardCvc}
-                        onChange={e => setCardCvc(e.target.value)}
+                        onChange={e => setCardCvc(e.target.value.replace(/\D/g, '').slice(0, 3))}
                         placeholder="•••"
                         className="w-full bg-white rounded-pill px-4 py-2.5 text-xs sm:text-sm font-mono-med text-dark border border-neutral-300 focus:outline-none focus:border-orange min-h-[44px]"
                       />
