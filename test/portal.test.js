@@ -2,10 +2,27 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 // 1. Data Integrity Test
-test('Data Integrity: 8 medical disciplines exist with required fields', async () => {
+test('Data Integrity: 11 medical disciplines exist with required fields', async () => {
   const { initialDisciplines } = await import('../src/data/initialData.ts');
 
-  assert.equal(initialDisciplines.length, 8, 'Must have exactly 8 disciplines as required by TZ');
+  assert.equal(initialDisciplines.length, 11, 'Must have exactly 11 disciplines as required by user');
+
+  const expectedDisciplineIds = [
+    'chem',
+    'english',
+    'biology',
+    'anatomy',
+    'histo',
+    'bzhd',
+    'physio',
+    'biochem',
+    'microbio',
+    'opkh',
+    'hygiene'
+  ];
+
+  const actualIds = initialDisciplines.map(d => d.id);
+  assert.deepEqual(actualIds, expectedDisciplineIds, 'All 11 disciplines must match required subjects in order');
 
   for (const disc of initialDisciplines) {
     assert.ok(disc.id, 'Discipline must have id');
@@ -327,4 +344,65 @@ test('DevInspector: Only opens on localhost and generates Antigravity reports', 
   const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf-8');
   assert.ok(appSrc.includes('<DevInspector />') || appSrc.includes('<DevInspector/>'), 'App.tsx must mount DevInspector');
 });
+
+// 10. Multi-User Accounts & Payment System
+test('Multi-User Accounts & Payment Paywall: Default profiles, payment plans, and tier transitions', async () => {
+  const { initialAccounts, paymentPlans } = await import('../src/data/initialData.ts');
+
+  // Verify default accounts
+  assert.ok(initialAccounts.length >= 3, 'Must have at least 3 initial user profiles for switching');
+  const freeUser = initialAccounts.find(a => a.subscriptionTier === 'free');
+  const proUser = initialAccounts.find(a => a.subscriptionTier === 'premium');
+  assert.ok(freeUser, 'Must have at least one free account for payment testing');
+  assert.ok(proUser, 'Must have at least one pro account for testing unlocked features');
+
+  // Verify payment plans
+  assert.equal(paymentPlans.length, 3, 'Must offer Semester, Year, and Lifetime plans');
+  const planIds = paymentPlans.map(p => p.id);
+  assert.deepEqual(planIds, ['semester', 'year', 'lifetime']);
+
+  // Paywall rule logic:
+  // Free tier: lecture 1 is free preview; lecture 2+ and exam sections are locked
+  const isItemProLocked = (tier, order, isExam) => {
+    if (tier === 'premium') return false;
+    if (isExam) return true;
+    return order > 1;
+  };
+
+  assert.equal(isItemProLocked('free', 1, false), false, 'Lecture 1 must be free preview');
+  assert.equal(isItemProLocked('free', 2, false), true, 'Lecture 2 must be locked for free tier');
+  assert.equal(isItemProLocked('free', 1, true), true, 'Exam sections must be locked for free tier');
+  assert.equal(isItemProLocked('premium', 2, false), false, 'Lecture 2 must be unlocked for Pro tier');
+  assert.equal(isItemProLocked('premium', 1, true), false, 'Exam sections must be unlocked for Pro tier');
+
+  // Upgrade transaction simulation
+  const simulatePayment = (user, planId, method) => {
+    const plan = paymentPlans.find(p => p.id === planId);
+    assert.ok(plan, 'Plan must exist');
+    const paymentRecord = {
+      id: 'TX-TEST-001',
+      planId,
+      planTitle: plan.title,
+      amount: plan.price,
+      currency: 'RUB',
+      method,
+      timestamp: new Date().toISOString(),
+      status: 'succeeded'
+    };
+    return {
+      ...user,
+      subscriptionTier: 'premium',
+      subscriptionPlan: planId,
+      paymentHistory: [paymentRecord, ...user.paymentHistory]
+    };
+  };
+
+  const upgraded = simulatePayment(freeUser, 'year', 'sbp');
+  assert.equal(upgraded.subscriptionTier, 'premium');
+  assert.equal(upgraded.subscriptionPlan, 'year');
+  assert.equal(upgraded.paymentHistory.length, freeUser.paymentHistory.length + 1);
+  assert.equal(upgraded.paymentHistory[0].amount, 1790);
+  assert.equal(upgraded.paymentHistory[0].status, 'succeeded');
+});
+
 

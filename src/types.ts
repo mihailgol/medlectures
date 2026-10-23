@@ -50,12 +50,53 @@ export interface ExamSection {
   quiz: Quiz;
 }
 
+export type SubscriptionTier = 'free' | 'premium';
+
+export type PaymentPlanId = 'semester' | 'year' | 'lifetime';
+
+export interface PaymentPlan {
+  id: PaymentPlanId;
+  title: string;
+  durationMonths: number;
+  price: number;
+  oldPrice?: number;
+  popular?: boolean;
+  badge?: string;
+  description: string;
+}
+
+export interface PaymentRecord {
+  id: string;
+  planId: PaymentPlanId;
+  planTitle: string;
+  amount: number;
+  currency: string;
+  method: 'sbp' | 'card' | 'tpay';
+  timestamp: string;
+  status: 'succeeded' | 'pending' | 'failed';
+  receiptUrl?: string;
+}
+
 export interface Discipline {
   id: string;
   slug: string;
   title: string;
   shortCode?: string;
-  iconName: 'heart-pulse' | 'microscope' | 'stetho' | 'pill' | 'dna' | 'bone' | 'cells' | 'virus' | 'book';
+  iconName: 
+    | 'heart-pulse' 
+    | 'microscope' 
+    | 'stetho' 
+    | 'pill' 
+    | 'dna' 
+    | 'bone' 
+    | 'cells' 
+    | 'virus' 
+    | 'book' 
+    | 'shield' 
+    | 'flask' 
+    | 'activity' 
+    | 'scissors' 
+    | 'languages';
   description: string;
   academicDepartment: string;
   lectures: Lecture[];
@@ -83,12 +124,18 @@ export interface NotificationItem {
 }
 
 export interface UserProfile {
+  id: string;
   name: string;
+  email?: string;
   avatarUrl?: string;
   university: string;
   faculty: string;
   course: number;
   group: string;
+  subscriptionTier: SubscriptionTier;
+  subscriptionPlan?: PaymentPlanId;
+  subscriptionExpiresAt?: string;
+  paymentHistory: PaymentRecord[];
   unlockedLectures: string[]; // lecture IDs
   viewedNotes: string[]; // lecture IDs
   completedQuizzes: Record<string, QuizAttemptResult>;

@@ -14,6 +14,7 @@ import {
   BookOpen
 } from 'lucide-react';
 import { Question } from '../types';
+import { resolveAssetUrl } from '../utils/assetUrl';
 
 export const LectureScreen: React.FC = () => {
   const { 
@@ -233,7 +234,7 @@ export const LectureScreen: React.FC = () => {
 
             {/* Download Button (Orange tile 14-16px radius) */}
             <a
-              href={material.url || '#'}
+              href={resolveAssetUrl(material.url)}
               download={material.name}
               target="_blank"
               rel="noreferrer"
@@ -255,7 +256,7 @@ export const LectureScreen: React.FC = () => {
               </div>
               {material.url && (
                 <a
-                  href={material.url}
+                  href={resolveAssetUrl(material.url)}
                   target="_blank"
                   rel="noreferrer"
                   className="text-xs sm:text-sm text-orange hover:underline inline-flex items-center gap-1 font-medium"
@@ -343,7 +344,7 @@ export const LectureScreen: React.FC = () => {
                   Читать
                 </button>
                 <a
-                  href={material.url || '#'}
+                  href={resolveAssetUrl(material.url)}
                   download={material.name}
                   target="_blank"
                   rel="noreferrer"

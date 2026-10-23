@@ -7,11 +7,14 @@ import {
   FileText, 
   ExternalLink, 
   ArrowRight,
-  Filter
+  Filter,
+  Lock,
+  Sparkles
 } from 'lucide-react';
+import { resolveAssetUrl } from '../utils/assetUrl';
 
 export const MaterialsScreen: React.FC = () => {
-  const { disciplines, selectLecture, navigateTo } = useApp();
+  const { disciplines, selectLecture, navigateTo, profile, openPaymentModal } = useApp();
   const [selectedDisciplineFilter, setSelectedDisciplineFilter] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -108,9 +111,16 @@ export const MaterialsScreen: React.FC = () => {
                   <FileText className="w-5 h-5 text-orange" />
                 </div>
                 <div className="min-w-0">
-                  <span className="font-mono-med text-[10px] sm:text-[11px] text-orange uppercase font-bold tracking-wider">
-                    {item.disciplineTitle} · Лекция {item.lectureOrder}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono-med text-[10px] sm:text-[11px] text-orange uppercase font-bold tracking-wider">
+                      {item.disciplineTitle} · Лекция {item.lectureOrder}
+                    </span>
+                    {profile.subscriptionTier === 'free' && item.lectureOrder > 1 && (
+                      <span className="bg-orange/10 text-orange border border-orange/20 text-[9px] font-mono-med font-bold px-1.5 py-0.2 rounded-pill">
+                        PRO
+                      </span>
+                    )}
+                  </div>
                   <h3 className="font-semibold text-sm sm:text-base text-dark leading-snug mt-0.5">
                     {item.lectureTitle}
                   </h3>
@@ -121,16 +131,27 @@ export const MaterialsScreen: React.FC = () => {
               </div>
 
               {/* Download Button */}
-              <a
-                href={item.material.url || '#'}
-                download={item.material.name}
-                target="_blank"
-                rel="noreferrer"
-                className="w-10 h-10 rounded-btn bg-neutral-100 hover:bg-orange hover:text-white text-neutral-700 flex items-center justify-center transition-colors shrink-0 border border-neutral-200"
-                title="Скачать конспект"
-              >
-                <Download className="w-4 h-4" />
-              </a>
+              {profile.subscriptionTier === 'free' && item.lectureOrder > 1 ? (
+                <button
+                  type="button"
+                  onClick={() => openPaymentModal('year')}
+                  className="w-10 h-10 rounded-btn bg-neutral-100 hover:bg-orange hover:text-white text-neutral-700 flex items-center justify-center transition-colors shrink-0 border border-neutral-200"
+                  title="Доступно в тарифе Pro"
+                >
+                  <Lock className="w-4 h-4 text-orange" />
+                </button>
+              ) : (
+                <a
+                  href={resolveAssetUrl(item.material.url)}
+                  download={item.material.name}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-10 h-10 rounded-btn bg-neutral-100 hover:bg-orange hover:text-white text-neutral-700 flex items-center justify-center transition-colors shrink-0 border border-neutral-200"
+                  title="Скачать конспект"
+                >
+                  <Download className="w-4 h-4" />
+                </a>
+              )}
             </div>
 
             <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed bg-neutral-50 p-3 rounded-item line-clamp-2">
@@ -142,8 +163,17 @@ export const MaterialsScreen: React.FC = () => {
                 onClick={() => selectLecture(item.disciplineId, item.lectureId, 1)}
                 className="btn-pill bg-dark hover:bg-neutral-800 text-white text-xs sm:text-sm font-medium py-2.5 px-4 sm:px-5 min-h-[44px] flex items-center gap-1.5"
               >
-                <span>Изучить и пройти тест</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                {profile.subscriptionTier === 'free' && item.lectureOrder > 1 ? (
+                  <>
+                    <Sparkles className="w-3.5 h-3.5 text-orange" />
+                    <span>Открыть Pro лекцию</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Изучить и пройти тест</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </>
+                )}
               </button>
             </div>
           </div>

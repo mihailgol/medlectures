@@ -1,9 +1,21 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { Discipline, UserProfile, Lecture, ExamSection, Quiz, QuizAttemptResult, Question } from '../types';
-import { initialDisciplines, initialProfile } from '../data/initialData';
+import { 
+  Discipline, 
+  UserProfile, 
+  Lecture, 
+  ExamSection, 
+  Quiz, 
+  QuizAttemptResult, 
+  Question,
+  PaymentPlanId,
+  PaymentRecord
+} from '../types';
+import { initialDisciplines, initialAccounts, paymentPlans } from '../data/initialData';
 
 interface AppContextType {
   disciplines: Discipline[];
+  accounts: UserProfile[];
+  activeUserId: string;
   profile: UserProfile;
   currentView: 'home' | 'discipline' | 'lecture' | 'admin' | 'materials';
   activeDiscipline: Discipline | null;
@@ -15,6 +27,27 @@ interface AppContextType {
   disciplineTab: 'lectures' | 'exam';
   isProfileOpen: boolean;
   searchQuery: string;
+
+  // Payments & Subscription
+  isPaymentModalOpen: boolean;
+  selectedPaymentPlan: PaymentPlanId | null;
+  openPaymentModal: (planId?: PaymentPlanId) => void;
+  closePaymentModal: () => void;
+  upgradeActiveUserToPremium: (planId: PaymentPlanId, method: 'sbp' | 'card' | 'tpay') => void;
+  cancelSubscription: () => void;
+  isItemProLocked: (discipline: Discipline, lecture?: Lecture, examSection?: ExamSection) => boolean;
+
+  // Accounts
+  switchAccount: (userId: string) => void;
+  createAccount: (data: {
+    name: string;
+    university: string;
+    faculty: string;
+    course: number;
+    group: string;
+    email?: string;
+  }) => void;
+  deleteAccount: (userId: string) => void;
 
   // Navigation
   navigateTo: (view: 'home' | 'discipline' | 'lecture' | 'admin' | 'materials') => void;
@@ -62,38 +95,77 @@ interface AppContextType {
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
-const STORAGE_DISCIPLINES_KEY = 'medlectures_disciplines_v2';
-const STORAGE_PROFILE_KEY = 'medlectures_profile_v2';
+const STORAGE_DISCIPLINES_KEY = 'medlectures_disciplines_v3';
+const STORAGE_ACCOUNTS_KEY = 'medlectures_accounts_v3';
+const STORAGE_ACTIVE_USER_ID_KEY = 'medlectures_active_user_id_v3';
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [disciplines, setDisciplines] = useState<Discipline[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_DISCIPLINES_KEY);
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed: Discipline[] = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length >= 11) {
+          return parsed;
+        }
+      }
     } catch (e) {
       console.error('Error loading disciplines:', e);
     }
     return initialDisciplines;
   });
 
-  const [profile, setProfile] = useState<UserProfile>(() => {
+  const [accounts, setAccounts] = useState<UserProfile[]>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_PROFILE_KEY);
-      if (saved) return JSON.parse(saved);
+      const saved = localStorage.getItem(STORAGE_ACCOUNTS_KEY);
+      if (saved) {
+        const parsed: UserProfile[] = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
+      }
     } catch (e) {
-      console.error('Error loading profile:', e);
+      console.error('Error loading accounts:', e);
     }
-    return initialProfile;
+    return initialAccounts;
   });
+
+  const [activeUserId, setActiveUserId] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_ACTIVE_USER_ID_KEY);
+      if (saved) return saved;
+    } catch (e) {
+      console.error('Error loading activeUserId:', e);
+    }
+    return initialAccounts[0].id;
+  });
+
+  // Current active user profile
+  const profile: UserProfile = accounts.find(a => a.id === activeUserId) || accounts[0] || initialAccounts[0];
+
+  const setProfile = (updater: (prev: UserProfile) => UserProfile) => {
+    setAccounts(prevAccounts => {
+      return prevAccounts.map(acc => {
+        if (acc.id === activeUserId) {
+          return updater(acc);
+        }
+        return acc;
+      });
+    });
+  };
 
   const [currentView, setCurrentView] = useState<'home' | 'discipline' | 'lecture' | 'admin' | 'materials'>('home');
   const [selectedDisciplineId, setSelectedDisciplineId] = useState<string | null>(null);
   const [selectedLectureId, setSelectedLectureId] = useState<string | null>(null);
   const [selectedExamSectionId, setSelectedExamSectionId] = useState<string | null>(null);
   const [lectureStep, setLectureStep] = useState<1 | 2>(1);
-  const [disciplineTab, setDisciplineTab] = useState<'lectures' | 'exam'>('lectures');
+  const [disciplineTab, setDisciplineTabState] = useState<'lectures' | 'exam'>('lectures');
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+
+  // Payment modal state
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [selectedPaymentPlan, setSelectedPaymentPlan] = useState<PaymentPlanId | null>(null);
 
   // Active quiz mode
   const [activeQuizContext, setActiveQuizContext] = useState<'lecture' | 'examSection' | 'finalCourse' | 'finalExam' | null>(null);
@@ -109,11 +181,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(profile));
+      localStorage.setItem(STORAGE_ACCOUNTS_KEY, JSON.stringify(accounts));
     } catch (e) {
-      console.error('Failed to save profile', e);
+      console.error('Failed to save accounts', e);
     }
-  }, [profile]);
+  }, [accounts]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_ACTIVE_USER_ID_KEY, activeUserId);
+    } catch (e) {
+      console.error('Failed to save activeUserId', e);
+    }
+  }, [activeUserId]);
 
   // Derived objects
   const activeDiscipline = disciplines.find(d => d.id === selectedDisciplineId) || null;
@@ -131,10 +211,147 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     activeQuiz = activeDiscipline.finalExamQuiz;
   }
 
+  // Payment & Subscription methods
+  const openPaymentModal = (planId?: PaymentPlanId) => {
+    if (planId) setSelectedPaymentPlan(planId);
+    setIsPaymentModalOpen(true);
+  };
+
+  const closePaymentModal = () => {
+    setIsPaymentModalOpen(false);
+  };
+
+  const upgradeActiveUserToPremium = (planId: PaymentPlanId, method: 'sbp' | 'card' | 'tpay') => {
+    const plan = paymentPlans.find(p => p.id === planId) || paymentPlans[1];
+    const now = new Date();
+    const expiry = new Date();
+    expiry.setMonth(now.getMonth() + plan.durationMonths);
+
+    const paymentRecord: PaymentRecord = {
+      id: `TX-${Date.now().toString().slice(-6)}`,
+      planId,
+      planTitle: plan.title,
+      amount: plan.price,
+      currency: 'RUB',
+      method,
+      timestamp: now.toISOString(),
+      status: 'succeeded',
+      receiptUrl: '#'
+    };
+
+    // Collect all lecture IDs to unlock for Pro user
+    const allLectureIds = disciplines.flatMap(d => d.lectures.map(l => l.id));
+
+    setProfile(prev => ({
+      ...prev,
+      subscriptionTier: 'premium',
+      subscriptionPlan: planId,
+      subscriptionExpiresAt: expiry.toISOString(),
+      paymentHistory: [paymentRecord, ...prev.paymentHistory],
+      unlockedLectures: Array.from(new Set([...prev.unlockedLectures, ...allLectureIds])),
+      notifications: [
+        {
+          id: `notif-${Date.now()}`,
+          title: `Тариф «${plan.title}» успешно активирован. Открыты все 11 дисциплин и экзаменационные билеты.`,
+          date: 'Только что',
+          isRead: false
+        },
+        ...(prev.notifications || [])
+      ]
+    }));
+  };
+
+  const cancelSubscription = () => {
+    setProfile(prev => ({
+      ...prev,
+      subscriptionTier: 'free',
+      subscriptionPlan: undefined,
+      subscriptionExpiresAt: undefined,
+      notifications: [
+        {
+          id: `notif-${Date.now()}`,
+          title: 'Подписка переведена в базовый тариф (Free).',
+          date: 'Только что',
+          isRead: false
+        },
+        ...(prev.notifications || [])
+      ]
+    }));
+  };
+
+  const isItemProLocked = (discipline: Discipline, lecture?: Lecture, examSection?: ExamSection): boolean => {
+    if (profile.subscriptionTier === 'premium') return false;
+    if (lecture) {
+      // 1st lecture in every discipline is free preview
+      return lecture.order > 1;
+    }
+    if (examSection) {
+      return true; // Exam sections require Pro in free tier
+    }
+    return true;
+  };
+
+  // Accounts management
+  const switchAccount = (userId: string) => {
+    const target = accounts.find(a => a.id === userId);
+    if (target) {
+      setActiveUserId(userId);
+    }
+  };
+
+  const createAccount = (data: {
+    name: string;
+    university: string;
+    faculty: string;
+    course: number;
+    group: string;
+    email?: string;
+  }) => {
+    const newId = `user-${Date.now().toString().slice(-5)}`;
+    // Free tier: unlock first lecture of each discipline
+    const initialFreeLectures = disciplines.map(d => `${d.id}-l1`);
+
+    const newAccount: UserProfile = {
+      id: newId,
+      name: data.name,
+      email: data.email || `${newId}@student.med.ru`,
+      university: data.university,
+      faculty: data.faculty,
+      course: data.course,
+      group: data.group,
+      subscriptionTier: 'free',
+      paymentHistory: [],
+      unlockedLectures: initialFreeLectures,
+      viewedNotes: [],
+      completedQuizzes: {},
+      strictLocking: false,
+      notifications: [
+        {
+          id: `notif-welcome-${Date.now()}`,
+          title: 'Добро пожаловать в MedLectures! Первые лекции по всем 11 предметам открыты.',
+          date: 'Только что',
+          isRead: false
+        }
+      ]
+    };
+
+    setAccounts(prev => [...prev, newAccount]);
+    setActiveUserId(newId);
+  };
+
+  const deleteAccount = (userId: string) => {
+    if (accounts.length <= 1) return;
+    setAccounts(prev => prev.filter(a => a.id !== userId));
+    if (activeUserId === userId) {
+      const remaining = accounts.filter(a => a.id !== userId);
+      setActiveUserId(remaining[0]?.id || initialAccounts[0].id);
+    }
+  };
+
   // Navigation functions
   const navigateTo = (view: 'home' | 'discipline' | 'lecture' | 'admin' | 'materials') => {
     if (view === 'discipline' && !selectedDisciplineId) {
-      setSelectedDisciplineId(disciplines[0]?.id || 'physio');
+      setSelectedDisciplineId(disciplines[0]?.id || 'chem');
     }
     setCurrentView(view);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -145,32 +362,60 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSelectedLectureId(null);
     setSelectedExamSectionId(null);
     setActiveQuizContext(null);
-    setDisciplineTab('lectures');
+    setDisciplineTabState('lectures');
     setCurrentView('discipline');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const setDisciplineTab = (tab: 'lectures' | 'exam') => {
+    setDisciplineTabState(tab);
+    setActiveQuizContext(null);
+  };
+
   const selectLecture = (disciplineId: string, lectureId: string, initialStep: 1 | 2 = 1) => {
+    const disc = disciplines.find(d => d.id === disciplineId);
+    const lec = disc?.lectures.find(l => l.id === lectureId);
+
+    // If item is Pro locked for free user, prompt checkout modal
+    if (disc && lec && isItemProLocked(disc, lec)) {
+      openPaymentModal('year');
+      return;
+    }
+
     setSelectedDisciplineId(disciplineId);
     setSelectedLectureId(lectureId);
     setSelectedExamSectionId(null);
-    setLectureStep(initialStep);
     setActiveQuizContext('lecture');
+    setLectureStep(initialStep);
     setCurrentView('lecture');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const selectExamSection = (disciplineId: string, sectionId: string) => {
+    const disc = disciplines.find(d => d.id === disciplineId);
+    const sec = disc?.examSections.find(s => s.id === sectionId);
+
+    if (disc && sec && isItemProLocked(disc, undefined, sec)) {
+      openPaymentModal('year');
+      return;
+    }
+
     setSelectedDisciplineId(disciplineId);
-    setSelectedExamSectionId(sectionId);
     setSelectedLectureId(null);
+    setSelectedExamSectionId(sectionId);
     setActiveQuizContext('examSection');
-    setLectureStep(1);
+    setLectureStep(2);
     setCurrentView('lecture');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const startFinalCourseTest = (disciplineId: string) => {
+    const disc = disciplines.find(d => d.id === disciplineId);
+    if (disc && isItemProLocked(disc)) {
+      openPaymentModal('year');
+      return;
+    }
+
     setSelectedDisciplineId(disciplineId);
     setSelectedLectureId(null);
     setSelectedExamSectionId(null);
@@ -181,6 +426,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const startFinalExamTest = (disciplineId: string) => {
+    const disc = disciplines.find(d => d.id === disciplineId);
+    if (disc && isItemProLocked(disc)) {
+      openPaymentModal('year');
+      return;
+    }
+
     setSelectedDisciplineId(disciplineId);
     setSelectedLectureId(null);
     setSelectedExamSectionId(null);
@@ -190,6 +441,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  // Student progress
   const markNoteViewed = (lectureId: string) => {
     setProfile(prev => {
       if (prev.viewedNotes.includes(lectureId)) return prev;
@@ -198,45 +450,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         viewedNotes: [...prev.viewedNotes, lectureId]
       };
     });
-  };
-
-  const isLectureUnlocked = (discipline: Discipline, lecture: Lecture): boolean => {
-    if (!profile.strictLocking) return true;
-    if (lecture.order === 1) return true;
-    const prevLecture = discipline.lectures.find(l => l.order === lecture.order - 1);
-    if (!prevLecture) return true;
-    const prevQuiz = profile.completedQuizzes[prevLecture.quiz.id];
-    return !!prevQuiz && prevQuiz.passed;
-  };
-
-  const isLectureQuizUnlocked = (discipline: Discipline, lecture: Lecture): boolean => {
-    if (!profile.strictLocking) return true;
-    // Section 5: "Тест лекции N открыт после просмотра конспекта"
-    return profile.viewedNotes.includes(lecture.id);
-  };
-
-  const isFinalCourseQuizUnlocked = (discipline: Discipline): boolean => {
-    if (!profile.strictLocking) return true;
-    return discipline.lectures.every(l => {
-      const res = profile.completedQuizzes[l.quiz.id];
-      return res && res.passed;
-    });
-  };
-
-  const isFinalExamQuizUnlocked = (discipline: Discipline): boolean => {
-    if (!profile.strictLocking) return true;
-    return discipline.examSections.every(s => {
-      const res = profile.completedQuizzes[s.quiz.id];
-      return res && res.passed;
-    });
-  };
-
-  const getNextLecture = (disciplineId: string, currentLectureId: string): Lecture | null => {
-    const discipline = disciplines.find(d => d.id === disciplineId);
-    if (!discipline) return null;
-    const currentLecture = discipline.lectures.find(l => l.id === currentLectureId);
-    if (!currentLecture) return null;
-    return discipline.lectures.find(l => l.order === currentLecture.order + 1) || null;
   };
 
   const submitQuizResult = (
@@ -287,6 +500,50 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }));
   };
 
+  const isLectureUnlocked = (discipline: Discipline, lecture: Lecture): boolean => {
+    // If free tier and lecture is Pro (order > 1)
+    if (profile.subscriptionTier === 'free' && lecture.order > 1) {
+      return false;
+    }
+    if (!profile.strictLocking) return true;
+    if (lecture.order === 1) return true;
+    const prevLecture = discipline.lectures.find(l => l.order === lecture.order - 1);
+    if (!prevLecture) return true;
+    const prevQuiz = profile.completedQuizzes[prevLecture.quiz.id];
+    return !!prevQuiz && prevQuiz.passed;
+  };
+
+  const isLectureQuizUnlocked = (discipline: Discipline, lecture: Lecture): boolean => {
+    if (!profile.strictLocking) return true;
+    return profile.viewedNotes.includes(lecture.id);
+  };
+
+  const isFinalCourseQuizUnlocked = (discipline: Discipline): boolean => {
+    if (profile.subscriptionTier === 'free') return false;
+    if (!profile.strictLocking) return true;
+    return discipline.lectures.every(l => {
+      const res = profile.completedQuizzes[l.quiz.id];
+      return res && res.passed;
+    });
+  };
+
+  const isFinalExamQuizUnlocked = (discipline: Discipline): boolean => {
+    if (profile.subscriptionTier === 'free') return false;
+    if (!profile.strictLocking) return true;
+    return discipline.examSections.every(s => {
+      const res = profile.completedQuizzes[s.quiz.id];
+      return res && res.passed;
+    });
+  };
+
+  const getNextLecture = (disciplineId: string, currentLectureId: string): Lecture | null => {
+    const discipline = disciplines.find(d => d.id === disciplineId);
+    if (!discipline) return null;
+    const currentLecture = discipline.lectures.find(l => l.id === currentLectureId);
+    if (!currentLecture) return null;
+    return discipline.lectures.find(l => l.order === currentLecture.order + 1) || null;
+  };
+
   // Admin operations
   const addDiscipline = (discipline: Discipline) => {
     setDisciplines(prev => [...prev, discipline]);
@@ -298,10 +555,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteDiscipline = (disciplineId: string) => {
     setDisciplines(prev => prev.filter(d => d.id !== disciplineId));
-    if (selectedDisciplineId === disciplineId) {
-      setCurrentView('home');
-      setSelectedDisciplineId(null);
-    }
   };
 
   const addLecture = (disciplineId: string, lecture: Lecture) => {
@@ -332,10 +585,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setDisciplines(prev =>
       prev.map(d => {
         if (d.id !== disciplineId) return d;
-        return {
-          ...d,
-          lectures: d.lectures.filter(l => l.id !== lectureId)
-        };
+        const filtered = d.lectures.filter(l => l.id !== lectureId);
+        const reindexed = filtered.map((l, idx) => ({ ...l, order: idx + 1 }));
+        return { ...d, lectures: reindexed };
       })
     );
   };
@@ -344,21 +596,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setDisciplines(prev =>
       prev.map(d => {
         if (d.id !== disciplineId) return d;
-        const newLectures = [...d.lectures];
         const targetIndex = direction === 'up' ? lectureIndex - 1 : lectureIndex + 1;
-        if (targetIndex < 0 || targetIndex >= newLectures.length) return d;
+        if (targetIndex < 0 || targetIndex >= d.lectures.length) return d;
 
-        const temp = newLectures[lectureIndex];
-        newLectures[lectureIndex] = newLectures[targetIndex];
-        newLectures[targetIndex] = temp;
+        const copy = [...d.lectures];
+        const temp = copy[lectureIndex];
+        copy[lectureIndex] = copy[targetIndex];
+        copy[targetIndex] = temp;
 
-        // update order fields
-        const normalized = newLectures.map((item, idx) => ({
-          ...item,
-          order: idx + 1
-        }));
-
-        return { ...d, lectures: normalized };
+        const reindexed = copy.map((l, idx) => ({ ...l, order: idx + 1 }));
+        return { ...d, lectures: reindexed };
       })
     );
   };
@@ -379,10 +626,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setDisciplines(prev =>
       prev.map(d => {
         if (d.id !== disciplineId) return d;
-        return {
-          ...d,
-          examSections: d.examSections.filter(s => s.id !== sectionId)
-        };
+        const filtered = d.examSections.filter(s => s.id !== sectionId);
+        const reindexed = filtered.map((s, idx) => ({ ...s, order: idx + 1 }));
+        return { ...d, examSections: reindexed };
       })
     );
   };
@@ -391,54 +637,99 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setDisciplines(prev =>
       prev.map(d => {
         if (d.id !== disciplineId) return d;
-        const newSections = [...d.examSections];
         const targetIndex = direction === 'up' ? sectionIndex - 1 : sectionIndex + 1;
-        if (targetIndex < 0 || targetIndex >= newSections.length) return d;
+        if (targetIndex < 0 || targetIndex >= d.examSections.length) return d;
 
-        const temp = newSections[sectionIndex];
-        newSections[sectionIndex] = newSections[targetIndex];
-        newSections[targetIndex] = temp;
+        const copy = [...d.examSections];
+        const temp = copy[sectionIndex];
+        copy[sectionIndex] = copy[targetIndex];
+        copy[targetIndex] = temp;
 
-        const normalized = newSections.map((item, idx) => ({
-          ...item,
-          order: idx + 1
-        }));
-
-        return { ...d, examSections: normalized };
+        const reindexed = copy.map((s, idx) => ({ ...s, order: idx + 1 }));
+        return { ...d, examSections: reindexed };
       })
     );
   };
 
   const generateFinalCourseQuiz = (disciplineId: string) => {
+    const discipline = disciplines.find(d => d.id === disciplineId);
+    if (!discipline) return;
+
+    const pooledQuestions: Question[] = [];
+    discipline.lectures.forEach(l => {
+      l.quiz.questions.forEach(q => {
+        if (pooledQuestions.length < 10) {
+          pooledQuestions.push({
+            ...q,
+            id: `pooled-${q.id}`
+          });
+        }
+      });
+    });
+
+    const newQuiz: Quiz = {
+      id: `quiz-${discipline.id}-final-course`,
+      title: `Итоговый зачетный тест по всему курсу «${discipline.title}»`,
+      passingScorePercent: 75,
+      questions: pooledQuestions
+    };
+
     setDisciplines(prev =>
-      prev.map(d => {
-        if (d.id !== disciplineId) return d;
-        const allQuestions = d.lectures.flatMap(l => l.quiz.questions);
-        return {
-          ...d,
-          finalCourseQuiz: {
-            ...d.finalCourseQuiz,
-            questions: allQuestions
-          }
-        };
-      })
+      prev.map(d => (d.id === disciplineId ? { ...d, finalCourseQuiz: newQuiz } : d))
     );
   };
 
   const addQuestionToQuiz = (quizId: string, question: Question) => {
     setDisciplines(prev =>
       prev.map(d => {
-        const updateQuiz = (q: Quiz): Quiz => {
-          if (q.id !== quizId) return q;
-          return { ...q, questions: [...q.questions, question] };
-        };
+        const updatedLectures = d.lectures.map(l => {
+          if (l.quiz.id === quizId) {
+            return {
+              ...l,
+              quiz: {
+                ...l.quiz,
+                questions: [...l.quiz.questions, question]
+              }
+            };
+          }
+          return l;
+        });
+
+        const updatedExamSections = d.examSections.map(s => {
+          if (s.quiz.id === quizId) {
+            return {
+              ...s,
+              quiz: {
+                ...s.quiz,
+                questions: [...s.quiz.questions, question]
+              }
+            };
+          }
+          return s;
+        });
+
+        let updatedFinalCourse = d.finalCourseQuiz;
+        if (d.finalCourseQuiz.id === quizId) {
+          updatedFinalCourse = {
+            ...d.finalCourseQuiz,
+            questions: [...d.finalCourseQuiz.questions, question]
+          };
+        }
+
+        let updatedFinalExam = d.finalExamQuiz;
+        if (d.finalExamQuiz.id === quizId) {
+          updatedFinalExam = {
+            ...d.finalExamQuiz,
+            questions: [...d.finalExamQuiz.questions, question]
+          };
+        }
 
         return {
           ...d,
-          lectures: d.lectures.map(l => ({ ...l, quiz: updateQuiz(l.quiz) })),
-          examSections: d.examSections.map(s => ({ ...s, quiz: updateQuiz(s.quiz) })),
-          finalCourseQuiz: updateQuiz(d.finalCourseQuiz),
-          finalExamQuiz: updateQuiz(d.finalExamQuiz)
+          lectures: updatedLectures,
+          examSections: updatedExamSections,
+          finalCourseQuiz: updatedFinalCourse,
+          finalExamQuiz: updatedFinalExam
         };
       })
     );
@@ -447,37 +738,78 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const deleteQuestionFromQuiz = (quizId: string, questionId: string) => {
     setDisciplines(prev =>
       prev.map(d => {
-        const updateQuiz = (q: Quiz): Quiz => {
-          if (q.id !== quizId) return q;
-          return { ...q, questions: q.questions.filter(qu => qu.id !== questionId) };
-        };
+        const updatedLectures = d.lectures.map(l => {
+          if (l.quiz.id === quizId) {
+            return {
+              ...l,
+              quiz: {
+                ...l.quiz,
+                questions: l.quiz.questions.filter(q => q.id !== questionId)
+              }
+            };
+          }
+          return l;
+        });
+
+        const updatedExamSections = d.examSections.map(s => {
+          if (s.quiz.id === quizId) {
+            return {
+              ...s,
+              quiz: {
+                ...s.quiz,
+                questions: s.quiz.questions.filter(q => q.id !== questionId)
+              }
+            };
+          }
+          return s;
+        });
+
+        let updatedFinalCourse = d.finalCourseQuiz;
+        if (d.finalCourseQuiz.id === quizId) {
+          updatedFinalCourse = {
+            ...d.finalCourseQuiz,
+            questions: d.finalCourseQuiz.questions.filter(q => q.id !== questionId)
+          };
+        }
+
+        let updatedFinalExam = d.finalExamQuiz;
+        if (d.finalExamQuiz.id === quizId) {
+          updatedFinalExam = {
+            ...d.finalExamQuiz,
+            questions: d.finalExamQuiz.questions.filter(q => q.id !== questionId)
+          };
+        }
 
         return {
           ...d,
-          lectures: d.lectures.map(l => ({ ...l, quiz: updateQuiz(l.quiz) })),
-          examSections: d.examSections.map(s => ({ ...s, quiz: updateQuiz(s.quiz) })),
-          finalCourseQuiz: updateQuiz(d.finalCourseQuiz),
-          finalExamQuiz: updateQuiz(d.finalExamQuiz)
+          lectures: updatedLectures,
+          examSections: updatedExamSections,
+          finalCourseQuiz: updatedFinalCourse,
+          finalExamQuiz: updatedFinalExam
         };
       })
     );
   };
 
   const resetToDefaults = () => {
-    localStorage.removeItem(STORAGE_DISCIPLINES_KEY);
-    localStorage.removeItem(STORAGE_PROFILE_KEY);
+    try {
+      localStorage.removeItem(STORAGE_DISCIPLINES_KEY);
+      localStorage.removeItem(STORAGE_ACCOUNTS_KEY);
+      localStorage.removeItem(STORAGE_ACTIVE_USER_ID_KEY);
+    } catch (e) {
+      console.error(e);
+    }
     setDisciplines(initialDisciplines);
-    setProfile(initialProfile);
-    setCurrentView('home');
-    setSelectedDisciplineId(null);
-    setSelectedLectureId(null);
-    setActiveQuizContext(null);
+    setAccounts(initialAccounts);
+    setActiveUserId(initialAccounts[0].id);
   };
 
   return (
     <AppContext.Provider
       value={{
         disciplines,
+        accounts,
+        activeUserId,
         profile,
         currentView,
         activeDiscipline,
@@ -489,6 +821,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         disciplineTab,
         isProfileOpen,
         searchQuery,
+
+        // Payments & Subscription
+        isPaymentModalOpen,
+        selectedPaymentPlan,
+        openPaymentModal,
+        closePaymentModal,
+        upgradeActiveUserToPremium,
+        cancelSubscription,
+        isItemProLocked,
+
+        // Accounts
+        switchAccount,
+        createAccount,
+        deleteAccount,
+
+        // Navigation
         navigateTo,
         selectDiscipline,
         setDisciplineTab,
@@ -499,6 +847,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setLectureStep,
         setIsProfileOpen,
         setSearchQuery,
+
+        // Student progress
         markNoteViewed,
         submitQuizResult,
         toggleStrictLocking,
@@ -507,6 +857,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         isFinalCourseQuizUnlocked,
         isFinalExamQuizUnlocked,
         getNextLecture,
+
+        // Admin
         addDiscipline,
         updateDiscipline,
         deleteDiscipline,

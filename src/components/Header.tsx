@@ -7,13 +7,16 @@ import {
   User, 
   LogIn, 
   Settings,
-  FolderOpen
+  FolderOpen,
+  Sparkles,
+  Crown
 } from 'lucide-react';
 
 export const Header: React.FC = () => {
-  const { currentView, navigateTo, profile, setIsProfileOpen } = useApp();
+  const { currentView, navigateTo, profile, setIsProfileOpen, openPaymentModal } = useApp();
 
   const unreadCount = profile.notifications?.filter(n => !n.isRead).length ?? 3;
+  const isPremium = profile.subscriptionTier === 'premium';
 
   return (
     <header className="w-full max-w-xl sm:max-w-3xl md:max-w-5xl lg:max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-4 pb-2 space-y-2 sm:space-y-3">
@@ -26,14 +29,31 @@ export const Header: React.FC = () => {
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
+          {/* Subscription Status Pill */}
+          {isPremium ? (
+            <div className="inline-flex items-center gap-1.5 bg-yellow-500/20 text-yellow-300 border border-yellow-500/40 rounded-pill px-2.5 sm:px-3 py-1 text-[10px] sm:text-[11px] font-mono-med font-bold uppercase tracking-wider">
+              <Crown className="w-3 h-3 text-yellow-400" />
+              <span>PRO Студент</span>
+            </div>
+          ) : (
+            <button
+              onClick={() => openPaymentModal('year')}
+              className="inline-flex items-center gap-1.5 bg-orange hover:bg-orange-hover text-white rounded-pill px-3 py-1 sm:py-1.5 text-[11px] font-mono-med font-bold tracking-wide transition-all shadow-xs cursor-pointer active:scale-95"
+              title="Оформить подписку Pro"
+            >
+              <Sparkles className="w-3 h-3" />
+              <span>Тариф Pro</span>
+            </button>
+          )}
+
           <button
             onClick={() => setIsProfileOpen(true)}
             className="flex items-center gap-1.5 text-[11px] sm:text-xs font-mono-med text-neutral-300 hover:text-white px-3 py-1 sm:py-1.5 rounded-pill bg-neutral-800 hover:bg-neutral-700 transition-colors min-h-[32px] sm:min-h-[36px]"
-            title="Открыть профиль"
+            title="Открыть профиль и сменить аккаунт"
           >
             <User className="w-3.5 h-3.5 text-orange" />
-            <span>Профиль</span>
+            <span className="max-w-[100px] truncate">{profile.name.split(' ')[0]}</span>
           </button>
         </div>
       </div>

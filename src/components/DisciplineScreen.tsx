@@ -28,7 +28,9 @@ export const DisciplineScreen: React.FC = () => {
     isLectureUnlocked,
     isLectureQuizUnlocked,
     isFinalCourseQuizUnlocked,
-    isFinalExamQuizUnlocked
+    isFinalExamQuizUnlocked,
+    isItemProLocked,
+    openPaymentModal
   } = useApp();
 
   if (!activeDiscipline) {
@@ -133,6 +135,7 @@ export const DisciplineScreen: React.FC = () => {
           {/* List of Lectures (1 col on mobile, 2 cols on tablet/desktop) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
             {activeDiscipline.lectures.slice(0, showAllLectures ? undefined : 3).map((lecture) => {
+              const isPro = isItemProLocked(activeDiscipline, lecture);
               const quizResult = profile.completedQuizzes[lecture.quiz.id];
               const isPassed = quizResult && quizResult.passed;
               const isUnlocked = isLectureUnlocked(activeDiscipline, lecture);
@@ -148,10 +151,17 @@ export const DisciplineScreen: React.FC = () => {
                     <div className="w-8 h-8 rounded-btn bg-dark flex items-center justify-center font-mono-med text-xs font-bold text-orange shrink-0">
                       {String(lecture.order).padStart(2, '0')}
                     </div>
-                    <div className="min-w-0">
-                      <h3 className="font-semibold text-sm sm:text-base text-dark leading-snug">
-                        Лекция {lecture.order} · {lecture.title}
-                      </h3>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <h3 className="font-semibold text-sm sm:text-base text-dark leading-snug truncate">
+                          Лекция {lecture.order} · {lecture.title}
+                        </h3>
+                        {isPro && (
+                          <span className="bg-orange/10 text-orange border border-orange/20 text-[10px] font-mono-med font-bold px-2 py-0.5 rounded-pill shrink-0">
+                            PRO
+                          </span>
+                        )}
+                      </div>
                       {lecture.subtitle && (
                         <p className="text-[11px] text-neutral-400 truncate mt-0.5">
                           {lecture.subtitle}
@@ -161,51 +171,69 @@ export const DisciplineScreen: React.FC = () => {
                   </div>
 
                   {/* Bottom Action Buttons Row (min-h 44px) */}
-                  <div className="grid grid-cols-2 gap-2.5 pt-1 mt-auto">
-                    {/* Button 1: Конспект */}
-                    <button
-                      onClick={() => selectLecture(activeDiscipline.id, lecture.id, 1)}
-                      className="btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark border border-neutral-200 text-xs font-medium flex items-center justify-center gap-2"
-                    >
-                      <FileText className="w-4 h-4 text-neutral-600" />
-                      <span>Конспект</span>
-                    </button>
-
-                    {/* Button 2: Тест (3 states: Пройден, Пройти, Закрыт) */}
-                    {isPassed ? (
+                  {isPro ? (
+                    <div className="grid grid-cols-2 gap-2.5 pt-1 mt-auto">
                       <button
-                        onClick={() => selectLecture(activeDiscipline.id, lecture.id, 2)}
-                        className="btn-pill bg-dark hover:bg-neutral-800 text-white text-xs font-medium flex items-center justify-center gap-1.5"
+                        onClick={() => openPaymentModal('year')}
+                        className="btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark border border-neutral-200 text-xs font-medium flex items-center justify-center gap-1.5"
                       >
-                        <Check className="w-4 h-4 text-green-400 stroke-[3]" />
-                        <span>Тест пройден</span>
+                        <Lock className="w-3.5 h-3.5 text-orange" />
+                        <span>Конспект</span>
                       </button>
-                    ) : isUnlocked && isQuizUnlocked ? (
                       <button
-                        onClick={() => selectLecture(activeDiscipline.id, lecture.id, 2)}
+                        onClick={() => openPaymentModal('year')}
                         className="btn-pill bg-orange hover:bg-orange-hover text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm"
                       >
-                        <Check className="w-3.5 h-3.5 stroke-[3]" />
-                        <span>Пройти тест</span>
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>Открыть Pro</span>
                       </button>
-                    ) : (
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2.5 pt-1 mt-auto">
+                      {/* Button 1: Конспект */}
                       <button
-                        onClick={() => {
-                          if (!isUnlocked) {
-                            alert(`Сначала необходимо сдать тест предыдущей лекции (${lecture.order - 1})`);
-                          } else if (!isQuizUnlocked) {
-                            // User needs to view notes first
-                            selectLecture(activeDiscipline.id, lecture.id, 1);
-                          }
-                        }}
-                        className="btn-pill bg-neutral-200 text-neutral-500 text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer hover:bg-neutral-300"
-                        title={!isUnlocked ? 'Пройдите предыдущую лекцию' : 'Сначала изучите конспект'}
+                        onClick={() => selectLecture(activeDiscipline.id, lecture.id, 1)}
+                        className="btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark border border-neutral-200 text-xs font-medium flex items-center justify-center gap-2"
                       >
-                        <Lock className="w-3.5 h-3.5 text-neutral-500" />
-                        <span>Тест закрыт</span>
+                        <FileText className="w-4 h-4 text-neutral-600" />
+                        <span>Конспект</span>
                       </button>
-                    )}
-                  </div>
+
+                      {/* Button 2: Тест (3 states: Пройден, Пройти, Закрыт) */}
+                      {isPassed ? (
+                        <button
+                          onClick={() => selectLecture(activeDiscipline.id, lecture.id, 2)}
+                          className="btn-pill bg-dark hover:bg-neutral-800 text-white text-xs font-medium flex items-center justify-center gap-1.5"
+                        >
+                          <Check className="w-4 h-4 text-green-400 stroke-[3]" />
+                          <span>Тест пройден</span>
+                        </button>
+                      ) : isUnlocked && isQuizUnlocked ? (
+                        <button
+                          onClick={() => selectLecture(activeDiscipline.id, lecture.id, 2)}
+                          className="btn-pill bg-orange hover:bg-orange-hover text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm"
+                        >
+                          <Check className="w-3.5 h-3.5 stroke-[3]" />
+                          <span>Пройти тест</span>
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            if (!isUnlocked) {
+                              alert(`Сначала необходимо сдать тест предыдущей лекции (${lecture.order - 1})`);
+                            } else if (!isQuizUnlocked) {
+                              selectLecture(activeDiscipline.id, lecture.id, 1);
+                            }
+                          }}
+                          className="btn-pill bg-neutral-200 text-neutral-500 text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer hover:bg-neutral-300"
+                          title={!isUnlocked ? 'Пройдите предыдущую лекцию' : 'Сначала изучите конспект'}
+                        >
+                          <Lock className="w-3.5 h-3.5 text-neutral-500" />
+                          <span>Тест закрыт</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -297,6 +325,7 @@ export const DisciplineScreen: React.FC = () => {
           {/* Exam Sections List (1 col on mobile, 2 cols on tablet/desktop) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
             {activeDiscipline.examSections.slice(0, showAllExamSections ? undefined : 1).map((section) => {
+              const isProSec = isItemProLocked(activeDiscipline, undefined, section);
               const quizResult = profile.completedQuizzes[section.quiz.id];
               const isPassed = quizResult && quizResult.passed;
 
@@ -309,10 +338,17 @@ export const DisciplineScreen: React.FC = () => {
                     <div className="w-8 h-8 rounded-btn bg-dark flex items-center justify-center font-mono-med text-xs font-bold text-orange shrink-0">
                       {String(section.order).padStart(2, '0')}
                     </div>
-                    <div>
-                      <h3 className="font-semibold text-sm sm:text-base text-dark">
-                        Раздел {section.order} · {section.title}
-                      </h3>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <h3 className="font-semibold text-sm sm:text-base text-dark truncate">
+                          Раздел {section.order} · {section.title}
+                        </h3>
+                        {isProSec && (
+                          <span className="bg-orange/10 text-orange border border-orange/20 text-[10px] font-mono-med font-bold px-2 py-0.5 rounded-pill shrink-0">
+                            PRO
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[11px] text-neutral-500 mt-0.5 line-clamp-1">
                         {section.description}
                       </p>
@@ -320,30 +356,51 @@ export const DisciplineScreen: React.FC = () => {
                   </div>
 
                   <div className="grid grid-cols-2 gap-2.5 pt-1 mt-auto">
-                    <button
-                      onClick={() => selectExamSection(activeDiscipline.id, section.id)}
-                      className="btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark border border-neutral-200 text-xs font-medium flex items-center justify-center gap-2"
-                    >
-                      <FileText className="w-4 h-4 text-neutral-600" />
-                      <span>Материал</span>
-                    </button>
-
-                    {isPassed ? (
-                      <button
-                        onClick={() => selectExamSection(activeDiscipline.id, section.id)}
-                        className="btn-pill bg-dark hover:bg-neutral-800 text-white text-xs font-medium flex items-center justify-center gap-1.5"
-                      >
-                        <Check className="w-4 h-4 text-green-400 stroke-[3]" />
-                        <span>Тест пройден</span>
-                      </button>
+                    {isProSec ? (
+                      <>
+                        <button
+                          onClick={() => openPaymentModal('year')}
+                          className="btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark border border-neutral-200 text-xs font-medium flex items-center justify-center gap-1.5"
+                        >
+                          <Lock className="w-3.5 h-3.5 text-orange" />
+                          <span>Материал</span>
+                        </button>
+                        <button
+                          onClick={() => openPaymentModal('year')}
+                          className="btn-pill bg-orange hover:bg-orange-hover text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>Открыть Pro</span>
+                        </button>
+                      </>
                     ) : (
-                      <button
-                        onClick={() => selectExamSection(activeDiscipline.id, section.id)}
-                        className="btn-pill bg-orange hover:bg-orange-hover text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm"
-                      >
-                        <Check className="w-3.5 h-3.5 stroke-[3]" />
-                        <span>Пройти тест</span>
-                      </button>
+                      <>
+                        <button
+                          onClick={() => selectExamSection(activeDiscipline.id, section.id)}
+                          className="btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark border border-neutral-200 text-xs font-medium flex items-center justify-center gap-2"
+                        >
+                          <FileText className="w-4 h-4 text-neutral-600" />
+                          <span>Материал</span>
+                        </button>
+
+                        {isPassed ? (
+                          <button
+                            onClick={() => selectExamSection(activeDiscipline.id, section.id)}
+                            className="btn-pill bg-dark hover:bg-neutral-800 text-white text-xs font-medium flex items-center justify-center gap-1.5"
+                          >
+                            <Check className="w-4 h-4 text-green-400 stroke-[3]" />
+                            <span>Тест пройден</span>
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => selectExamSection(activeDiscipline.id, section.id)}
+                            className="btn-pill bg-orange hover:bg-orange-hover text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm"
+                          >
+                            <Check className="w-3.5 h-3.5 stroke-[3]" />
+                            <span>Пройти тест</span>
+                          </button>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>

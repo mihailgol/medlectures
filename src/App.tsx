@@ -7,6 +7,7 @@ import { LectureScreen } from './components/LectureScreen';
 import { AdminScreen } from './components/AdminScreen';
 import { MaterialsScreen } from './components/MaterialsScreen';
 import { ProfileModal } from './components/ProfileModal';
+import { PaymentModal } from './components/PaymentModal';
 import { DevInspector } from './components/inspector/DevInspector';
 import { GraduationCap, Heart } from 'lucide-react';
 
@@ -42,6 +43,9 @@ export const AppContent: React.FC = () => {
 
       {/* Profile / Student Details Modal */}
       <ProfileModal />
+
+      {/* Subscription & Payment Checkout Modal */}
+      <PaymentModal />
 
       {/* Localhost UI Inspector (MedSim style) */}
       <DevInspector />

@@ -12,7 +12,11 @@ import {
   Sparkles, 
   Bug, 
   Search,
-  BookOpen
+  BookOpen,
+  FlaskConical,
+  Languages,
+  Shield,
+  Scissors
 } from 'lucide-react';
 import { Discipline } from '../types';
 
@@ -23,6 +27,7 @@ export const HomeScreen: React.FC = () => {
     const className = `w-5 h-5 ${isAccent ? 'text-white' : 'text-neutral-300'}`;
     switch (iconName) {
       case 'heart-pulse':
+      case 'activity':
         return <Activity className={className} />;
       case 'microscope':
         return <Microscope className={className} />;
@@ -38,6 +43,14 @@ export const HomeScreen: React.FC = () => {
         return <Sparkles className={className} />;
       case 'virus':
         return <Bug className={className} />;
+      case 'flask':
+        return <FlaskConical className={className} />;
+      case 'languages':
+        return <Languages className={className} />;
+      case 'shield':
+        return <Shield className={className} />;
+      case 'scissors':
+        return <Scissors className={className} />;
       default:
         return <BookOpen className={className} />;
     }
