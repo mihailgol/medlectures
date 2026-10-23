@@ -1187,7 +1187,7 @@ export const AdminScreen: React.FC = () => {
                     type="file"
                     ref={lectureFileRef}
                     onChange={handleLectureFileUpload}
-                    accept=".pdf,.docx,.doc,.html"
+                    accept=".pdf,.docx,.doc,.jpg,.jpeg,.png,.webp,.zip"
                     className="hidden"
                   />
 
@@ -1210,7 +1210,7 @@ export const AdminScreen: React.FC = () => {
                   <p className="text-[11px] text-neutral-400">
                     {uploadedFileUrl
                       ? `Файл загружен на сервер: ${uploadedFileUrl}`
-                      : 'Если файл не выбран, будет прикреплен стандартный образец методички.'}
+                      : 'Разрешены PDF, DOCX, фото конспектов (JPG, PNG) и ZIP-архивы до 250 МБ.'}
                   </p>
                 </div>
               </div>
@@ -1462,7 +1462,7 @@ export const AdminScreen: React.FC = () => {
                     type="file"
                     ref={editLectureFileRef}
                     onChange={handleEditLectureFileUpload}
-                    accept=".pdf,.docx,.doc"
+                    accept=".pdf,.docx,.doc,.jpg,.jpeg,.png,.webp,.zip"
                     className="hidden"
                   />
                   <div className="flex items-center gap-2">

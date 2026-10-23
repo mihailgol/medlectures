@@ -257,7 +257,7 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction) {
 }
 
 // --- Multer Storage & Magic Bytes Inspection ---
-const ALLOWED_EXTENSIONS = new Set(['.pdf', '.docx', '.doc']);
+const ALLOWED_EXTENSIONS = new Set(['.pdf', '.docx', '.doc', '.jpg', '.jpeg', '.png', '.webp', '.zip']);
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
@@ -273,19 +273,28 @@ const storage = multer.diskStorage({
 export function verifyMagicBytes(filePath: string, ext: string): boolean {
   try {
     const fd = fs.openSync(filePath, 'r');
-    const buffer = Buffer.alloc(8);
-    fs.readSync(fd, buffer, 0, 8, 0);
+    const buffer = Buffer.alloc(12);
+    fs.readSync(fd, buffer, 0, 12, 0);
     fs.closeSync(fd);
 
     if (ext === '.pdf') {
       // PDF starts with %PDF- (0x25 0x50 0x44 0x46)
       return buffer.slice(0, 4).toString() === '%PDF';
-    } else if (ext === '.docx') {
-      // DOCX is a zip archive, starts with PK\x03\x04
+    } else if (ext === '.docx' || ext === '.zip') {
+      // DOCX & ZIP archive starts with PK\x03\x04
       return buffer[0] === 0x50 && buffer[1] === 0x4b && buffer[2] === 0x03 && buffer[3] === 0x04;
     } else if (ext === '.doc') {
       // OLE Compound Document (D0 CF 11 E0 A1 B1 1A E1)
       return buffer[0] === 0xd0 && buffer[1] === 0xcf && buffer[2] === 0x11 && buffer[3] === 0xe0;
+    } else if (ext === '.jpg' || ext === '.jpeg') {
+      // JPEG SOI marker FF D8 FF
+      return buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+    } else if (ext === '.png') {
+      // PNG header: 89 50 4E 47
+      return buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47;
+    } else if (ext === '.webp') {
+      // WebP header: RIFF....WEBP
+      return buffer.slice(0, 4).toString() === 'RIFF' && buffer.slice(8, 12).toString() === 'WEBP';
     }
     return false;
   } catch {
@@ -295,11 +304,11 @@ export function verifyMagicBytes(filePath: string, ext: string): boolean {
 
 const upload = multer({
   storage,
-  limits: { fileSize: 50 * 1024 * 1024 }, // 50 MB limit
+  limits: { fileSize: 250 * 1024 * 1024 }, // 250 MB limit
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
     if (!ALLOWED_EXTENSIONS.has(ext)) {
-      cb(new Error('Недопустимый формат файла. Разрешены только: PDF, DOCX, DOC.'));
+      cb(new Error('Недопустимый формат файла. Разрешены: PDF, DOCX, DOC, JPG, PNG, WEBP, ZIP.'));
       return;
     }
     cb(null, true);
