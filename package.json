@@ -9,7 +9,7 @@
     "build": "tsc && vite build",
     "start": "tsx server/server.ts",
     "preview": "vite preview",
-    "test": "tsx --test test/portal.test.js test/security.test.js"
+    "test": "NODE_ENV=test tsx --test test/portal.test.js test/security.test.js"
   },
   "dependencies": {
     "clsx": "^2.1.1",

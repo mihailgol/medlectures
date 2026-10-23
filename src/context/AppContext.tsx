@@ -40,6 +40,9 @@ interface AppContextType {
 
   // Accounts & Server Auth
   authToken: string | null;
+  isAuthenticated: boolean;
+  profileModalTab: 'profile' | 'subscription' | 'accounts';
+  setProfileModalTab: (tab: 'profile' | 'subscription' | 'accounts') => void;
   loginUser: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
   registerUser: (data: {
     email: string;
@@ -108,6 +111,41 @@ interface AppContextType {
   resetToDefaults: () => void;
 }
 
+export const DEFAULT_GUEST_PROFILE: UserProfile = {
+  id: 'guest_device',
+  name: 'Вход без аккаунта',
+  university: 'СЗГМУ им. И.И. Мечникова',
+  faculty: 'Лечебное дело',
+  course: 2,
+  group: 'Курс 2',
+  subscriptionTier: 'free',
+  paymentHistory: [],
+  unlockedLectures: [
+    'chem-l1',
+    'english-l1',
+    'biology-l1',
+    'anatomy-l1',
+    'histo-l1',
+    'bzhd-l1',
+    'physio-l1',
+    'biochem-l1',
+    'microbio-l1',
+    'opkh-l1',
+    'hygiene-l1'
+  ],
+  viewedNotes: [],
+  completedQuizzes: {},
+  strictLocking: true,
+  notifications: [
+    {
+      id: 'notif-welcome',
+      title: 'Добро пожаловать в MedLectures! Вы изучаете материалы без аккаунта.',
+      date: 'Сегодня',
+      isRead: false
+    }
+  ]
+};
+
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 const STORAGE_DISCIPLINES_KEY = 'medlectures_disciplines_v3';
@@ -136,27 +174,50 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (saved) {
         const parsed: UserProfile[] = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
+          // Filter out legacy mock accounts (user-alex, user-daria, user-elena)
+          const valid = parsed.filter(a => a.id !== 'user-alex' && a.id !== 'user-daria' && a.id !== 'user-elena');
+          if (!valid.some(a => a.id === 'guest_device')) {
+            return [DEFAULT_GUEST_PROFILE, ...valid];
+          }
+          return valid;
         }
       }
     } catch (e) {
       console.error('Error loading accounts:', e);
     }
-    return initialAccounts;
+    return [DEFAULT_GUEST_PROFILE];
+  });
+
+  // Server Authentication Token
+  const [authToken, setAuthToken] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem('med_auth_token');
+    } catch {
+      return null;
+    }
   });
 
   const [activeUserId, setActiveUserId] = useState<string>(() => {
     try {
+      const token = localStorage.getItem('med_auth_token');
       const saved = localStorage.getItem(STORAGE_ACTIVE_USER_ID_KEY);
-      if (saved) return saved;
+      // Only restore non-guest user if a valid server session token exists
+      if (token && saved && saved !== 'guest_device') {
+        return saved;
+      }
     } catch (e) {
       console.error('Error loading activeUserId:', e);
     }
-    return initialAccounts[0].id;
+    return 'guest_device';
   });
 
+  const [profileModalTab, setProfileModalTab] = useState<'profile' | 'subscription' | 'accounts'>('profile');
+
+  // Authenticated state: true only if logged in via server session with real user
+  const isAuthenticated = Boolean(authToken && activeUserId !== 'guest_device');
+
   // Current active user profile
-  const profile: UserProfile = accounts.find(a => a.id === activeUserId) || accounts[0] || initialAccounts[0];
+  const profile: UserProfile = accounts.find(a => a.id === activeUserId) || accounts.find(a => a.id === 'guest_device') || DEFAULT_GUEST_PROFILE;
 
   const setProfile = (updater: (prev: UserProfile) => UserProfile) => {
     setAccounts(prevAccounts => {
@@ -178,15 +239,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isCloudConnected, setIsCloudConnected] = useState<boolean>(false);
-
-  // Server Authentication Token
-  const [authToken, setAuthToken] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem('med_auth_token');
-    } catch {
-      return null;
-    }
-  });
 
   // Fetch current user from server session if authToken exists
   useEffect(() => {
@@ -438,11 +490,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteAccount = (userId: string) => {
-    if (accounts.length <= 1) return;
+    if (userId === 'guest_device') return;
     setAccounts(prev => prev.filter(a => a.id !== userId));
     if (activeUserId === userId) {
-      const remaining = accounts.filter(a => a.id !== userId);
-      setActiveUserId(remaining[0]?.id || initialAccounts[0].id);
+      setActiveUserId('guest_device');
+      setAuthToken(null);
+      localStorage.removeItem('med_auth_token');
     }
   };
 
@@ -512,8 +565,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const logoutUser = () => {
     localStorage.removeItem('med_auth_token');
+    localStorage.removeItem(STORAGE_ACTIVE_USER_ID_KEY);
     setAuthToken(null);
-    setActiveUserId(initialAccounts[0].id);
+    setActiveUserId('guest_device');
   };
 
   // Navigation functions
@@ -1025,12 +1079,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       localStorage.removeItem(STORAGE_DISCIPLINES_KEY);
       localStorage.removeItem(STORAGE_ACCOUNTS_KEY);
       localStorage.removeItem(STORAGE_ACTIVE_USER_ID_KEY);
+      localStorage.removeItem('med_auth_token');
     } catch (e) {
       console.error(e);
     }
     setDisciplines(initialDisciplines);
-    setAccounts(initialAccounts);
-    setActiveUserId(initialAccounts[0].id);
+    setAccounts([DEFAULT_GUEST_PROFILE]);
+    setActiveUserId('guest_device');
+    setAuthToken(null);
   };
 
   return (
@@ -1063,6 +1119,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         // Accounts & Server Auth
         authToken,
+        isAuthenticated,
+        profileModalTab,
+        setProfileModalTab,
         loginUser,
         registerUser,
         logoutUser,
