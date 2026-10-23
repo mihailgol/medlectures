@@ -27,6 +27,7 @@ interface AppContextType {
   disciplineTab: 'lectures' | 'exam';
   isProfileOpen: boolean;
   searchQuery: string;
+  isCloudConnected: boolean;
 
   // Payments & Subscription
   isPaymentModalOpen: boolean;
@@ -163,6 +164,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [disciplineTab, setDisciplineTabState] = useState<'lectures' | 'exam'>('lectures');
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [isCloudConnected, setIsCloudConnected] = useState<boolean>(false);
+
+  // Initial cloud fetch from central backend database
+  useEffect(() => {
+    fetch('/api/disciplines')
+      .then(res => {
+        if (!res.ok) throw new Error('API unreachable');
+        return res.json();
+      })
+      .then((data: Discipline[]) => {
+        if (Array.isArray(data) && data.length > 0) {
+          setDisciplines(data);
+          setIsCloudConnected(true);
+        }
+      })
+      .catch(() => {
+        setIsCloudConnected(false);
+      });
+  }, []);
 
   // Payment modal state
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
@@ -171,13 +191,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Active quiz mode
   const [activeQuizContext, setActiveQuizContext] = useState<'lecture' | 'examSection' | 'finalCourse' | 'finalExam' | null>(null);
 
-  // Sync state to LocalStorage
+  // Sync state to LocalStorage and Central Cloud Backend
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_DISCIPLINES_KEY, JSON.stringify(disciplines));
     } catch (e) {
       console.error('Failed to save disciplines', e);
     }
+
+    // Debounced sync to server backend (persisting changes globally for all users)
+    const timer = setTimeout(() => {
+      fetch('/api/disciplines', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(disciplines)
+      })
+        .then(res => {
+          if (res.ok) {
+            setIsCloudConnected(true);
+          }
+        })
+        .catch(() => {
+          // Offline fallback
+        });
+    }, 600);
+
+    return () => clearTimeout(timer);
   }, [disciplines]);
 
   useEffect(() => {
@@ -827,6 +866,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         disciplineTab,
         isProfileOpen,
         searchQuery,
+        isCloudConnected,
 
         // Payments & Subscription
         isPaymentModalOpen,

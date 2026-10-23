@@ -35,3 +35,7 @@ page_*.png
 *.docx
 *.pdf
 !public/**/*.pdf
+
+# Server uploads
+server/uploads/*
+!server/uploads/.gitkeep

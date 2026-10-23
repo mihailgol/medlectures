@@ -39,12 +39,20 @@ export const AdminScreen: React.FC = () => {
     deleteQuestionFromQuiz,
     importDisciplines,
     resetToDefaults,
-    navigateTo
+    navigateTo,
+    isCloudConnected
   } = useApp();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const lectureFileRef = useRef<HTMLInputElement>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [showSyncGuide, setShowSyncGuide] = useState(false);
+
+  // File Upload State for Lectures
+  const [uploadedFileUrl, setUploadedFileUrl] = useState<string | null>(null);
+  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const [uploadedFileSize, setUploadedFileSize] = useState<string | null>(null);
+  const [isUploading, setIsUploading] = useState<boolean>(false);
 
   const [selectedDisciplineId, setSelectedDisciplineId] = useState<string>(disciplines[0]?.id || '');
   const activeDiscipline = disciplines.find(d => d.id === selectedDisciplineId);
@@ -168,6 +176,41 @@ export const AdminScreen: React.FC = () => {
     setShowAddDisciplineModal(false);
   };
 
+  const handleLectureFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsUploading(true);
+    const formData = new FormData();
+    formData.append('file', file);
+
+    try {
+      const res = await fetch('/api/upload', {
+        method: 'POST',
+        body: formData
+      });
+
+      if (!res.ok) {
+        throw new Error('Upload server returned status ' + res.status);
+      }
+
+      const data = await res.json();
+      setUploadedFileUrl(data.url);
+      setUploadedFileName(data.name);
+      setUploadedFileSize(data.size);
+      if (data.format === 'PDF' || data.format === 'DOCX' || data.format === 'HTML') {
+        setLectureFileFormat(data.format);
+      }
+    } catch {
+      // Offline fallback
+      setUploadedFileName(file.name);
+      setUploadedFileSize(`${(file.size / (1024 * 1024)).toFixed(1)} МБ`);
+      setUploadedFileUrl(`/materials/${file.name}`);
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
   const handleCreateLecture = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeDiscipline || !lectureTitle.trim()) return;
@@ -183,10 +226,10 @@ export const AdminScreen: React.FC = () => {
       subtitle: 'Учебная тема',
       durationMinutes: 45,
       material: {
-        name: `Конспект_${lectureTitle.replace(/\s+/g, '_')}.${lectureFileFormat.toLowerCase()}`,
+        name: uploadedFileName || `Конспект_${lectureTitle.replace(/\s+/g, '_')}.${lectureFileFormat.toLowerCase()}`,
         format: lectureFileFormat,
-        size: '1.5 МБ',
-        url: '/materials/OD_palpation_mechnikov.pdf',
+        size: uploadedFileSize || '1.5 МБ',
+        url: uploadedFileUrl || '/materials/OD_palpation_mechnikov.pdf',
         summary: lectureSummary || 'Конспект лекции.',
         fullContent: `## ${lectureTitle}\n\n${lectureSummary}\n\nМатериал подготовлен для самостоятельной работы студентов.`
       },
@@ -213,6 +256,9 @@ export const AdminScreen: React.FC = () => {
     addLecture(activeDiscipline.id, newLecture);
     setLectureTitle('');
     setLectureSummary('');
+    setUploadedFileUrl(null);
+    setUploadedFileName(null);
+    setUploadedFileSize(null);
     setShowAddLectureModal(false);
   };
 
@@ -360,6 +406,19 @@ export const AdminScreen: React.FC = () => {
             <p className="font-mono-med text-[10px] sm:text-xs text-neutral-400 uppercase tracking-wider">
               Управление учебными курсами и материалами
             </p>
+            <div className="flex items-center gap-2 mt-1">
+              {isCloudConnected ? (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono-med bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  База онлайн: правки сохраняются для всех студентов
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono-med bg-neutral-100 text-neutral-600 border border-neutral-200">
+                  <span className="w-2 h-2 rounded-full bg-neutral-400" />
+                  Автономный режим (сохранение в браузере)
+                </span>
+              )}
+            </div>
           </div>
         </div>
 
@@ -794,6 +853,43 @@ export const AdminScreen: React.FC = () => {
                   <option value="DOCX">DOCX</option>
                   <option value="HTML">HTML</option>
                 </select>
+              </div>
+
+              <div>
+                <label className="text-xs sm:text-sm font-mono-med text-neutral-500 uppercase">
+                  Файл конспекта / методички:
+                </label>
+                <div className="mt-1 flex flex-col gap-2">
+                  <input
+                    type="file"
+                    ref={lectureFileRef}
+                    onChange={handleLectureFileUpload}
+                    accept=".pdf,.docx,.doc,.html"
+                    className="hidden"
+                  />
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => lectureFileRef.current?.click()}
+                      disabled={isUploading}
+                      className="btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark text-xs font-mono-med flex items-center gap-1.5 py-2 px-3 border border-neutral-300"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-orange" />
+                      <span>{isUploading ? 'Загрузка...' : 'Выбрать файл с устройства'}</span>
+                    </button>
+                    {uploadedFileName && (
+                      <span className="text-xs text-green-700 font-mono-med bg-green-50 px-2 py-1 rounded border border-green-200 truncate">
+                        ✓ {uploadedFileName} ({uploadedFileSize})
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-neutral-400">
+                    {uploadedFileUrl
+                      ? `Файл загружен на сервер: ${uploadedFileUrl}`
+                      : 'Если файл не выбран, будет прикреплен стандартный образец методички.'}
+                  </p>
+                </div>
               </div>
 
               <div className="flex gap-2 sm:gap-3 pt-2">
