@@ -248,10 +248,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     // Debounced sync to server backend (persisting changes globally for all users)
+    const adminToken = sessionStorage.getItem('med_admin_token');
+    if (!adminToken) {
+      // Free users or unauthenticated viewers must not mutate disciplines on server
+      return;
+    }
+
     const timer = setTimeout(() => {
       fetch('/api/disciplines', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${adminToken}`
+        },
         body: JSON.stringify(disciplines)
       })
         .then(res => {

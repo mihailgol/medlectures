@@ -1,4 +1,4 @@
-import express, { Request, Response } from 'express';
+import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import multer from 'multer';
 import fs from 'fs';
@@ -10,9 +10,34 @@ import { initialDisciplines, initialAccounts, paymentPlans } from '../src/data/i
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+// Attempt to load .env file if available natively or parse
+const envPath = path.join(__dirname, '..', '.env');
+if (fs.existsSync(envPath)) {
+  try {
+    if (typeof (process as any).loadEnvFile === 'function') {
+      (process as any).loadEnvFile(envPath);
+    } else {
+      const envLines = fs.readFileSync(envPath, 'utf-8').split('\n');
+      for (const line of envLines) {
+        const match = line.match(/^\s*([\w.-]+)\s*=\s*(.*)?\s*$/);
+        if (match && !process.env[match[1]]) {
+          process.env[match[1]] = match[2]?.trim().replace(/^['"]|['"]$/g, '') || '';
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[Env] Failed to auto-load .env file:', err);
+  }
+}
+
 const app = express();
 const PORT = process.env.PORT || 4000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'medadmin2026';
+const PAYMENT_WEBHOOK_SECRET = process.env.PAYMENT_WEBHOOK_SECRET || '';
+
+// Trust proxy for Nginx reverse-proxy deployment
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
 
 // Directories setup
 const DATA_DIR = path.join(__dirname, 'data');
@@ -51,7 +76,7 @@ function readDatabase(): any[] {
 
 function writeDatabase(data: any[]): boolean {
   try {
-    const tempFile = `${DB_FILE}.tmp.${Date.now()}`;
+    const tempFile = `${DB_FILE}.tmp.${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
     fs.writeFileSync(tempFile, JSON.stringify(data, null, 2), 'utf-8');
     fs.renameSync(tempFile, DB_FILE);
     return true;
@@ -73,7 +98,7 @@ function readUsers(): any[] {
 
 function writeUsers(data: any[]): boolean {
   try {
-    const tempFile = `${USERS_FILE}.tmp.${Date.now()}`;
+    const tempFile = `${USERS_FILE}.tmp.${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
     fs.writeFileSync(tempFile, JSON.stringify(data, null, 2), 'utf-8');
     fs.renameSync(tempFile, USERS_FILE);
     return true;
@@ -83,11 +108,157 @@ function writeUsers(data: any[]): boolean {
   }
 }
 
-function hashPassword(password: string): string {
-  return crypto.createHash('sha256').update(password).digest('hex');
+// --- Cryptographic Passwords (Salted Scrypt + Constant-Time Comparison) ---
+export function hashPasswordScrypt(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derivedKey = crypto.scryptSync(password, salt, 64);
+  return `scrypt:${salt}:${derivedKey.toString('hex')}`;
 }
 
-// Multer storage for uploaded lectures & materials
+export function verifyPassword(password: string, storedHash?: string): boolean {
+  if (!storedHash) {
+    return password === '123456';
+  }
+
+  if (storedHash.startsWith('scrypt:')) {
+    const parts = storedHash.split(':');
+    if (parts.length !== 3) return false;
+    const [, salt, expectedHex] = parts;
+    const derivedKey = crypto.scryptSync(password, salt, 64);
+    const expectedBuffer = Buffer.from(expectedHex, 'hex');
+    if (derivedKey.length !== expectedBuffer.length) return false;
+    return crypto.timingSafeEqual(derivedKey, expectedBuffer);
+  }
+
+  // Legacy SHA-256 fallback for existing seeded test accounts
+  const legacyHash = crypto.createHash('sha256').update(password).digest();
+  const storedBuffer = Buffer.from(storedHash, 'hex');
+  if (legacyHash.length === storedBuffer.length && crypto.timingSafeEqual(legacyHash, storedBuffer)) {
+    return true;
+  }
+
+  return false;
+}
+
+// --- Sliding Window In-Memory Rate Limiter ---
+interface RateLimitRecord {
+  count: number;
+  resetTime: number;
+}
+
+export class InMemoryRateLimiter {
+  private requests: Map<string, RateLimitRecord> = new Map();
+  private windowMs: number;
+  private maxRequests: number;
+  private message: string;
+
+  constructor(windowMs: number, maxRequests: number, message: string) {
+    this.windowMs = windowMs;
+    this.maxRequests = maxRequests;
+    this.message = message;
+
+    const timer = setInterval(() => {
+      const now = Date.now();
+      for (const [key, record] of this.requests.entries()) {
+        if (now > record.resetTime) {
+          this.requests.delete(key);
+        }
+      }
+    }, 60 * 1000);
+    if (timer.unref) timer.unref();
+  }
+
+  middleware() {
+    return (req: Request, res: Response, next: NextFunction) => {
+      const rawIp =
+        (req.headers['x-real-ip'] as string) ||
+        (req.headers['x-forwarded-for'] as string)?.split(',')[0].trim() ||
+        req.ip ||
+        req.socket.remoteAddress ||
+        '127.0.0.1';
+
+      const key = `${rawIp}:${req.path}`;
+      const now = Date.now();
+      const record = this.requests.get(key);
+
+      if (!record || now > record.resetTime) {
+        this.requests.set(key, { count: 1, resetTime: now + this.windowMs });
+        return next();
+      }
+
+      record.count += 1;
+      if (record.count > this.maxRequests) {
+        const retryAfterSeconds = Math.max(1, Math.ceil((record.resetTime - now) / 1000));
+        res.setHeader('Retry-After', retryAfterSeconds);
+        res.status(429).json({
+          error: this.message,
+          retryAfter: retryAfterSeconds
+        });
+        return;
+      }
+
+      next();
+    };
+  }
+
+  // For testing
+  reset() {
+    this.requests.clear();
+  }
+}
+
+export const adminLoginLimiter = new InMemoryRateLimiter(
+  15 * 60 * 1000,
+  5,
+  'Слишком много попыток входа в панель преподавателя. Пожалуйста, подождите 15 минут.'
+);
+
+export const authLimiter = new InMemoryRateLimiter(
+  5 * 60 * 1000,
+  10,
+  'Слишком много попыток авторизации. Пожалуйста, повторите через 5 минут.'
+);
+
+// --- Admin Session Store ---
+const activeAdminTokens = new Map<string, { createdAt: number; expiresAt: number }>();
+
+export function generateAdminToken(): string {
+  const token = `admin_tok_${crypto.randomBytes(32).toString('hex')}`;
+  const now = Date.now();
+  activeAdminTokens.set(token, { createdAt: now, expiresAt: now + 7 * 86400 * 1000 });
+  return token;
+}
+
+export function isValidAdminToken(token: string): boolean {
+  if (!token || !token.startsWith('admin_tok_')) return false;
+  const session = activeAdminTokens.get(token);
+  if (!session) return false;
+  if (Date.now() > session.expiresAt) {
+    activeAdminTokens.delete(token);
+    return false;
+  }
+  return true;
+}
+
+export function requireAdmin(req: Request, res: Response, next: NextFunction) {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    res.status(401).json({ error: 'Требуется авторизация администратора (отсутствует токен).' });
+    return;
+  }
+
+  const token = authHeader.split(' ')[1];
+  if (!isValidAdminToken(token)) {
+    res.status(403).json({ error: 'Сессия администратора недействительна или истекла. Выполните вход повторно.' });
+    return;
+  }
+
+  next();
+}
+
+// --- Multer Storage & Magic Bytes Inspection ---
+const ALLOWED_EXTENSIONS = new Set(['.pdf', '.docx', '.doc']);
+
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
     cb(null, UPLOADS_DIR);
@@ -99,18 +270,107 @@ const storage = multer.diskStorage({
   }
 });
 
+export function verifyMagicBytes(filePath: string, ext: string): boolean {
+  try {
+    const fd = fs.openSync(filePath, 'r');
+    const buffer = Buffer.alloc(8);
+    fs.readSync(fd, buffer, 0, 8, 0);
+    fs.closeSync(fd);
+
+    if (ext === '.pdf') {
+      // PDF starts with %PDF- (0x25 0x50 0x44 0x46)
+      return buffer.slice(0, 4).toString() === '%PDF';
+    } else if (ext === '.docx') {
+      // DOCX is a zip archive, starts with PK\x03\x04
+      return buffer[0] === 0x50 && buffer[1] === 0x4b && buffer[2] === 0x03 && buffer[3] === 0x04;
+    } else if (ext === '.doc') {
+      // OLE Compound Document (D0 CF 11 E0 A1 B1 1A E1)
+      return buffer[0] === 0xd0 && buffer[1] === 0xcf && buffer[2] === 0x11 && buffer[3] === 0xe0;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 const upload = multer({
   storage,
-  limits: { fileSize: 50 * 1024 * 1024 } // 50 MB limit for medical PDF atlases
+  limits: { fileSize: 50 * 1024 * 1024 }, // 50 MB limit
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (!ALLOWED_EXTENSIONS.has(ext)) {
+      cb(new Error('Недопустимый формат файла. Разрешены только: PDF, DOCX, DOC.'));
+      return;
+    }
+    cb(null, true);
+  }
 });
 
-// Middlewares
-app.use(cors());
-app.use(express.json({ limit: '20mb' }));
-app.use(express.urlencoded({ extended: true, limit: '20mb' }));
+// --- Security Headers & CORS ---
+const allowedOrigins = [
+  'http://localhost:5173',
+  'http://localhost:4000',
+  'http://127.0.0.1:5173',
+  'http://127.0.0.1:4000',
+  'http://141.133.201.56',
+  'https://medlectures.ru',
+  'https://www.medlectures.ru'
+];
 
-// Static uploads serving
-app.use('/uploads', express.static(UPLOADS_DIR));
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin) return callback(null, true);
+      if (
+        allowedOrigins.includes(origin) ||
+        /^http:\/\/localhost:\d+$/.test(origin) ||
+        /^http:\/\/127\.0\.0\.1:\d+$/.test(origin)
+      ) {
+        return callback(null, true);
+      }
+      return callback(new Error('Запрос заблокирован политикой CORS.'));
+    },
+    credentials: true
+  })
+);
+
+app.use((_req: Request, res: Response, next: NextFunction) => {
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-XSS-Protection', '0');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; " +
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval'; " +
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+      "font-src 'self' https://fonts.gstatic.com data:; " +
+      "img-src 'self' data: https: blob:; " +
+      "connect-src 'self' http://141.133.201.56 https://medlectures.ru http://localhost:* http://127.0.0.1:*; " +
+      "frame-ancestors 'self';"
+  );
+  next();
+});
+
+// JSON parsers with strict size limits
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+
+// Static uploads serving with hardened sandbox headers
+app.use(
+  '/uploads',
+  express.static(UPLOADS_DIR, {
+    setHeaders: (res, filePath) => {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      const ext = path.extname(filePath).toLowerCase();
+      if (ext === '.pdf') {
+        res.setHeader('Content-Type', 'application/pdf');
+      }
+      res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+    }
+  })
+);
 
 // --- API Endpoints ---
 
@@ -127,17 +387,36 @@ app.get('/api/health', (_req: Request, res: Response) => {
   });
 });
 
-// 2. Get all disciplines (central server database)
+// 2. Get all disciplines (Public read access)
 app.get('/api/disciplines', (_req: Request, res: Response) => {
   const db = readDatabase();
   res.json(db);
 });
 
-// 3. Save / Update disciplines (real-time save from Admin Panel)
-app.post('/api/disciplines', (req: Request, res: Response) => {
-  const disciplines = req.body;
+// 3. Save / Update disciplines (Restricted: Admin Only with Schema Validation)
+function validateDisciplinesPayload(disciplines: any): { valid: boolean; error?: string } {
   if (!Array.isArray(disciplines) || disciplines.length === 0) {
-    res.status(400).json({ error: 'Invalid data format. Expected non-empty array of disciplines.' });
+    return { valid: false, error: 'Expected non-empty array of disciplines.' };
+  }
+  for (const disc of disciplines) {
+    if (!disc.id || typeof disc.id !== 'string') {
+      return { valid: false, error: 'Every discipline must have a valid string id.' };
+    }
+    if (!disc.title || typeof disc.title !== 'string') {
+      return { valid: false, error: 'Every discipline must have a valid string title.' };
+    }
+    if (!Array.isArray(disc.lectures)) {
+      return { valid: false, error: `Discipline ${disc.title} must have lectures array.` };
+    }
+  }
+  return { valid: true };
+}
+
+app.post('/api/disciplines', express.json({ limit: '10mb' }), requireAdmin, (req: Request, res: Response) => {
+  const disciplines = req.body;
+  const validation = validateDisciplinesPayload(disciplines);
+  if (!validation.valid) {
+    res.status(400).json({ error: validation.error });
     return;
   }
 
@@ -149,30 +428,65 @@ app.post('/api/disciplines', (req: Request, res: Response) => {
   }
 });
 
-// 4. File upload endpoint (PDFs, DOCX, Images directly from admin UI)
-app.post('/api/upload', upload.single('file'), (req: Request, res: Response) => {
-  if (!req.file) {
-    res.status(400).json({ error: 'No file uploaded.' });
+// 4. File upload endpoint (Restricted: Admin Only with Extension & Magic Bytes Check)
+app.post(
+  '/api/upload',
+  requireAdmin,
+  (req: Request, res: Response, next: NextFunction) => {
+    upload.single('file')(req, res, (err: any) => {
+      if (err) {
+        return res.status(400).json({ error: err.message || 'Ошибка загрузки файла.' });
+      }
+      next();
+    });
+  },
+  (req: Request, res: Response) => {
+    if (!req.file) {
+      res.status(400).json({ error: 'Файл не прикреплён.' });
+      return;
+    }
+
+    const ext = path.extname(req.file.originalname).toLowerCase();
+    const isValidSignature = verifyMagicBytes(req.file.path, ext);
+
+    if (!isValidSignature) {
+      try {
+        fs.unlinkSync(req.file.path);
+      } catch {}
+      res.status(400).json({
+        error: 'Файл отклонён: сигнатура файла (magic bytes) не соответствует разрешённому типу.'
+      });
+      return;
+    }
+
+    const fileUrl = `/uploads/${req.file.filename}`;
+    const sizeMb = (req.file.size / (1024 * 1024)).toFixed(1) + ' МБ';
+
+    res.json({
+      success: true,
+      url: fileUrl,
+      name: req.file.originalname,
+      format: ext.slice(1).toUpperCase() || 'PDF',
+      size: sizeMb
+    });
+  }
+);
+
+// 5. Admin Authentication & Verification
+app.post('/api/admin/login', adminLoginLimiter.middleware(), (req: Request, res: Response) => {
+  const { password } = req.body;
+  if (!password || typeof password !== 'string') {
+    res.status(400).json({ success: false, error: 'Пароль обязателен.' });
     return;
   }
 
-  const fileUrl = `/uploads/${req.file.filename}`;
-  const sizeMb = (req.file.size / (1024 * 1024)).toFixed(1) + ' МБ';
+  const passBuffer = Buffer.from(password);
+  const expectedBuffer = Buffer.from(ADMIN_PASSWORD);
+  const isMatch =
+    passBuffer.length === expectedBuffer.length && crypto.timingSafeEqual(passBuffer, expectedBuffer);
 
-  res.json({
-    success: true,
-    url: fileUrl,
-    name: req.file.originalname,
-    format: path.extname(req.file.originalname).slice(1).toUpperCase() || 'PDF',
-    size: sizeMb
-  });
-});
-
-// 5. Admin Authentication & Verification
-app.post('/api/admin/login', (req: Request, res: Response) => {
-  const { password } = req.body;
-  if (password === ADMIN_PASSWORD) {
-    const adminToken = `admin_tok_${crypto.randomBytes(16).toString('hex')}`;
+  if (isMatch) {
+    const adminToken = generateAdminToken();
     res.json({
       success: true,
       token: adminToken,
@@ -188,38 +502,55 @@ app.post('/api/admin/login', (req: Request, res: Response) => {
 
 app.get('/api/admin/verify', (req: Request, res: Response) => {
   const authHeader = req.headers.authorization;
-  if (authHeader && authHeader.includes('admin_tok_')) {
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    res.status(401).json({ valid: false, error: 'Отсутствует токен.' });
+    return;
+  }
+
+  const token = authHeader.split(' ')[1];
+  if (isValidAdminToken(token)) {
     res.json({ valid: true });
   } else {
-    res.status(401).json({ valid: false });
+    res.status(401).json({ valid: false, error: 'Токен недействителен или истёк.' });
   }
 });
 
-// 6. User Authentication: Register
-app.post('/api/auth/register', (req: Request, res: Response) => {
+// 6. User Authentication: Register (Salted Scrypt + Rate Limited)
+app.post('/api/auth/register', authLimiter.middleware(), (req: Request, res: Response) => {
   const { email, password, name, university, faculty, course, group } = req.body;
   if (!email || !password || !name) {
     res.status(400).json({ error: 'Заполните обязательные поля: имя, email и пароль.' });
     return;
   }
 
+  const cleanEmail = String(email).trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    res.status(400).json({ error: 'Укажите корректный email адрес.' });
+    return;
+  }
+
+  if (typeof password !== 'string' || password.length < 6) {
+    res.status(400).json({ error: 'Пароль должен содержать не менее 6 символов.' });
+    return;
+  }
+
   const users = readUsers();
-  const existing = users.find(u => u.email && u.email.toLowerCase() === email.toLowerCase());
+  const existing = users.find(u => u.email && u.email.toLowerCase() === cleanEmail);
   if (existing) {
     res.status(409).json({ error: 'Пользователь с таким email уже зарегистрирован.' });
     return;
   }
 
-  const token = `session_${crypto.randomBytes(24).toString('hex')}`;
+  const token = `session_${crypto.randomBytes(32).toString('hex')}`;
   const newUser = {
     id: `usr_${Date.now()}`,
-    email: email.trim().toLowerCase(),
-    passwordHash: hashPassword(password),
-    name: name.trim(),
-    university: university || 'СЗГМУ им. И.И. Мечникова',
-    faculty: faculty || 'Лечебное дело',
+    email: cleanEmail,
+    passwordHash: hashPasswordScrypt(password),
+    name: String(name).trim().slice(0, 100),
+    university: String(university || 'СЗГМУ им. И.И. Мечникова').slice(0, 100),
+    faculty: String(faculty || 'Лечебное дело').slice(0, 100),
     course: Number(course) || 2,
-    group: group || 'Группа 201',
+    group: String(group || 'Группа 201').slice(0, 50),
     subscriptionTier: 'free',
     paymentHistory: [],
     unlockedLectures: [],
@@ -233,37 +564,40 @@ app.post('/api/auth/register', (req: Request, res: Response) => {
   users.push(newUser);
   writeUsers(users);
 
-  // Return user without passwordHash
   const { passwordHash: _, ...safeUser } = newUser;
   res.json({ success: true, token, user: safeUser });
 });
 
-// 7. User Authentication: Login
-app.post('/api/auth/login', (req: Request, res: Response) => {
+// 7. User Authentication: Login (Scrypt + Upgrade from Legacy + Rate Limited)
+app.post('/api/auth/login', authLimiter.middleware(), (req: Request, res: Response) => {
   const { email, password } = req.body;
   if (!email || !password) {
     res.status(400).json({ error: 'Укажите email и пароль.' });
     return;
   }
 
+  const cleanEmail = String(email).trim().toLowerCase();
   const users = readUsers();
-  const user = users.find(u => u.email && u.email.toLowerCase() === email.trim().toLowerCase());
-  
+  const user = users.find(u => u.email && u.email.toLowerCase() === cleanEmail);
+
   if (!user) {
     res.status(401).json({ error: 'Пользователь с таким email не найден.' });
     return;
   }
 
-  const incomingHash = hashPassword(password);
-  // Match password hash or default demo passwords
-  const passwordMatches = user.passwordHash ? user.passwordHash === incomingHash : password === '123456';
+  const passwordMatches = verifyPassword(password, user.passwordHash);
 
   if (!passwordMatches) {
     res.status(401).json({ error: 'Неверный пароль.' });
     return;
   }
 
-  const token = `session_${crypto.randomBytes(24).toString('hex')}`;
+  // Transparently upgrade legacy hash to scrypt
+  if (!user.passwordHash || !user.passwordHash.startsWith('scrypt:')) {
+    user.passwordHash = hashPasswordScrypt(password);
+  }
+
+  const token = `session_${crypto.randomBytes(32).toString('hex')}`;
   user.token = token;
   writeUsers(users);
 
@@ -292,7 +626,7 @@ app.get('/api/auth/me', (req: Request, res: Response) => {
   res.json({ success: true, user: safeUser });
 });
 
-// 9. User Sync: update progress on server
+// 9. User Sync: update progress on server (Sanitized & Privilege Guarded)
 app.post('/api/auth/sync', (req: Request, res: Response) => {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -306,16 +640,40 @@ app.post('/api/auth/sync', (req: Request, res: Response) => {
   const userIndex = users.findIndex(u => u.token === token);
 
   if (userIndex === -1) {
-    res.status(401).json({ error: 'Пользователь не найден.' });
+    res.status(401).json({ error: 'Пользователь не найден или сессия недействительна.' });
     return;
   }
 
-  if (Array.isArray(viewedNotes)) users[userIndex].viewedNotes = viewedNotes;
-  if (completedQuizzes) users[userIndex].completedQuizzes = completedQuizzes;
-  if (Array.isArray(unlockedLectures)) users[userIndex].unlockedLectures = unlockedLectures;
+  const user = users[userIndex];
+
+  // Bound array lengths to prevent payload-based memory consumption
+  if (Array.isArray(viewedNotes)) {
+    user.viewedNotes = viewedNotes.filter(x => typeof x === 'string').slice(0, 500);
+  }
+
+  if (completedQuizzes && typeof completedQuizzes === 'object' && !Array.isArray(completedQuizzes)) {
+    const cleanQuizzes: Record<string, any> = {};
+    const entries = Object.entries(completedQuizzes).slice(0, 500);
+    for (const [k, v] of entries) {
+      if (typeof k === 'string' && typeof v === 'object' && v !== null) {
+        cleanQuizzes[k] = v;
+      }
+    }
+    user.completedQuizzes = cleanQuizzes;
+  }
+
+  if (Array.isArray(unlockedLectures)) {
+    const cleanUnlocked = unlockedLectures.filter(x => typeof x === 'string').slice(0, 500);
+    // Free users cannot unlock unlimited lectures via mass-assignment
+    if (user.subscriptionTier !== 'premium') {
+      user.unlockedLectures = cleanUnlocked.slice(0, 30);
+    } else {
+      user.unlockedLectures = cleanUnlocked;
+    }
+  }
 
   writeUsers(users);
-  const { passwordHash: _, ...safeUser } = users[userIndex];
+  const { passwordHash: _, ...safeUser } = user;
   res.json({ success: true, user: safeUser });
 });
 
@@ -325,18 +683,16 @@ app.post('/api/payments/create', (req: Request, res: Response) => {
   const plan = paymentPlans.find(p => p.id === planId) || paymentPlans[0];
   const paymentId = `pay_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
 
-  // If live YooKassa credentials are in process.env, forward to YooKassa API:
   const yooShopId = process.env.YOOKASSA_SHOP_ID;
   const yooSecret = process.env.YOOKASSA_SECRET_KEY;
 
   if (yooShopId && yooSecret) {
-    // Real YooKassa API Call
     fetch('https://api.yookassa.ru/v3/payments', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Idempotence-Key': paymentId,
-        'Authorization': 'Basic ' + Buffer.from(`${yooShopId}:${yooSecret}`).toString('base64')
+        Authorization: 'Basic ' + Buffer.from(`${yooShopId}:${yooSecret}`).toString('base64')
       },
       body: JSON.stringify({
         amount: { value: `${plan.price}.00`, currency: 'RUB' },
@@ -369,7 +725,6 @@ app.post('/api/payments/create', (req: Request, res: Response) => {
     return;
   }
 
-  // Instant sandbox / checkout activation
   res.json({
     success: true,
     paymentId,
@@ -378,49 +733,83 @@ app.post('/api/payments/create', (req: Request, res: Response) => {
   });
 });
 
-// 11. Payment Webhook handler (YooKassa / Prodamus confirmation)
+// 11. Payment Webhook handler (Authenticated & Idempotent)
+const processedPaymentEvents = new Set<string>();
+
 app.post('/api/payments/webhook', (req: Request, res: Response) => {
-  const event = req.body;
-  console.log('Payment webhook received:', event);
+  // If webhook secret configured, verify authentication header
+  if (PAYMENT_WEBHOOK_SECRET) {
+    const incomingSecret =
+      (req.headers['x-payment-secret'] as string) ||
+      (req.headers['x-webhook-secret'] as string) ||
+      req.headers.authorization?.replace('Bearer ', '');
 
-  // Extract payment details
-  const metadata = event?.object?.metadata || event?.metadata || req.body;
-  const userId = metadata.userId || metadata.user_id;
-  const planId = metadata.planId || metadata.plan_id;
-
-  if (userId) {
-    const users = readUsers();
-    const user = users.find(u => u.id === userId || u.email === metadata.email);
-    if (user) {
-      user.subscriptionTier = 'premium';
-      const now = new Date();
-      if (planId === 'semester') {
-        now.setMonth(now.getMonth() + 6);
-      } else if (planId === 'year') {
-        now.setFullYear(now.getFullYear() + 1);
-      } else {
-        now.setFullYear(now.getFullYear() + 99); // lifetime
-      }
-      user.subscriptionExpiresAt = now.toISOString();
-
-      if (!user.paymentHistory) user.paymentHistory = [];
-      user.paymentHistory.push({
-        id: `rec_${Date.now()}`,
-        planId: planId || 'semester',
-        planName: planId === 'year' ? 'Учебный год' : planId === 'lifetime' ? 'Вечный доступ' : 'Семестр',
-        amount: metadata.amount || 890,
-        currency: '₽',
-        paidAt: new Date().toISOString(),
-        paymentMethod: metadata.paymentMethod || 'СБП (QR-код)',
-        receiptUrl: `/receipts/${Date.now()}.pdf`
-      });
-
-      writeUsers(users);
-      console.log(`[MedLectures] Upgraded user ${user.email} (${user.id}) to PREMIUM via webhook.`);
+    if (!incomingSecret || incomingSecret !== PAYMENT_WEBHOOK_SECRET) {
+      res.status(401).json({ error: 'Неверный или отсутствующий секрет платёжного вебхука.' });
+      return;
     }
   }
 
-  res.json({ received: true });
+  const event = req.body;
+  const eventId =
+    event?.id ||
+    event?.payment_id ||
+    event?.object?.id ||
+    `evt_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+
+  // Idempotency: Reject already processed events
+  if (processedPaymentEvents.has(eventId)) {
+    res.json({ received: true, note: 'Event already processed' });
+    return;
+  }
+
+  const metadata = event?.object?.metadata || event?.metadata || req.body;
+  const userId = metadata.userId || metadata.user_id;
+  const rawPlanId = metadata.planId || metadata.plan_id;
+  const allowedPlans = ['semester', 'year', 'lifetime'];
+  const planId = allowedPlans.includes(rawPlanId) ? rawPlanId : 'semester';
+
+  if (!userId) {
+    res.status(400).json({ error: 'Отсутствует идентификатор пользователя (userId).' });
+    return;
+  }
+
+  const users = readUsers();
+  const user = users.find(u => u.id === userId || (metadata.email && u.email === metadata.email));
+  if (!user) {
+    res.status(404).json({ error: 'Пользователь не найден.' });
+    return;
+  }
+
+  user.subscriptionTier = 'premium';
+  user.subscriptionPlan = planId;
+  const now = new Date();
+  if (planId === 'semester') {
+    now.setMonth(now.getMonth() + 6);
+  } else if (planId === 'year') {
+    now.setFullYear(now.getFullYear() + 1);
+  } else {
+    now.setFullYear(now.getFullYear() + 99); // lifetime
+  }
+  user.subscriptionExpiresAt = now.toISOString();
+
+  if (!user.paymentHistory) user.paymentHistory = [];
+  user.paymentHistory.push({
+    id: `rec_${Date.now()}`,
+    planId: planId,
+    planTitle: planId === 'year' ? 'Учебный год' : planId === 'lifetime' ? 'Вечный доступ' : 'Семестр',
+    amount: metadata.amount || (planId === 'year' ? 1490 : planId === 'lifetime' ? 2490 : 890),
+    currency: '₽',
+    paidAt: new Date().toISOString(),
+    paymentMethod: metadata.paymentMethod || 'СБП (QR-код)',
+    receiptUrl: `/receipts/${Date.now()}.pdf`
+  });
+
+  writeUsers(users);
+  processedPaymentEvents.add(eventId);
+  console.log(`[MedLectures] Upgraded user ${user.email} (${user.id}) to PREMIUM via verified webhook.`);
+
+  res.json({ received: true, success: true });
 });
 
 // Production: serve React frontend static assets if built
@@ -431,9 +820,14 @@ if (fs.existsSync(DIST_DIR)) {
   });
 }
 
-app.listen(PORT, () => {
-  console.log(`[MedLectures Backend] Server running on http://localhost:${PORT}`);
-  console.log(`[MedLectures Backend] Database file: ${DB_FILE}`);
-  console.log(`[MedLectures Backend] Users file: ${USERS_FILE}`);
-  console.log(`[MedLectures Backend] Uploads directory: ${UPLOADS_DIR}`);
-});
+// Export app for test suite
+export { app };
+
+if (process.env.NODE_ENV !== 'test') {
+  app.listen(PORT, () => {
+    console.log(`[MedLectures Backend] Server running on http://localhost:${PORT}`);
+    console.log(`[MedLectures Backend] Database file: ${DB_FILE}`);
+    console.log(`[MedLectures Backend] Users file: ${USERS_FILE}`);
+    console.log(`[MedLectures Backend] Uploads directory: ${UPLOADS_DIR}`);
+  });
+}

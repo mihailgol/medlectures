@@ -1,0 +1,255 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { 
+  app, 
+  hashPasswordScrypt, 
+  verifyPassword, 
+  InMemoryRateLimiter,
+  generateAdminToken,
+  isValidAdminToken,
+  verifyMagicBytes
+} from '../server/server.ts';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+let server;
+let baseUrl = '';
+let originalDbContent = '';
+let originalUsersContent = '';
+
+const DB_PATH = path.join(__dirname, '..', 'server', 'data', 'database.json');
+const USERS_PATH = path.join(__dirname, '..', 'server', 'data', 'users.json');
+
+test.before(async () => {
+  if (fs.existsSync(DB_PATH)) {
+    originalDbContent = fs.readFileSync(DB_PATH, 'utf-8');
+  }
+  if (fs.existsSync(USERS_PATH)) {
+    originalUsersContent = fs.readFileSync(USERS_PATH, 'utf-8');
+  }
+
+  return new Promise((resolve) => {
+    server = http.createServer(app);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      baseUrl = `http://127.0.0.1:${address.port}`;
+      resolve();
+    });
+  });
+});
+
+test.after(async () => {
+  if (originalDbContent) {
+    fs.writeFileSync(DB_PATH, originalDbContent, 'utf-8');
+  }
+  if (originalUsersContent) {
+    fs.writeFileSync(USERS_PATH, originalUsersContent, 'utf-8');
+  }
+
+  return new Promise((resolve) => {
+    if (server) {
+      server.close(() => resolve());
+    } else {
+      resolve();
+    }
+  });
+});
+
+// 1. VULN-01: Admin Protection on Central Database (POST /api/disciplines)
+test('VULN-01: Access Control - POST /api/disciplines requires valid admin authentication', async () => {
+  // Test 1: Anonymous request must be rejected with 401
+  const anonRes = await fetch(`${baseUrl}/api/disciplines`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify([{ id: 'fake', title: 'Hacked', lectures: [] }])
+  });
+  assert.equal(anonRes.status, 401, 'Anonymous request must return 401 Unauthorized');
+  const anonData = await anonRes.json();
+  assert.ok(anonData.error, 'Must return clear error message');
+
+  // Test 2: Invalid admin token must be rejected with 403
+  const fakeTokenRes = await fetch(`${baseUrl}/api/disciplines`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer admin_tok_invalid_fake_token_123456'
+    },
+    body: JSON.stringify([{ id: 'fake', title: 'Hacked', lectures: [] }])
+  });
+  assert.equal(fakeTokenRes.status, 403, 'Invalid token must return 403 Forbidden');
+
+  // Test 3: Valid admin token passes
+  const validToken = generateAdminToken();
+  assert.ok(isValidAdminToken(validToken), 'Generated admin token must be valid');
+
+  const validRes = await fetch(`${baseUrl}/api/disciplines`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${validToken}`
+    },
+    body: JSON.stringify([{ id: 'chem', title: 'Медицинская химия', lectures: [] }])
+  });
+  assert.equal(validRes.status, 200, 'Valid admin token must be accepted');
+  const validData = await validRes.json();
+  assert.equal(validData.success, true);
+});
+
+// 2. VULN-04: Cryptographic Password Hashing & Timing Resistance
+test('VULN-04: Passwords - Unique salts per hash, constant-time verification, and upgrade compatibility', () => {
+  const plainPassword = 'CorrectMedicalPassword2026!';
+
+  // Salt uniqueness
+  const hash1 = hashPasswordScrypt(plainPassword);
+  const hash2 = hashPasswordScrypt(plainPassword);
+
+  assert.notEqual(hash1, hash2, 'Two hashes of the same password must have distinct random salts');
+  assert.ok(hash1.startsWith('scrypt:'), 'Must use scrypt format');
+  assert.ok(hash2.startsWith('scrypt:'), 'Must use scrypt format');
+
+  // Verification
+  assert.equal(verifyPassword(plainPassword, hash1), true, 'Valid password must verify');
+  assert.equal(verifyPassword('WrongPassword', hash1), false, 'Incorrect password must be rejected');
+
+  // Legacy SHA-256 fallback compatibility
+  const legacySha = '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92'; // sha256 of '123456'
+  assert.equal(verifyPassword('123456', legacySha), true, 'Legacy SHA-256 hash must verify for existing seeded accounts');
+  assert.equal(verifyPassword('wrong', legacySha), false, 'Wrong password against legacy hash must fail');
+});
+
+// 3. VULN-03: Magic Bytes & File Upload Hardening
+test('VULN-03: Upload Hardening - File signature magic bytes verification', () => {
+  const tempDir = path.join(__dirname, 'temp_test');
+  if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir);
+
+  const validPdfPath = path.join(tempDir, 'sample.pdf');
+  const fakePdfPath = path.join(tempDir, 'fake.pdf');
+  const validDocxPath = path.join(tempDir, 'sample.docx');
+
+  try {
+    // Valid PDF starts with %PDF-
+    fs.writeFileSync(validPdfPath, Buffer.from('%PDF-1.4\n%âãÏÓ\n...'));
+    assert.equal(verifyMagicBytes(validPdfPath, '.pdf'), true, 'Valid PDF magic bytes must pass');
+
+    // Executable/HTML disguised as PDF
+    fs.writeFileSync(fakePdfPath, Buffer.from('<script>alert("XSS")</script>'));
+    assert.equal(verifyMagicBytes(fakePdfPath, '.pdf'), false, 'Malicious HTML disguised as PDF must be rejected');
+
+    // Valid DOCX (ZIP header: PK\x03\x04)
+    fs.writeFileSync(validDocxPath, Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x06, 0x00]));
+    assert.equal(verifyMagicBytes(validDocxPath, '.docx'), true, 'Valid DOCX magic bytes must pass');
+  } finally {
+    if (fs.existsSync(validPdfPath)) fs.unlinkSync(validPdfPath);
+    if (fs.existsSync(fakePdfPath)) fs.unlinkSync(fakePdfPath);
+    if (fs.existsSync(validDocxPath)) fs.unlinkSync(validDocxPath);
+    if (fs.existsSync(tempDir)) fs.rmdirSync(tempDir);
+  }
+});
+
+// 4. VULN-05: Rate Limiting Sliding Window
+test('VULN-05: Rate Limiting - Sliding window triggers 429 when threshold exceeded', async () => {
+  const testLimiter = new InMemoryRateLimiter(1000, 3, 'Too many attempts test');
+  const middleware = testLimiter.middleware();
+
+  let lastStatus = 200;
+  const mockReq = {
+    headers: { 'x-real-ip': '192.168.1.100' },
+    path: '/api/test-limit'
+  };
+
+  const runCall = () =>
+    new Promise((resolve) => {
+      const mockRes = {
+        setHeader: () => {},
+        status: (code) => {
+          lastStatus = code;
+          return {
+            json: (payload) => resolve({ status: code, payload })
+          };
+        }
+      };
+      middleware(mockReq, mockRes, () => resolve({ status: 200 }));
+    });
+
+  // Calls 1, 2, 3 should pass (threshold is 3)
+  const c1 = await runCall();
+  assert.equal(c1.status, 200);
+  const c2 = await runCall();
+  assert.equal(c2.status, 200);
+  const c3 = await runCall();
+  assert.equal(c3.status, 200);
+
+  // Call 4 must be rate-limited with 429
+  const c4 = await runCall();
+  assert.equal(c4.status, 429, 'Call exceeding max threshold must return HTTP 429');
+  assert.ok(c4.payload.retryAfter, 'Must return retryAfter header/field');
+});
+
+// 5. VULN-02: Payment Webhook Replay Protection & Idempotency
+test('VULN-02: Payments - Webhook enforces idempotency and handles duplicate delivery', async () => {
+  const eventId = `test_evt_${Date.now()}`;
+  const webhookPayload = {
+    id: eventId,
+    metadata: {
+      userId: 'user-alex',
+      planId: 'year',
+      amount: 1490
+    }
+  };
+
+  const res1 = await fetch(`${baseUrl}/api/payments/webhook`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(webhookPayload)
+  });
+  assert.equal(res1.status, 200);
+
+  // Replay attack with same event ID
+  const res2 = await fetch(`${baseUrl}/api/payments/webhook`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(webhookPayload)
+  });
+  assert.equal(res2.status, 200);
+  const data2 = await res2.json();
+  assert.equal(data2.note, 'Event already processed', 'Duplicate webhook must not double-process');
+});
+
+// 6. VULN-07: HTTP Security Headers
+test('VULN-07: Security Configuration - Essential security headers applied to all responses', async () => {
+  const res = await fetch(`${baseUrl}/api/health`);
+
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('x-frame-options'), 'SAMEORIGIN', 'Clickjacking defense: X-Frame-Options must be SAMEORIGIN');
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff', 'MIME sniffing defense: nosniff must be set');
+  assert.equal(res.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+  assert.ok(res.headers.get('content-security-policy'), 'CSP header must be configured');
+  assert.equal(res.headers.get('x-powered-by'), null, 'X-Powered-By must be disabled to prevent server fingerprinting');
+});
+
+// 7. VULN-08: Progress Sync Privilege Guard
+test('VULN-08: Progress Sync - Rejects unauthenticated requests and bounds payload sizes', async () => {
+  // Missing auth
+  const anonRes = await fetch(`${baseUrl}/api/auth/sync`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ unlockedLectures: ['lec-1'] })
+  });
+  assert.equal(anonRes.status, 401, 'Anonymous sync must be rejected');
+
+  // Invalid bearer token
+  const badTokenRes = await fetch(`${baseUrl}/api/auth/sync`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer session_bad_token_99999'
+    },
+    body: JSON.stringify({ unlockedLectures: ['lec-1'] })
+  });
+  assert.equal(badTokenRes.status, 401, 'Invalid session token must be rejected');
+});

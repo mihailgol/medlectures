@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { 
   Plus, 
@@ -58,7 +58,7 @@ export const AdminScreen: React.FC = () => {
   // Admin Master-Password Authentication Gate
   const [isAdminUnlocked, setIsAdminUnlocked] = useState<boolean>(() => {
     try {
-      return sessionStorage.getItem('med_admin_auth') === 'true';
+      return sessionStorage.getItem('med_admin_auth') === 'true' && Boolean(sessionStorage.getItem('med_admin_token'));
     } catch {
       return false;
     }
@@ -67,6 +67,25 @@ export const AdminScreen: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [adminAuthError, setAdminAuthError] = useState<string | null>(null);
   const [isAuthenticating, setIsAuthenticating] = useState(false);
+
+  useEffect(() => {
+    const token = sessionStorage.getItem('med_admin_token');
+    if (token) {
+      fetch('/api/admin/verify', {
+        headers: { Authorization: `Bearer ${token}` }
+      })
+        .then(res => {
+          if (!res.ok) {
+            sessionStorage.removeItem('med_admin_auth');
+            sessionStorage.removeItem('med_admin_token');
+            setIsAdminUnlocked(false);
+          }
+        })
+        .catch(() => {});
+    } else {
+      setIsAdminUnlocked(false);
+    }
+  }, []);
 
   const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -248,9 +267,16 @@ export const AdminScreen: React.FC = () => {
     const formData = new FormData();
     formData.append('file', file);
 
+    const adminToken = sessionStorage.getItem('med_admin_token');
+    const headers: Record<string, string> = {};
+    if (adminToken) {
+      headers['Authorization'] = `Bearer ${adminToken}`;
+    }
+
     try {
       const res = await fetch('/api/upload', {
         method: 'POST',
+        headers,
         body: formData
       });
 
