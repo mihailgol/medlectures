@@ -90,6 +90,7 @@ interface AppContextType {
   generateFinalCourseQuiz: (disciplineId: string) => void;
   addQuestionToQuiz: (quizId: string, question: Question) => void;
   deleteQuestionFromQuiz: (quizId: string, questionId: string) => void;
+  importDisciplines: (data: Discipline[]) => void;
   resetToDefaults: () => void;
 }
 
@@ -791,6 +792,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   };
 
+  const importDisciplines = (data: Discipline[]) => {
+    if (!Array.isArray(data) || data.length === 0) return;
+    setDisciplines(data);
+  };
+
   const resetToDefaults = () => {
     try {
       localStorage.removeItem(STORAGE_DISCIPLINES_KEY);
@@ -872,6 +878,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         generateFinalCourseQuiz,
         addQuestionToQuiz,
         deleteQuestionFromQuiz,
+        importDisciplines,
         resetToDefaults
       }}
     >

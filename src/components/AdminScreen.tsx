@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { 
   Plus, 
@@ -14,7 +14,11 @@ import {
   Settings,
   Award,
   Sparkles,
-  Check
+  Check,
+  Download,
+  Upload,
+  Copy,
+  Info
 } from 'lucide-react';
 import { Discipline, Lecture, ExamSection, Question } from '../types';
 
@@ -33,9 +37,14 @@ export const AdminScreen: React.FC = () => {
     generateFinalCourseQuiz,
     addQuestionToQuiz, 
     deleteQuestionFromQuiz,
+    importDisciplines,
     resetToDefaults,
     navigateTo
   } = useApp();
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [showSyncGuide, setShowSyncGuide] = useState(false);
 
   const [selectedDisciplineId, setSelectedDisciplineId] = useState<string>(disciplines[0]?.id || '');
   const activeDiscipline = disciplines.find(d => d.id === selectedDisciplineId);
@@ -295,10 +304,51 @@ export const AdminScreen: React.FC = () => {
     setShowAddQuestionModal(false);
   };
 
+  const handleExportJSON = () => {
+    const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(disciplines, null, 2));
+    const downloadAnchor = document.createElement('a');
+    downloadAnchor.setAttribute('href', dataStr);
+    downloadAnchor.setAttribute('download', `medlectures-data-${new Date().toISOString().slice(0, 10)}.json`);
+    document.body.appendChild(downloadAnchor);
+    downloadAnchor.click();
+    downloadAnchor.remove();
+  };
+
+  const handleImportJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      try {
+        const parsed = JSON.parse(event.target?.result as string);
+        if (Array.isArray(parsed) && parsed.length > 0 && parsed[0].id && parsed[0].lectures) {
+          importDisciplines(parsed);
+          alert(`Успешно импортировано дисциплин: ${parsed.length}`);
+        } else {
+          alert('Ошибка: файл не содержит корректную структуру дисциплин MedLectures.');
+        }
+      } catch (err) {
+        alert('Ошибка при чтении JSON-файла: ' + (err as Error).message);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const handleCopyInitialData = () => {
+    const tsCode = JSON.stringify(disciplines, null, 2);
+    navigator.clipboard.writeText(tsCode).then(() => {
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 2500);
+    }).catch(err => {
+      console.error('Clipboard copy failed:', err);
+    });
+  };
+
   return (
     <div className="w-full max-w-xl sm:max-w-3xl md:max-w-5xl lg:max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 pb-16 space-y-4 sm:space-y-6">
       {/* Top Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-btn bg-dark flex items-center justify-center text-orange shrink-0">
             <Settings className="w-4 h-4 sm:w-5 sm:h-5 text-orange" />
@@ -308,24 +358,105 @@ export const AdminScreen: React.FC = () => {
               Панель преподавателя
             </h1>
             <p className="font-mono-med text-[10px] sm:text-xs text-neutral-400 uppercase tracking-wider">
-              Управление учебными курсами
+              Управление учебными курсами и материалами
             </p>
           </div>
         </div>
 
-        <button
-          onClick={() => {
-            if (confirm('Сбросить все изменения к исходным данным?')) {
-              resetToDefaults();
-            }
-          }}
-          className="btn-pill bg-neutral-200 hover:bg-neutral-300 text-neutral-700 text-xs sm:text-sm font-mono-med flex items-center gap-1.5 py-2 px-3 sm:px-4 min-h-[44px]"
-          title="Сброс к исходным настройкам"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          <span>Сброс</span>
-        </button>
+        {/* Action Toolbar */}
+        <div className="flex items-center flex-wrap gap-2">
+          {/* Hidden File Input */}
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={handleImportJSON}
+            accept=".json,application/json"
+            className="hidden"
+          />
+
+          <button
+            onClick={() => setShowSyncGuide(!showSyncGuide)}
+            className="btn-pill bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-mono-med flex items-center gap-1.5 py-2 px-3 min-h-[40px] border border-blue-200"
+            title="Инструкция по сохранению базы для деплоя"
+          >
+            <Info className="w-3.5 h-3.5" />
+            <span>Инструкция</span>
+          </button>
+
+          <button
+            onClick={handleExportJSON}
+            className="btn-pill bg-white hover:bg-neutral-100 text-dark text-xs font-mono-med flex items-center gap-1.5 py-2 px-3 min-h-[40px] border border-neutral-300 shadow-sm"
+            title="Скачать все курсы и тесты файлом .json"
+          >
+            <Download className="w-3.5 h-3.5 text-orange" />
+            <span>Экспорт JSON</span>
+          </button>
+
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            className="btn-pill bg-white hover:bg-neutral-100 text-dark text-xs font-mono-med flex items-center gap-1.5 py-2 px-3 min-h-[40px] border border-neutral-300 shadow-sm"
+            title="Загрузить курсы из файла .json"
+          >
+            <Upload className="w-3.5 h-3.5 text-blue-600" />
+            <span>Импорт JSON</span>
+          </button>
+
+          <button
+            onClick={handleCopyInitialData}
+            className="btn-pill bg-dark hover:bg-neutral-800 text-white text-xs font-mono-med flex items-center gap-1.5 py-2 px-3 min-h-[40px]"
+            title="Скопировать JSON в буфер для src/data/initialData.ts"
+          >
+            {copiedCode ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-green-400" />
+                <span className="text-green-400">Скопировано!</span>
+              </>
+            ) : (
+              <>
+                <Copy className="w-3.5 h-3.5 text-orange" />
+                <span>Код базы</span>
+              </>
+            )}
+          </button>
+
+          <button
+            onClick={() => {
+              if (confirm('Сбросить все изменения к исходным данным?')) {
+                resetToDefaults();
+              }
+            }}
+            className="btn-pill bg-neutral-200 hover:bg-neutral-300 text-neutral-700 text-xs font-mono-med flex items-center gap-1.5 py-2 px-3 min-h-[40px]"
+            title="Сброс к исходным настройкам"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Сброс</span>
+          </button>
+        </div>
       </div>
+
+      {/* Sync Guide Banner */}
+      {showSyncGuide && (
+        <div className="bg-amber-50 border border-amber-200 rounded-card p-4 sm:p-5 text-dark space-y-3">
+          <div className="flex items-center gap-2 text-amber-900 font-semibold text-sm sm:text-base">
+            <Info className="w-5 h-5 text-amber-600 shrink-0" />
+            <span>Как сохранять новые лекции, тесты и материалы для всех пользователей:</span>
+          </div>
+          <ol className="list-decimal list-inside space-y-1.5 text-xs sm:text-sm text-neutral-700">
+            <li>
+              <strong>Редактирование в браузере:</strong> вы или ваш коллега создаете лекции, вопросы и темы прямо на этой странице. Изменения сохраняются моментально в браузере.
+            </li>
+            <li>
+              <strong>Фиксация для деплоя на сервере:</strong> нажмите <em>«Код базы»</em> или <em>«Экспорт JSON»</em>, откройте файл <code>src/data/initialData.ts</code> и вставьте скопированный массив в константу <code>initialDisciplines = [...]</code>.
+            </li>
+            <li>
+              <strong>Загрузка файлов (PDF / конспекты):</strong> положите файлы в папку <code>public/materials/</code> репозитория и укажите путь <code>/materials/имя_файла.pdf</code> при создании лекции.
+            </li>
+            <li>
+              <strong>Публикация:</strong> сделайте <code>git commit -m "Добавлены новые материалы" && git push</code>. GitHub Actions автоматически выкатит обновленный сайт в открытый доступ.
+            </li>
+          </ol>
+        </div>
+      )}
 
       {/* Select Discipline Card */}
       <div className="bg-white rounded-card p-4 sm:p-6 shadow-med-soft border border-neutral-100/60 space-y-3 sm:space-y-4">
