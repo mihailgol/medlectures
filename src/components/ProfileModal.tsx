@@ -102,15 +102,17 @@ export const ProfileModal: React.FC = () => {
       return;
     }
 
-    if ((window as any).Telegram?.Login?.auth) {
+    const botId = oauthConfig.telegram.botId || (oauthConfig.telegram.botUsername === 'medlectures_auth_bot' ? '8334688414' : '');
+
+    if ((window as any).Telegram?.Login?.auth && botId) {
       (window as any).Telegram.Login.auth(
-        { bot_id: oauthConfig.telegram.botUsername, request_access: true },
+        { bot_id: botId, request_access: true },
         (user: any) => {
           if (user) (window as any).onTelegramAuth?.(user);
         }
       );
     } else {
-      const authUrl = `https://oauth.telegram.org/auth?bot_id=${oauthConfig.telegram.botUsername}&origin=${encodeURIComponent(window.location.origin)}&request_access=write`;
+      const authUrl = `https://oauth.telegram.org/auth?bot_id=${botId || oauthConfig.telegram.botUsername}&origin=${encodeURIComponent(window.location.origin)}&request_access=write`;
       window.open(authUrl, 'telegram_oauth', 'width=550,height=470');
     }
   };

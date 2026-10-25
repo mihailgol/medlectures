@@ -45,7 +45,7 @@ interface AppContextType {
   profileModalTab: 'profile' | 'subscription' | 'accounts';
   setProfileModalTab: (tab: 'profile' | 'subscription' | 'accounts') => void;
   oauthConfig: {
-    telegram: { configured: boolean; botUsername: string };
+    telegram: { configured: boolean; botUsername: string; botId?: string };
     vk: { configured: boolean; appId: string };
   };
   loginUser: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
@@ -249,10 +249,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [searchQuery, setSearchQuery] = useState('');
   const [isCloudConnected, setIsCloudConnected] = useState<boolean>(false);
   const [oauthConfig, setOauthConfig] = useState<{
-    telegram: { configured: boolean; botUsername: string };
+    telegram: { configured: boolean; botUsername: string; botId?: string };
     vk: { configured: boolean; appId: string };
   }>({
-    telegram: { configured: false, botUsername: '' },
+    telegram: { configured: false, botUsername: '', botId: '' },
     vk: { configured: false, appId: '' }
   });
 

@@ -653,10 +653,12 @@ app.post('/api/auth/login', authLimiter.middleware(), (req: Request, res: Respon
 
 // 7b. OAuth Configuration status
 app.get('/api/auth/oauth-config', (req: Request, res: Response) => {
+  const botId = TELEGRAM_BOT_TOKEN ? TELEGRAM_BOT_TOKEN.split(':')[0] : '';
   res.json({
     telegram: {
       configured: !!TELEGRAM_BOT_TOKEN,
-      botUsername: TELEGRAM_BOT_USERNAME || ''
+      botUsername: TELEGRAM_BOT_USERNAME || '',
+      botId
     },
     vk: {
       configured: !!(VK_APP_ID && VK_APP_SECRET),
