@@ -244,6 +244,14 @@ export const authLimiter = new InMemoryRateLimiter(
   'Слишком много попыток авторизации. Пожалуйста, повторите через 5 минут.'
 );
 
+// --- Password Reset Memory Store ---
+export interface PasswordResetEntry {
+  code: string;
+  expiresAt: number;
+  attempts: number;
+}
+export const passwordResetCodes = new Map<string, PasswordResetEntry>();
+
 // --- Admin Session Store ---
 const activeAdminTokens = new Map<string, { createdAt: number; expiresAt: number }>();
 
@@ -651,7 +659,107 @@ app.post('/api/auth/login', authLimiter.middleware(), (req: Request, res: Respon
   res.json({ success: true, token, user: safeUser });
 });
 
-// 7b. OAuth Configuration status
+// 7b. Password Recovery: Request Reset Code
+app.post('/api/auth/forgot-password', authLimiter.middleware(), (req: Request, res: Response) => {
+  const { email } = req.body;
+  if (!email || typeof email !== 'string') {
+    res.status(400).json({ error: 'Укажите email адрес.' });
+    return;
+  }
+
+  const cleanEmail = email.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    res.status(400).json({ error: 'Укажите корректный email адрес.' });
+    return;
+  }
+
+  const users = readUsers();
+  const user = users.find(u => u.email && u.email.toLowerCase() === cleanEmail);
+
+  if (!user) {
+    res.status(404).json({ error: 'Пользователь с таким email не найден.' });
+    return;
+  }
+
+  const code = crypto.randomInt(100000, 999999).toString();
+  const expiresAt = Date.now() + 15 * 60 * 1000; // 15 mins TTL
+
+  passwordResetCodes.set(cleanEmail, { code, expiresAt, attempts: 0 });
+  console.log(`[Auth] Password reset code for ${cleanEmail}: ${code}`);
+
+  res.json({
+    success: true,
+    message: `Код подтверждения сформирован для ${cleanEmail}`,
+    demoCode: code
+  });
+});
+
+// 7c. Password Recovery: Submit Code and Set New Password
+app.post('/api/auth/reset-password', authLimiter.middleware(), (req: Request, res: Response) => {
+  const { email, code, newPassword } = req.body;
+  if (!email || !code || !newPassword) {
+    res.status(400).json({ error: 'Заполните все поля: email, проверочный код и новый пароль.' });
+    return;
+  }
+
+  const cleanEmail = String(email).trim().toLowerCase();
+  const cleanCode = String(code).trim();
+
+  if (typeof newPassword !== 'string' || newPassword.length < 6) {
+    res.status(400).json({ error: 'Пароль должен содержать не менее 6 символов.' });
+    return;
+  }
+
+  const resetEntry = passwordResetCodes.get(cleanEmail);
+  if (!resetEntry) {
+    res.status(400).json({ error: 'Код подтверждения не запрашивался или срок его действия истёк.' });
+    return;
+  }
+
+  if (Date.now() > resetEntry.expiresAt) {
+    passwordResetCodes.delete(cleanEmail);
+    res.status(400).json({ error: 'Срок действия кода подтверждения (15 минут) истёк. Запросите код заново.' });
+    return;
+  }
+
+  if (resetEntry.attempts >= 5) {
+    passwordResetCodes.delete(cleanEmail);
+    res.status(429).json({ error: 'Превышено количество попыток ввода. Запросите новый код.' });
+    return;
+  }
+
+  if (resetEntry.code !== cleanCode) {
+    resetEntry.attempts += 1;
+    res.status(400).json({ error: 'Неверный проверочный код.' });
+    return;
+  }
+
+  const users = readUsers();
+  const user = users.find(u => u.email && u.email.toLowerCase() === cleanEmail);
+
+  if (!user) {
+    passwordResetCodes.delete(cleanEmail);
+    res.status(404).json({ error: 'Пользователь не найден.' });
+    return;
+  }
+
+  user.passwordHash = hashPasswordScrypt(newPassword);
+  const token = `session_${crypto.randomBytes(32).toString('hex')}`;
+  user.token = token;
+
+  writeUsers(users);
+  passwordResetCodes.delete(cleanEmail);
+
+  const { passwordHash: _, ...safeUser } = user;
+  res.json({
+    success: true,
+    message: 'Пароль успешно обновлён!',
+    token,
+    user: safeUser
+  });
+});
+
+// 7d. OAuth Configuration status
 app.get('/api/auth/oauth-config', (req: Request, res: Response) => {
   const botId = TELEGRAM_BOT_TOKEN ? TELEGRAM_BOT_TOKEN.split(':')[0] : '';
   res.json({
@@ -661,13 +769,13 @@ app.get('/api/auth/oauth-config', (req: Request, res: Response) => {
       botId
     },
     vk: {
-      configured: !!(VK_APP_ID && VK_APP_SECRET),
-      appId: VK_APP_ID || ''
+      configured: false,
+      appId: ''
     }
   });
 });
 
-// 7c. User Authentication: Telegram Web Widget / Login
+// 7e. User Authentication: Telegram Web Widget / Login
 app.post('/api/auth/telegram', authLimiter.middleware(), (req: Request, res: Response) => {
   const telegramData = req.body;
   if (!telegramData || !telegramData.id) {

@@ -51,6 +51,8 @@ interface AppContextType {
   loginUser: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
   loginWithTelegram: (data: any) => Promise<{ success: boolean; error?: string }>;
   loginWithVk: (data: any) => Promise<{ success: boolean; error?: string }>;
+  requestPasswordReset: (email: string) => Promise<{ success: boolean; error?: string; demoCode?: string }>;
+  resetPassword: (email: string, code: string, newPassword: string) => Promise<{ success: boolean; error?: string }>;
   registerUser: (data: {
     email: string;
     password: string;
@@ -672,6 +674,52 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const requestPasswordReset = async (email: string): Promise<{ success: boolean; error?: string; demoCode?: string }> => {
+    try {
+      const res = await fetch('/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        return { success: true, demoCode: data.demoCode };
+      }
+      return { success: false, error: data.error || 'Не удалось отправить проверочный код.' };
+    } catch (err: any) {
+      return { success: false, error: 'Ошибка соединения с сервером: ' + err.message };
+    }
+  };
+
+  const resetPassword = async (email: string, code: string, newPassword: string): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const res = await fetch('/api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, code, newPassword })
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.user) {
+        localStorage.setItem('med_auth_token', data.token);
+        setAuthToken(data.token);
+        setAccounts(prev => {
+          const idx = prev.findIndex(a => a.id === data.user.id || (a.email && a.email === data.user.email));
+          if (idx >= 0) {
+            const updated = [...prev];
+            updated[idx] = { ...updated[idx], ...data.user };
+            return updated;
+          }
+          return [data.user, ...prev];
+        });
+        setActiveUserId(data.user.id);
+        return { success: true };
+      }
+      return { success: false, error: data.error || 'Ошибка восстановления пароля.' };
+    } catch (err: any) {
+      return { success: false, error: 'Ошибка соединения с сервером: ' + err.message };
+    }
+  };
+
   // Handle incoming OAuth callback query/hash on load
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -1277,6 +1325,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         loginUser,
         loginWithTelegram,
         loginWithVk,
+        requestPasswordReset,
+        resetPassword,
         registerUser,
         logoutUser,
         switchAccount,

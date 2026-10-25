@@ -22,7 +22,12 @@ import {
   Mail,
   LogOut,
   LogIn,
-  Globe
+  Globe,
+  Eye,
+  EyeOff,
+  KeyRound,
+  ArrowLeft,
+  RefreshCw
 } from 'lucide-react';
 
 export const ProfileModal: React.FC = () => {
@@ -43,7 +48,8 @@ export const ProfileModal: React.FC = () => {
     oauthConfig,
     loginUser,
     loginWithTelegram,
-    loginWithVk,
+    requestPasswordReset,
+    resetPassword,
     registerUser,
     logoutUser
   } = useApp();
@@ -63,18 +69,28 @@ export const ProfileModal: React.FC = () => {
   const [newGroup, setNewGroup] = useState('Группа 201');
 
   // Server Auth State
-  const [authSubMode, setAuthSubMode] = useState<'login' | 'register'>('login');
+  const [authSubMode, setAuthSubMode] = useState<'login' | 'register' | 'forgot'>('login');
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [regName, setRegName] = useState('');
   const [regUniversity, setRegUniversity] = useState('СЗГМУ им. И.И. Мечникова');
   const [regFaculty, setRegFaculty] = useState('Лечебное дело');
   const [regCourse, setRegCourse] = useState(2);
   const [regGroup, setRegGroup] = useState('Группа 201');
+
+  // Password Recovery State
+  const [forgotStep, setForgotStep] = useState<1 | 2>(1);
+  const [recoveryEmail, setRecoveryEmail] = useState('');
+  const [recoveryCode, setRecoveryCode] = useState('');
+  const [recoveryPassword, setRecoveryPassword] = useState('');
+  const [showRecoveryPassword, setShowRecoveryPassword] = useState(false);
+  const [demoRecoveryCode, setDemoRecoveryCode] = useState<string | null>(null);
+
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authSuccess, setAuthSuccess] = useState<string | null>(null);
-  const [oauthHelpModal, setOauthHelpModal] = useState<'telegram' | 'vk' | null>(null);
+  const [oauthHelpModal, setOauthHelpModal] = useState<'telegram' | null>(null);
 
   useEffect(() => {
     (window as any).onTelegramAuth = async (user: any) => {
@@ -117,16 +133,61 @@ export const ProfileModal: React.FC = () => {
     }
   };
 
-  const handleVkClick = () => {
+  const handleRequestResetCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = recoveryEmail.trim();
+    if (!clean) return;
+
+    setAuthLoading(true);
     setAuthError(null);
-    if (!oauthConfig.vk.configured) {
-      setOauthHelpModal('vk');
+    setAuthSuccess(null);
+
+    const res = await requestPasswordReset(clean);
+    setAuthLoading(false);
+
+    if (res.success) {
+      setForgotStep(2);
+      if (res.demoCode) {
+        setDemoRecoveryCode(res.demoCode);
+      }
+      setAuthSuccess(`Код подтверждения сформирован для ${clean}`);
+    } else {
+      setAuthError(res.error || 'Ошибка при отправке проверочного кода.');
+    }
+  };
+
+  const handleResetPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = recoveryEmail.trim();
+    const code = recoveryCode.trim();
+    if (!clean || !code || !recoveryPassword) return;
+
+    if (recoveryPassword.length < 6) {
+      setAuthError('Пароль должен содержать не менее 6 символов.');
       return;
     }
 
-    const redirectUri = window.location.origin + window.location.pathname;
-    const vkAuthUrl = `https://oauth.vk.com/authorize?client_id=${oauthConfig.vk.appId}&display=page&redirect_uri=${encodeURIComponent(redirectUri)}&scope=email&response_type=code&v=5.131`;
-    window.location.href = vkAuthUrl;
+    setAuthLoading(true);
+    setAuthError(null);
+    setAuthSuccess(null);
+
+    const res = await resetPassword(clean, code, recoveryPassword);
+    setAuthLoading(false);
+
+    if (res.success) {
+      setAuthSuccess('Пароль успешно обновлен! Вы вошли в аккаунт.');
+      setRecoveryPassword('');
+      setRecoveryCode('');
+      setDemoRecoveryCode(null);
+      setTimeout(() => {
+        setAuthSuccess(null);
+        setAuthSubMode('login');
+        setActiveTab('profile');
+        setProfileModalTab('profile');
+      }, 1500);
+    } else {
+      setAuthError(res.error || 'Ошибка сброса пароля. Проверьте правильность кода.');
+    }
   };
 
   const handleServerLogin = async (e: React.FormEvent) => {
@@ -566,11 +627,6 @@ export const ProfileModal: React.FC = () => {
                             TG
                           </span>
                         )}
-                        {profile.authProvider === 'vk' && (
-                          <span className="bg-[#0077FF] text-white text-[9px] font-mono-med font-bold px-1.5 py-0.5 rounded-pill">
-                            VK
-                          </span>
-                        )}
                       </div>
                       <span className="text-[11px] font-mono-med text-emerald-700 block">
                         {profile.email || (profile.telegramUsername ? `@${profile.telegramUsername}` : profile.name)}
@@ -595,32 +651,57 @@ export const ProfileModal: React.FC = () => {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-neutral-200 pb-3">
                   <div>
                     <h4 className="font-serif-med font-bold text-sm sm:text-base text-dark">
-                      Облачный аккаунт студента
+                      {authSubMode === 'forgot' ? 'Восстановление пароля' : 'Облачный аккаунт студента'}
                     </h4>
                     <p className="text-xs text-neutral-500">
-                      Войдите или зарегистрируйтесь для синхронизации подписки между телефоном и ПК.
+                      {authSubMode === 'forgot'
+                        ? 'Сбросьте старый пароль с помощью 6-значного кода подтверждения.'
+                        : 'Войдите или зарегистрируйтесь для синхронизации подписки между телефоном и ПК.'}
                     </p>
                   </div>
-                  <div className="flex rounded-pill bg-neutral-200 p-0.5 text-xs font-mono-med self-start sm:self-auto">
+                  {authSubMode === 'forgot' ? (
                     <button
                       type="button"
-                      onClick={() => setAuthSubMode('login')}
-                      className={`px-3 py-1 rounded-pill transition-all ${
-                        authSubMode === 'login' ? 'bg-white text-dark shadow-sm font-bold' : 'text-neutral-600'
-                      }`}
+                      onClick={() => {
+                        setAuthSubMode('login');
+                        setAuthError(null);
+                        setAuthSuccess(null);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-pill bg-white border border-neutral-200 hover:bg-neutral-100 text-xs font-mono-med text-neutral-700 transition-all cursor-pointer self-start sm:self-auto"
                     >
-                      Вход
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>Назад ко входу</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setAuthSubMode('register')}
-                      className={`px-3 py-1 rounded-pill transition-all ${
-                        authSubMode === 'register' ? 'bg-white text-dark shadow-sm font-bold' : 'text-neutral-600'
-                      }`}
-                    >
-                      Регистрация
-                    </button>
-                  </div>
+                  ) : (
+                    <div className="flex rounded-pill bg-neutral-200 p-0.5 text-xs font-mono-med self-start sm:self-auto">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthSubMode('login');
+                          setAuthError(null);
+                          setAuthSuccess(null);
+                        }}
+                        className={`px-3 py-1 rounded-pill transition-all cursor-pointer ${
+                          authSubMode === 'login' ? 'bg-white text-dark shadow-sm font-bold' : 'text-neutral-600'
+                        }`}
+                      >
+                        Вход
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthSubMode('register');
+                          setAuthError(null);
+                          setAuthSuccess(null);
+                        }}
+                        className={`px-3 py-1 rounded-pill transition-all cursor-pointer ${
+                          authSubMode === 'register' ? 'bg-white text-dark shadow-sm font-bold' : 'text-neutral-600'
+                        }`}
+                      >
+                        Регистрация
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {authSuccess && (
@@ -634,46 +715,33 @@ export const ProfileModal: React.FC = () => {
                   </div>
                 )}
 
-                {/* Social Login Buttons: Telegram & VK ID */}
-                <div className="space-y-2.5 pt-1">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {/* Social Login Button: Telegram (Only on Login/Register) */}
+                {authSubMode !== 'forgot' && (
+                  <div className="space-y-2.5 pt-1">
                     <button
                       type="button"
                       onClick={handleTelegramClick}
                       disabled={authLoading}
-                      className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-pill bg-[#229ED9] hover:bg-[#1E88C7] active:scale-98 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer min-h-[42px]"
+                      className="w-full flex items-center justify-center gap-2.5 px-4 py-2.5 rounded-pill bg-[#229ED9] hover:bg-[#1E88C7] active:scale-98 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer min-h-[42px]"
                       title="Войти через Telegram"
                     >
                       <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24">
                         <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/>
                       </svg>
-                      <span>Войти через Telegram</span>
+                      <span>Быстрый вход через Telegram</span>
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={handleVkClick}
-                      disabled={authLoading}
-                      className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-pill bg-[#0077FF] hover:bg-[#0066DD] active:scale-98 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer min-h-[42px]"
-                      title="Войти через VK ID"
-                    >
-                      <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24">
-                        <path d="M15.684 0H8.316C3.592 0 0 3.592 0 8.316v7.368C0 20.408 3.592 24 8.316 24h7.368C20.408 24 24 20.408 24 15.684V8.316C24 3.592 20.408 0 15.684 0zm4.566 17.388h-1.89c-.714 0-.934-.567-2.217-1.85-1.113-1.092-1.607-1.23-1.88-1.23-.388 0-.494.115-.494.661v1.739c0 .462-.147.68-1.365.68-2.016 0-4.263-1.218-5.848-3.497-2.384-3.37-3.045-5.912-3.045-6.437 0-.231.084-.441.525-.441h1.89c.451 0 .62.21.798.693 1.05 2.583 2.804 4.851 3.518 4.851.273 0 .4-.126.4-.819V9.522c-.084-1.281-.746-1.386-.746-1.838 0-.21.179-.42.462-.42h2.972c.4 0 .546.21.546.682v3.686c0 .4.179.546.294.546.231 0 .42-.147.85-.577 1.323-1.491 2.268-3.759 2.268-3.759.126-.273.336-.504.788-.504h1.89c.567 0 .693.284.567.682-.231.998-2.32 3.99-2.425 4.148-.21.315-.294.462 0 .861.21.294.903.882 1.365 1.417 1.701 1.943 2.069 2.762 2.069 2.762.063.137.094.273.094.389 0 .399-.336.536-.788.536z"/>
-                      </svg>
-                      <span>Войти через VK ID</span>
-                    </button>
+                    <div className="relative flex py-1 items-center">
+                      <div className="flex-grow border-t border-neutral-200"></div>
+                      <span className="flex-shrink mx-3 text-[10px] font-mono-med text-neutral-400 uppercase tracking-wider">
+                        или с помощью email и пароля
+                      </span>
+                      <div className="flex-grow border-t border-neutral-200"></div>
+                    </div>
                   </div>
+                )}
 
-                  <div className="relative flex py-1 items-center">
-                    <div className="flex-grow border-t border-neutral-200"></div>
-                    <span className="flex-shrink mx-3 text-[10px] font-mono-med text-neutral-400 uppercase tracking-wider">
-                      или с помощью email
-                    </span>
-                    <div className="flex-grow border-t border-neutral-200"></div>
-                  </div>
-                </div>
-
-                {authSubMode === 'login' ? (
+                {authSubMode === 'login' && (
                   <form onSubmit={handleServerLogin} className="space-y-3">
                     <div>
                       <label className="text-[11px] font-mono-med font-semibold text-neutral-500 uppercase block mb-1">
@@ -682,6 +750,7 @@ export const ProfileModal: React.FC = () => {
                       <input
                         type="email"
                         required
+                        autoComplete="email"
                         value={authEmail}
                         onChange={e => setAuthEmail(e.target.value)}
                         placeholder="student@med.ru"
@@ -689,28 +758,71 @@ export const ProfileModal: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="text-[11px] font-mono-med font-semibold text-neutral-500 uppercase block mb-1">
-                        Пароль:
-                      </label>
-                      <input
-                        type="password"
-                        required
-                        value={authPassword}
-                        onChange={e => setAuthPassword(e.target.value)}
-                        placeholder="••••••••"
-                        className="w-full bg-white rounded-pill px-3 py-2 text-xs text-dark border border-neutral-300 focus:outline-none focus:border-orange min-h-[38px]"
-                      />
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-[11px] font-mono-med font-semibold text-neutral-500 uppercase">
+                          Пароль:
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAuthSubMode('forgot');
+                            setRecoveryEmail(authEmail);
+                            setForgotStep(1);
+                            setAuthError(null);
+                            setAuthSuccess(null);
+                          }}
+                          className="text-[11px] text-orange hover:text-orange-hover hover:underline font-medium cursor-pointer"
+                        >
+                          Забыли пароль?
+                        </button>
+                      </div>
+                      <div className="relative">
+                        <input
+                          type={showPassword ? 'text' : 'password'}
+                          required
+                          autoComplete="current-password"
+                          value={authPassword}
+                          onChange={e => setAuthPassword(e.target.value)}
+                          placeholder="••••••••"
+                          className="w-full bg-white rounded-pill pl-3 pr-10 py-2 text-xs text-dark border border-neutral-300 focus:outline-none focus:border-orange min-h-[38px]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword(!showPassword)}
+                          tabIndex={-1}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-700 p-1 cursor-pointer"
+                          title={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
+                        >
+                          {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
                     </div>
                     <button
                       type="submit"
                       disabled={authLoading}
-                      className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-xs font-semibold py-2.5 min-h-[40px] flex items-center justify-center gap-1.5"
+                      className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-xs font-semibold py-2.5 min-h-[40px] flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
                     >
                       <LogIn className="w-3.5 h-3.5" />
                       <span>{authLoading ? 'Авторизация...' : 'Войти в облачный аккаунт'}</span>
                     </button>
+                    <p className="text-center text-[11px] text-neutral-500 pt-1">
+                      Нет аккаунта?{' '}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthSubMode('register');
+                          setAuthError(null);
+                          setAuthSuccess(null);
+                        }}
+                        className="text-orange font-semibold hover:underline cursor-pointer"
+                      >
+                        Зарегистрироваться
+                      </button>
+                    </p>
                   </form>
-                ) : (
+                )}
+
+                {authSubMode === 'register' && (
                   <form onSubmit={handleServerRegister} className="space-y-3">
                     <div>
                       <label className="text-[11px] font-mono-med font-semibold text-neutral-500 uppercase block mb-1">
@@ -733,6 +845,7 @@ export const ProfileModal: React.FC = () => {
                         <input
                           type="email"
                           required
+                          autoComplete="email"
                           value={authEmail}
                           onChange={e => setAuthEmail(e.target.value)}
                           placeholder="ivan@med.ru"
@@ -741,16 +854,29 @@ export const ProfileModal: React.FC = () => {
                       </div>
                       <div>
                         <label className="text-[11px] font-mono-med font-semibold text-neutral-500 uppercase block mb-1">
-                          Пароль:
+                          Пароль (от 6 символов):
                         </label>
-                        <input
-                          type="password"
-                          required
-                          value={authPassword}
-                          onChange={e => setAuthPassword(e.target.value)}
-                          placeholder="Не менее 6 символов"
-                          className="w-full bg-white rounded-pill px-3 py-2 text-xs text-dark border border-neutral-300 focus:outline-none focus:border-orange min-h-[38px]"
-                        />
+                        <div className="relative">
+                          <input
+                            type={showPassword ? 'text' : 'password'}
+                            required
+                            minLength={6}
+                            autoComplete="new-password"
+                            value={authPassword}
+                            onChange={e => setAuthPassword(e.target.value)}
+                            placeholder="••••••••"
+                            className="w-full bg-white rounded-pill pl-3 pr-10 py-2 text-xs text-dark border border-neutral-300 focus:outline-none focus:border-orange min-h-[38px]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword(!showPassword)}
+                            tabIndex={-1}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-700 p-1 cursor-pointer"
+                            title={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
+                          >
+                            {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
                       </div>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
@@ -783,12 +909,154 @@ export const ProfileModal: React.FC = () => {
                     <button
                       type="submit"
                       disabled={authLoading}
-                      className="w-full btn-pill bg-dark hover:bg-neutral-800 text-white text-xs font-semibold py-2.5 min-h-[40px] flex items-center justify-center gap-1.5"
+                      className="w-full btn-pill bg-dark hover:bg-neutral-800 text-white text-xs font-semibold py-2.5 min-h-[40px] flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
                     >
                       <UserPlus className="w-3.5 h-3.5 text-orange" />
                       <span>{authLoading ? 'Создание...' : 'Зарегистрировать аккаунт'}</span>
                     </button>
+                    <p className="text-center text-[11px] text-neutral-500 pt-1">
+                      Уже есть аккаунт?{' '}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthSubMode('login');
+                          setAuthError(null);
+                          setAuthSuccess(null);
+                        }}
+                        className="text-orange font-semibold hover:underline cursor-pointer"
+                      >
+                        Войти
+                      </button>
+                    </p>
                   </form>
+                )}
+
+                {authSubMode === 'forgot' && (
+                  <div className="space-y-3.5 pt-1">
+                    {forgotStep === 1 ? (
+                      <form onSubmit={handleRequestResetCode} className="space-y-3">
+                        <p className="text-xs text-neutral-600 leading-relaxed">
+                          Укажите email, привязанный к вашему профилю. Мы сформируем 6-значный код для безопасной смены пароля:
+                        </p>
+                        <div>
+                          <label className="text-[11px] font-mono-med font-semibold text-neutral-500 uppercase block mb-1">
+                            Email студента:
+                          </label>
+                          <input
+                            type="email"
+                            required
+                            autoComplete="email"
+                            value={recoveryEmail}
+                            onChange={e => setRecoveryEmail(e.target.value)}
+                            placeholder="student@med.ru"
+                            className="w-full bg-white rounded-pill px-3 py-2 text-xs text-dark border border-neutral-300 focus:outline-none focus:border-orange min-h-[38px]"
+                          />
+                        </div>
+                        <button
+                          type="submit"
+                          disabled={authLoading}
+                          className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-xs font-semibold py-2.5 min-h-[40px] flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                        >
+                          <KeyRound className="w-3.5 h-3.5" />
+                          <span>{authLoading ? 'Проверка email...' : 'Получить проверочный код'}</span>
+                        </button>
+                      </form>
+                    ) : (
+                      <form onSubmit={handleResetPasswordSubmit} className="space-y-3">
+                        <p className="text-xs text-neutral-600 leading-relaxed">
+                          Введите 6-значный код подтверждения и задайте новый пароль для <strong>{recoveryEmail}</strong>:
+                        </p>
+
+                        {demoRecoveryCode && (
+                          <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-btn flex items-center justify-between text-xs text-amber-900">
+                            <div className="flex items-center gap-1.5 font-mono-med">
+                              <span>Код восстановления:</span>
+                              <strong className="tracking-widest bg-amber-200/80 px-2 py-0.5 rounded text-amber-950 font-bold">
+                                {demoRecoveryCode}
+                              </strong>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setRecoveryCode(demoRecoveryCode)}
+                              className="text-[11px] text-amber-800 hover:text-amber-950 underline font-semibold cursor-pointer"
+                            >
+                              Вставить
+                            </button>
+                          </div>
+                        )}
+
+                        <div>
+                          <label className="text-[11px] font-mono-med font-semibold text-neutral-500 uppercase block mb-1">
+                            6-значный проверочный код:
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            maxLength={6}
+                            value={recoveryCode}
+                            onChange={e => setRecoveryCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                            placeholder="123456"
+                            className="w-full bg-white rounded-pill px-3 py-2 text-center text-sm font-mono-med font-bold tracking-widest text-dark border border-neutral-300 focus:outline-none focus:border-orange min-h-[38px]"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="text-[11px] font-mono-med font-semibold text-neutral-500 uppercase block mb-1">
+                            Новый пароль (не менее 6 символов):
+                          </label>
+                          <div className="relative">
+                            <input
+                              type={showRecoveryPassword ? 'text' : 'password'}
+                              required
+                              minLength={6}
+                              autoComplete="new-password"
+                              value={recoveryPassword}
+                              onChange={e => setRecoveryPassword(e.target.value)}
+                              placeholder="Новый надёжный пароль"
+                              className="w-full bg-white rounded-pill pl-3 pr-10 py-2 text-xs text-dark border border-neutral-300 focus:outline-none focus:border-orange min-h-[38px]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowRecoveryPassword(!showRecoveryPassword)}
+                              tabIndex={-1}
+                              className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-700 p-1 cursor-pointer"
+                              title={showRecoveryPassword ? 'Скрыть пароль' : 'Показать пароль'}
+                            >
+                              {showRecoveryPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                            </button>
+                          </div>
+                        </div>
+
+                        <button
+                          type="submit"
+                          disabled={authLoading}
+                          className="w-full btn-pill bg-dark hover:bg-neutral-800 text-white text-xs font-semibold py-2.5 min-h-[40px] flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                        >
+                          <Check className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>{authLoading ? 'Сохранение...' : 'Сохранить новый пароль и войти'}</span>
+                        </button>
+
+                        <div className="flex items-center justify-between pt-1 text-[11px] text-neutral-500">
+                          <button
+                            type="button"
+                            onClick={handleRequestResetCode}
+                            disabled={authLoading}
+                            className="hover:text-dark hover:underline flex items-center gap-1 cursor-pointer"
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            <span>Запросить код повторно</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setForgotStep(1)}
+                            className="hover:text-dark hover:underline cursor-pointer"
+                          >
+                            Изменить email
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
                 )}
               </div>
             )}
@@ -968,26 +1236,18 @@ export const ProfileModal: React.FC = () => {
     </div>
 
       {/* OAuth Setup Guidance Modal */}
-      {oauthHelpModal && (
+      {oauthHelpModal === 'telegram' && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
           <div className="bg-white rounded-card max-w-md w-full p-5 sm:p-6 shadow-2xl border border-neutral-200 space-y-4">
             <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
               <div className="flex items-center gap-2">
-                {oauthHelpModal === 'telegram' ? (
-                  <div className="w-8 h-8 rounded-full bg-[#229ED9] text-white flex items-center justify-center">
-                    <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
-                      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/>
-                    </svg>
-                  </div>
-                ) : (
-                  <div className="w-8 h-8 rounded-full bg-[#0077FF] text-white flex items-center justify-center">
-                    <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
-                      <path d="M15.684 0H8.316C3.592 0 0 3.592 0 8.316v7.368C0 20.408 3.592 24 8.316 24h7.368C20.408 24 24 20.408 24 15.684V8.316C24 3.592 20.408 0 15.684 0zm4.566 17.388h-1.89c-.714 0-.934-.567-2.217-1.85-1.113-1.092-1.607-1.23-1.88-1.23-.388 0-.494.115-.494.661v1.739c0 .462-.147.68-1.365.68-2.016 0-4.263-1.218-5.848-3.497-2.384-3.37-3.045-5.912-3.045-6.437 0-.231.084-.441.525-.441h1.89c.451 0 .62.21.798.693 1.05 2.583 2.804 4.851 3.518 4.851.273 0 .4-.126.4-.819V9.522c-.084-1.281-.746-1.386-.746-1.838 0-.21.179-.42.462-.42h2.972c.4 0 .546.21.546.682v3.686c0 .4.179.546.294.546.231 0 .42-.147.85-.577 1.323-1.491 2.268-3.759 2.268-3.759.126-.273.336-.504.788-.504h1.89c.567 0 .693.284.567.682-.231.998-2.32 3.99-2.425 4.148-.21.315-.294.462 0 .861.21.294.903.882 1.365 1.417 1.701 1.943 2.069 2.762 2.069 2.762.063.137.094.273.094.389 0 .399-.336.536-.788.536z"/>
-                    </svg>
-                  </div>
-                )}
+                <div className="w-8 h-8 rounded-full bg-[#229ED9] text-white flex items-center justify-center">
+                  <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
+                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/>
+                  </svg>
+                </div>
                 <h3 className="font-serif-med font-bold text-dark text-sm sm:text-base">
-                  {oauthHelpModal === 'telegram' ? 'Подключение Telegram бота' : 'Подключение приложения VK ID'}
+                  Подключение Telegram бота
                 </h3>
               </div>
               <button
@@ -999,41 +1259,22 @@ export const ProfileModal: React.FC = () => {
               </button>
             </div>
 
-            {oauthHelpModal === 'telegram' ? (
-              <div className="space-y-3 text-xs text-neutral-700">
-                <p>
-                  Для включения авторизации через Telegram на сервере нужны данные от бота:
-                </p>
-                <ol className="list-decimal list-inside space-y-2 bg-neutral-50 p-3 rounded-lg border border-neutral-200">
-                  <li>Откройте бота <strong>@BotFather</strong> в Telegram и отправьте команду <code>/newbot</code>.</li>
-                  <li>Задайте имя и username бота (например, <code>medlectures_bot</code>). Скопируйте полученный <strong>API Token</strong>.</li>
-                  <li>В @BotFather отправьте команду <code>/setdomain</code>, выберите вашего бота и укажите домен: <code>141.133.201.56</code>.</li>
-                  <li>Пришлите разработчику (или сохраните в <code>.env</code>):
-                    <div className="font-mono-med bg-neutral-900 text-neutral-100 p-2 rounded mt-1 text-[11px] select-all">
-                      TELEGRAM_BOT_TOKEN=...<br />
-                      TELEGRAM_BOT_USERNAME=...
-                    </div>
-                  </li>
-                </ol>
-              </div>
-            ) : (
-              <div className="space-y-3 text-xs text-neutral-700">
-                <p>
-                  Для включения авторизации через VK ID на сервере нужны ключи приложения:
-                </p>
-                <ol className="list-decimal list-inside space-y-2 bg-neutral-50 p-3 rounded-lg border border-neutral-200">
-                  <li>Перейдите на <strong>dev.vk.com</strong> или <strong>id.vk.com/business/go</strong> и создайте приложение (тип: «Сайт»).</li>
-                  <li>В настройках укажите адрес сайта: <code>http://141.133.201.56/</code> и доверенный Redirect URL: <code>http://141.133.201.56/</code>.</li>
-                  <li>Скопируйте <strong>ID приложения</strong> и <strong>Защищённый ключ</strong>.</li>
-                  <li>Пришлите разработчику (или сохраните в <code>.env</code>):
-                    <div className="font-mono-med bg-neutral-900 text-neutral-100 p-2 rounded mt-1 text-[11px] select-all">
-                      VK_APP_ID=...<br />
-                      VK_APP_SECRET=...
-                    </div>
-                  </li>
-                </ol>
-              </div>
-            )}
+            <div className="space-y-3 text-xs text-neutral-700">
+              <p>
+                Для включения авторизации через Telegram на сервере нужны данные от бота:
+              </p>
+              <ol className="list-decimal list-inside space-y-2 bg-neutral-50 p-3 rounded-lg border border-neutral-200">
+                <li>Откройте бота <strong>@BotFather</strong> в Telegram и отправьте команду <code>/newbot</code>.</li>
+                <li>Задайте имя и username бота (например, <code>medlectures_bot</code>). Скопируйте полученный <strong>API Token</strong>.</li>
+                <li>В @BotFather отправьте команду <code>/setdomain</code>, выберите вашего бота и укажите домен: <code>141.133.201.56</code>.</li>
+                <li>Пришлите разработчику (или сохраните в <code>.env</code>):
+                  <div className="font-mono-med bg-neutral-900 text-neutral-100 p-2 rounded mt-1 text-[11px] select-all">
+                    TELEGRAM_BOT_TOKEN=...<br />
+                    TELEGRAM_BOT_USERNAME=...
+                  </div>
+                </li>
+              </ol>
+            </div>
 
             <button
               type="button"

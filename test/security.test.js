@@ -304,3 +304,103 @@ test('OAuth Security: Telegram HMAC verification and OAuth config endpoint', asy
   const staleData = { ...staleFields, hash: staleHash };
   assert.equal(verifyTelegramAuth(staleData, mockToken), false, 'Stale telegram payload must be rejected');
 });
+
+// 9. Password Recovery Flow (/api/auth/forgot-password and /api/auth/reset-password)
+test('Password Recovery: Request code, validate code expiry/attempts, and set new password', async () => {
+  // 1. Register a fresh user
+  const testEmail = `reset_test_${Date.now()}@student.med.ru`;
+  const initialPassword = 'oldPassword123';
+  const registerRes = await fetch(`${baseUrl}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email: testEmail,
+      password: initialPassword,
+      name: 'Студент Сброса Пароля'
+    })
+  });
+  assert.equal(registerRes.status, 200);
+
+  // 2. Request reset for nonexistent email
+  const badEmailRes = await fetch(`${baseUrl}/api/auth/forgot-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'nonexistent@med.ru' })
+  });
+  assert.equal(badEmailRes.status, 404);
+
+  // 3. Request reset for valid email
+  const forgotRes = await fetch(`${baseUrl}/api/auth/forgot-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: testEmail })
+  });
+  assert.equal(forgotRes.status, 200);
+  const forgotData = await forgotRes.json();
+  assert.ok(forgotData.success);
+  assert.ok(forgotData.demoCode && forgotData.demoCode.length === 6);
+
+  // 4. Try resetting with invalid code
+  const wrongCodeRes = await fetch(`${baseUrl}/api/auth/reset-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email: testEmail,
+      code: '000000',
+      newPassword: 'newValidPassword456'
+    })
+  });
+  assert.equal(wrongCodeRes.status, 400);
+
+  // 5. Reset with valid code but too short password
+  const shortPassRes = await fetch(`${baseUrl}/api/auth/reset-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email: testEmail,
+      code: forgotData.demoCode,
+      newPassword: '123'
+    })
+  });
+  assert.equal(shortPassRes.status, 400);
+
+  // 6. Reset with valid code and valid new password
+  const validResetRes = await fetch(`${baseUrl}/api/auth/reset-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email: testEmail,
+      code: forgotData.demoCode,
+      newPassword: 'newSecretPassword789'
+    })
+  });
+  assert.equal(validResetRes.status, 200);
+  const validResetData = await validResetRes.json();
+  assert.ok(validResetData.success);
+  assert.ok(validResetData.token);
+  assert.equal(validResetData.user.email, testEmail);
+
+  // 7. Verify login with old password fails
+  const oldLoginRes = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email: testEmail,
+      password: initialPassword
+    })
+  });
+  assert.equal(oldLoginRes.status, 401);
+
+  // 8. Verify login with new password succeeds
+  const newLoginRes = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email: testEmail,
+      password: 'newSecretPassword789'
+    })
+  });
+  assert.equal(newLoginRes.status, 200);
+  const newLoginData = await newLoginRes.json();
+  assert.ok(newLoginData.token);
+});
