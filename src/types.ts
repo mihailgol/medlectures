@@ -116,12 +116,22 @@ export interface QuizAttemptResult {
   timestamp: string;
 }
 
+export type NotificationType = 'quiz_pass' | 'quiz_fail' | 'note' | 'pro' | 'system' | 'welcome';
+
 export interface NotificationItem {
   id: string;
   title: string;
+  message?: string;
   date: string;
+  timestamp?: number;
   isRead: boolean;
+  type?: NotificationType;
   disciplineId?: string;
+  lectureId?: string;
+  examSectionId?: string;
+  step?: 1 | 2;
+  actionUrl?: string;
+  actionLabel?: string;
 }
 
 export interface UserProfile {

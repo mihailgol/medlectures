@@ -9,7 +9,9 @@ import {
   QuizAttemptResult, 
   Question,
   PaymentPlanId,
-  PaymentRecord
+  PaymentRecord,
+  NotificationItem,
+  NotificationType
 } from '../types';
 import { initialDisciplines, initialAccounts, paymentPlans } from '../data/initialData';
 
@@ -42,8 +44,8 @@ interface AppContextType {
   // Accounts & Server Auth
   authToken: string | null;
   isAuthenticated: boolean;
-  profileModalTab: 'profile' | 'subscription' | 'accounts';
-  setProfileModalTab: (tab: 'profile' | 'subscription' | 'accounts') => void;
+  profileModalTab: 'profile' | 'notifications' | 'subscription' | 'accounts';
+  setProfileModalTab: (tab: 'profile' | 'notifications' | 'subscription' | 'accounts') => void;
   oauthConfig: {
     telegram: { configured: boolean; botUsername: string; botId?: string };
     vk: { configured: boolean; appId: string };
@@ -73,6 +75,24 @@ interface AppContextType {
     email?: string;
   }) => void;
   deleteAccount: (userId: string) => void;
+
+  // Notifications
+  markNotificationAsRead: (id: string) => void;
+  markNotificationAsUnread: (id: string) => void;
+  markAllNotificationsAsRead: () => void;
+  deleteNotification: (id: string) => void;
+  clearAllNotifications: () => void;
+  addNotification: (item: {
+    title: string;
+    message?: string;
+    type?: NotificationType;
+    disciplineId?: string;
+    lectureId?: string;
+    examSectionId?: string;
+    step?: 1 | 2;
+    actionUrl?: string;
+    actionLabel?: string;
+  }) => void;
 
   // Navigation
   navigateTo: (view: 'home' | 'discipline' | 'lecture' | 'admin' | 'materials') => void;
@@ -150,11 +170,19 @@ export const DEFAULT_GUEST_PROFILE: UserProfile = {
   notifications: [
     {
       id: 'notif-welcome',
-      title: 'Добро пожаловать в MedLectures! Вы изучаете материалы без аккаунта.',
+      title: '👋 Добро пожаловать в MedLectures!',
+      message: 'Вам доступны вводные лекции по всем 11 предметам. Изучайте конспекты и закрепляйте знания тестами.',
       date: 'Сегодня',
-      isRead: false
+      timestamp: Date.now(),
+      isRead: false,
+      type: 'welcome'
     }
   ]
+};
+
+const formatNotificationDate = (d: Date = new Date()): string => {
+  const pad = (n: number) => n.toString().padStart(2, '0');
+  return `Сегодня, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -222,7 +250,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return 'guest_device';
   });
 
-  const [profileModalTab, setProfileModalTab] = useState<'profile' | 'subscription' | 'accounts'>('profile');
+  const [profileModalTab, setProfileModalTab] = useState<'profile' | 'notifications' | 'subscription' | 'accounts'>('profile');
 
   // Authenticated state: true only if logged in via server session with real user
   const isAuthenticated = Boolean(authToken && activeUserId !== 'guest_device');
@@ -455,9 +483,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       notifications: [
         {
           id: `notif-${Date.now()}`,
-          title: `Тариф «${plan.title}» успешно активирован. Открыты все 11 дисциплин и экзаменационные билеты.`,
-          date: 'Только что',
-          isRead: false
+          title: `👑 Тариф «${plan.title}» активирован!`,
+          message: `Вам открыты все 11 дисциплин, экзаменационные билеты и полные конспекты до ${expiry.toLocaleDateString('ru-RU')}.`,
+          date: formatNotificationDate(),
+          timestamp: Date.now(),
+          isRead: false,
+          type: 'pro',
+          actionLabel: 'К дисциплинам'
         },
         ...(prev.notifications || [])
       ]
@@ -473,9 +505,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       notifications: [
         {
           id: `notif-${Date.now()}`,
-          title: 'Подписка переведена в базовый тариф (Free).',
-          date: 'Только что',
-          isRead: false
+          title: 'Подписка переведена в базовый тариф (Free)',
+          message: 'Вы можете продолжать бесплатно изучать первые лекции по всем предметам и проходить базовые тесты.',
+          date: formatNotificationDate(),
+          timestamp: Date.now(),
+          isRead: false,
+          type: 'system'
         },
         ...(prev.notifications || [])
       ]
@@ -531,9 +566,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       notifications: [
         {
           id: `notif-welcome-${Date.now()}`,
-          title: 'Добро пожаловать в MedLectures! Первые лекции по всем 11 предметам открыты.',
-          date: 'Только что',
-          isRead: false
+          title: '👋 Добро пожаловать в MedLectures!',
+          message: 'Аккаунт успешно создан. Первые лекции по всем 11 предметам уже открыты.',
+          date: formatNotificationDate(),
+          timestamp: Date.now(),
+          isRead: false,
+          type: 'welcome'
         }
       ]
     };
@@ -739,6 +777,79 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setActiveUserId('guest_device');
   };
 
+  // Notification management
+  const markNotificationAsRead = (id: string) => {
+    setProfile(prev => ({
+      ...prev,
+      notifications: (prev.notifications || []).map(n =>
+        n.id === id ? { ...n, isRead: true } : n
+      )
+    }));
+  };
+
+  const markNotificationAsUnread = (id: string) => {
+    setProfile(prev => ({
+      ...prev,
+      notifications: (prev.notifications || []).map(n =>
+        n.id === id ? { ...n, isRead: false } : n
+      )
+    }));
+  };
+
+  const markAllNotificationsAsRead = () => {
+    setProfile(prev => ({
+      ...prev,
+      notifications: (prev.notifications || []).map(n => ({ ...n, isRead: true }))
+    }));
+  };
+
+  const deleteNotification = (id: string) => {
+    setProfile(prev => ({
+      ...prev,
+      notifications: (prev.notifications || []).filter(n => n.id !== id)
+    }));
+  };
+
+  const clearAllNotifications = () => {
+    setProfile(prev => ({
+      ...prev,
+      notifications: []
+    }));
+  };
+
+  const addNotification = (item: {
+    title: string;
+    message?: string;
+    type?: NotificationType;
+    disciplineId?: string;
+    lectureId?: string;
+    examSectionId?: string;
+    step?: 1 | 2;
+    actionUrl?: string;
+    actionLabel?: string;
+  }) => {
+    const newNotif: NotificationItem = {
+      id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      title: item.title,
+      message: item.message,
+      date: formatNotificationDate(),
+      timestamp: Date.now(),
+      isRead: false,
+      type: item.type || 'system',
+      disciplineId: item.disciplineId,
+      lectureId: item.lectureId,
+      examSectionId: item.examSectionId,
+      step: item.step,
+      actionUrl: item.actionUrl,
+      actionLabel: item.actionLabel
+    };
+
+    setProfile(prev => ({
+      ...prev,
+      notifications: [newNotif, ...(prev.notifications || [])].slice(0, 50)
+    }));
+  };
+
   // Navigation functions
   const navigateTo = (view: 'home' | 'discipline' | 'lecture' | 'admin' | 'materials') => {
     if (view === 'discipline' && !selectedDisciplineId) {
@@ -866,9 +977,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const markNoteViewed = (lectureId: string) => {
     setProfile(prev => {
       if (prev.viewedNotes.includes(lectureId)) return prev;
+
+      let foundLecture: Lecture | undefined;
+      let foundDiscipline: Discipline | undefined;
+      for (const d of disciplines) {
+        const l = d.lectures.find(lec => lec.id === lectureId);
+        if (l) {
+          foundLecture = l;
+          foundDiscipline = d;
+          break;
+        }
+      }
+
+      const updatedViewed = [...prev.viewedNotes, lectureId];
+      let updatedNotifications = prev.notifications || [];
+
+      if (foundLecture && foundDiscipline) {
+        const newNotif: NotificationItem = {
+          id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+          title: `📖 Конспект изучен: «${foundLecture.title}»`,
+          message: `Материал по предмету «${foundDiscipline.title}» прочитан. Проверьте полученные знания в тесте!`,
+          date: formatNotificationDate(),
+          timestamp: Date.now(),
+          isRead: false,
+          type: 'note',
+          disciplineId: foundDiscipline.id,
+          lectureId: foundLecture.id,
+          step: 2,
+          actionLabel: 'Пройти тест'
+        };
+        updatedNotifications = [newNotif, ...updatedNotifications].slice(0, 50);
+      }
+
       return {
         ...prev,
-        viewedNotes: [...prev.viewedNotes, lectureId]
+        viewedNotes: updatedViewed,
+        notifications: updatedNotifications
       };
     });
   };
@@ -894,20 +1038,64 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setProfile(prev => {
       const updatedQuizzes = { ...prev.completedQuizzes, [quizId]: result };
       let updatedUnlocked = [...prev.unlockedLectures];
+      let nextLec: Lecture | undefined;
 
       // Auto unlock next lecture if in a discipline
       if (activeDiscipline && activeLecture && passed) {
         const nextOrder = activeLecture.order + 1;
-        const nextLecture = activeDiscipline.lectures.find(l => l.order === nextOrder);
-        if (nextLecture && !updatedUnlocked.includes(nextLecture.id)) {
-          updatedUnlocked.push(nextLecture.id);
+        nextLec = activeDiscipline.lectures.find(l => l.order === nextOrder);
+        if (nextLec && !updatedUnlocked.includes(nextLec.id)) {
+          updatedUnlocked.push(nextLec.id);
         }
       }
+
+      const subjectName = activeDiscipline?.title || 'Дисциплина';
+      const testTitle = activeQuiz?.title || activeLecture?.title || activeExamSection?.title || 'Тест по теме';
+
+      let notifTitle = '';
+      let notifMessage = '';
+      let notifType: NotificationType = 'quiz_pass';
+      let notifLectureId: string | undefined = activeLecture?.id;
+      let notifStep: 1 | 2 = 1;
+
+      if (passed) {
+        notifType = 'quiz_pass';
+        notifTitle = `🎉 Тест сдан на ${percentage}%!`;
+        if (nextLec) {
+          notifMessage = `Отличный результат по теме «${testTitle}» (${subjectName}). Открыта следующая тема: «${nextLec.title}».`;
+          notifLectureId = nextLec.id;
+          notifStep = 1;
+        } else {
+          notifMessage = `Отличный результат по теме «${testTitle}» (${subjectName}). Материал успешно усвоен!`;
+          notifStep = 2;
+        }
+      } else {
+        notifType = 'quiz_fail';
+        notifTitle = `⚠️ Тест не сдан (${percentage}% из 70%)`;
+        notifMessage = `Тема «${testTitle}» (${subjectName}) требует повторения. Рекомендуем повторить конспект перед пересдачей.`;
+        notifStep = 1;
+      }
+
+      const newNotif: NotificationItem = {
+        id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+        title: notifTitle,
+        message: notifMessage,
+        date: formatNotificationDate(),
+        timestamp: Date.now(),
+        isRead: false,
+        type: notifType,
+        disciplineId: activeDiscipline?.id,
+        lectureId: notifLectureId,
+        examSectionId: activeExamSection?.id,
+        step: notifStep,
+        actionLabel: passed ? (nextLec ? 'К следующей лекции' : 'Посмотреть результат') : 'Повторить конспект'
+      };
 
       return {
         ...prev,
         completedQuizzes: updatedQuizzes,
-        unlockedLectures: updatedUnlocked
+        unlockedLectures: updatedUnlocked,
+        notifications: [newNotif, ...(prev.notifications || [])].slice(0, 50)
       };
     });
 
@@ -1332,6 +1520,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         switchAccount,
         createAccount,
         deleteAccount,
+
+        // Notifications
+        markNotificationAsRead,
+        markNotificationAsUnread,
+        markAllNotificationsAsRead,
+        deleteNotification,
+        clearAllNotifications,
+        addNotification,
 
         // Navigation
         navigateTo,

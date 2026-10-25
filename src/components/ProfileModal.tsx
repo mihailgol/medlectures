@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
+import { NotificationItem, NotificationType } from '../types';
 import { 
   X, 
   User, 
@@ -16,6 +17,7 @@ import {
   UserPlus,
   Receipt,
   Check,
+  CheckCheck,
   ArrowRight,
   Lock,
   Key,
@@ -27,7 +29,13 @@ import {
   EyeOff,
   KeyRound,
   ArrowLeft,
-  RefreshCw
+  RefreshCw,
+  Bell,
+  BellOff,
+  Trash2,
+  AlertCircle,
+  AlertTriangle,
+  ChevronRight
 } from 'lucide-react';
 
 export const ProfileModal: React.FC = () => {
@@ -52,10 +60,19 @@ export const ProfileModal: React.FC = () => {
     requestPasswordReset,
     resetPassword,
     registerUser,
-    logoutUser
+    logoutUser,
+    markNotificationAsRead,
+    markNotificationAsUnread,
+    markAllNotificationsAsRead,
+    deleteNotification,
+    clearAllNotifications,
+    selectLecture,
+    selectExamSection,
+    selectDiscipline
   } = useApp();
 
-  const [activeTab, setActiveTab] = useState<'profile' | 'subscription' | 'accounts'>(profileModalTab);
+  const [activeTab, setActiveTab] = useState<'profile' | 'notifications' | 'subscription' | 'accounts'>(profileModalTab);
+  const [notifFilter, setNotifFilter] = useState<'all' | 'unread'>('all');
 
   useEffect(() => {
     if (isProfileOpen) {
@@ -270,6 +287,84 @@ export const ProfileModal: React.FC = () => {
       )
     : 0;
 
+  const allNotifications = profile.notifications || [];
+  const unreadNotifications = allNotifications.filter(n => !n.isRead);
+  const unreadCount = unreadNotifications.length;
+
+  const filteredNotifications = notifFilter === 'unread'
+    ? unreadNotifications
+    : allNotifications;
+
+  const pluralizeNotifications = (count: number): string => {
+    const mod10 = count % 10;
+    const mod100 = count % 100;
+    if (mod100 >= 11 && mod100 <= 19) return `${count} уведомлений`;
+    if (mod10 === 1) return `${count} уведомление`;
+    if (mod10 >= 2 && mod10 <= 4) return `${count} уведомления`;
+    return `${count} уведомлений`;
+  };
+
+  const handleNotificationClick = (item: NotificationItem) => {
+    markNotificationAsRead(item.id);
+    if (item.disciplineId) {
+      if (item.lectureId) {
+        selectLecture(item.disciplineId, item.lectureId, item.step || 1);
+        setIsProfileOpen(false);
+      } else if (item.examSectionId) {
+        selectExamSection(item.disciplineId, item.examSectionId, item.step || 1);
+        setIsProfileOpen(false);
+      } else {
+        selectDiscipline(item.disciplineId);
+        setIsProfileOpen(false);
+      }
+    } else if (item.type === 'pro') {
+      setActiveTab('subscription');
+      setProfileModalTab('subscription');
+    }
+  };
+
+  const renderNotificationIcon = (type?: NotificationType) => {
+    switch (type) {
+      case 'quiz_pass':
+        return (
+          <div className="w-8 h-8 rounded-btn bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-500/20">
+            <CheckCircle2 className="w-4 h-4" />
+          </div>
+        );
+      case 'quiz_fail':
+        return (
+          <div className="w-8 h-8 rounded-btn bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0 border border-amber-500/20">
+            <AlertTriangle className="w-4 h-4" />
+          </div>
+        );
+      case 'note':
+        return (
+          <div className="w-8 h-8 rounded-btn bg-blue-500/10 text-blue-600 flex items-center justify-center shrink-0 border border-blue-500/20">
+            <BookOpen className="w-4 h-4" />
+          </div>
+        );
+      case 'pro':
+        return (
+          <div className="w-8 h-8 rounded-btn bg-yellow-500/20 text-yellow-600 flex items-center justify-center shrink-0 border border-yellow-500/30">
+            <Crown className="w-4 h-4" />
+          </div>
+        );
+      case 'welcome':
+        return (
+          <div className="w-8 h-8 rounded-btn bg-orange/10 text-orange flex items-center justify-center shrink-0 border border-orange/20">
+            <Sparkles className="w-4 h-4" />
+          </div>
+        );
+      case 'system':
+      default:
+        return (
+          <div className="w-8 h-8 rounded-btn bg-neutral-100 text-neutral-600 flex items-center justify-center shrink-0 border border-neutral-200">
+            <Bell className="w-4 h-4" />
+          </div>
+        );
+    }
+  };
+
   const handleCreateUser = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) return;
@@ -343,14 +438,14 @@ export const ProfileModal: React.FC = () => {
         </div>
 
         {/* Tab Switcher */}
-        <div className="px-5 sm:px-6 pt-3 flex items-center gap-2 border-b border-neutral-100">
+        <div className="px-3 sm:px-6 pt-2.5 sm:pt-3 flex items-center gap-1 sm:gap-2 border-b border-neutral-100 overflow-x-auto scrollbar-none">
           <button
             type="button"
             onClick={() => {
               setActiveTab('profile');
               setProfileModalTab('profile');
             }}
-            className={`pb-2.5 px-3 text-xs sm:text-sm font-semibold transition-all border-b-2 ${
+            className={`pb-2.5 px-2.5 sm:px-3 text-xs sm:text-sm font-semibold transition-all border-b-2 whitespace-nowrap cursor-pointer ${
               activeTab === 'profile'
                 ? 'border-orange text-orange'
                 : 'border-transparent text-neutral-500 hover:text-dark'
@@ -362,10 +457,31 @@ export const ProfileModal: React.FC = () => {
           <button
             type="button"
             onClick={() => {
+              setActiveTab('notifications');
+              setProfileModalTab('notifications');
+            }}
+            className={`pb-2.5 px-2.5 sm:px-3 text-xs sm:text-sm font-semibold transition-all border-b-2 flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+              activeTab === 'notifications'
+                ? 'border-orange text-orange'
+                : 'border-transparent text-neutral-500 hover:text-dark'
+            }`}
+          >
+            <Bell className="w-3.5 h-3.5" />
+            <span>Уведомления</span>
+            {unreadCount > 0 && (
+              <span className="px-1.5 py-0.2 text-[10px] font-mono-med font-bold rounded-full bg-orange text-white">
+                {unreadCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
               setActiveTab('subscription');
               setProfileModalTab('subscription');
             }}
-            className={`pb-2.5 px-3 text-xs sm:text-sm font-semibold transition-all border-b-2 flex items-center gap-1.5 ${
+            className={`pb-2.5 px-2.5 sm:px-3 text-xs sm:text-sm font-semibold transition-all border-b-2 flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
               activeTab === 'subscription'
                 ? 'border-orange text-orange'
                 : 'border-transparent text-neutral-500 hover:text-dark'
@@ -382,7 +498,7 @@ export const ProfileModal: React.FC = () => {
               setActiveTab('accounts');
               setProfileModalTab('accounts');
             }}
-            className={`pb-2.5 px-3 text-xs sm:text-sm font-semibold transition-all border-b-2 flex items-center gap-1.5 ${
+            className={`pb-2.5 px-2.5 sm:px-3 text-xs sm:text-sm font-semibold transition-all border-b-2 flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
               activeTab === 'accounts'
                 ? 'border-orange text-orange'
                 : 'border-transparent text-neutral-500 hover:text-dark'
@@ -483,24 +599,274 @@ export const ProfileModal: React.FC = () => {
               </div>
             </div>
 
-            {/* Notifications */}
-            {profile.notifications && profile.notifications.length > 0 && (
-              <div className="space-y-2.5">
-                <h4 className="font-mono-med text-xs font-bold uppercase tracking-wider text-dark flex items-center justify-between">
-                  <span>Уведомления портала:</span>
-                  <span className="text-[10px] text-orange lowercase">{profile.notifications.length} событий</span>
-                </h4>
-                <div className="space-y-1.5 max-h-36 sm:max-h-48 overflow-y-auto">
-                  {profile.notifications.map(n => (
-                    <div key={n.id} className="p-2.5 rounded-btn bg-neutral-50 border border-neutral-100 flex items-start gap-2.5 text-xs">
-                      <span className="w-2 h-2 rounded-full bg-orange mt-1.5 shrink-0" />
-                      <div>
-                        <p className="font-medium text-dark leading-snug">{n.title}</p>
-                        <span className="font-mono-med text-[10px] text-neutral-400 mt-0.5 block">{n.date}</span>
+            {/* Notifications Preview */}
+            <div className="space-y-3 pt-1 border-t border-neutral-100">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Bell className="w-4 h-4 text-orange" />
+                  <h4 className="font-mono-med text-xs font-bold uppercase tracking-wider text-dark">
+                    Уведомления портала
+                  </h4>
+                  {unreadCount > 0 && (
+                    <span className="px-2 py-0.5 rounded-pill bg-orange text-white text-[10px] font-mono-med font-bold">
+                      {pluralizeNotifications(unreadCount)}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('notifications');
+                    setProfileModalTab('notifications');
+                  }}
+                  className="text-xs font-mono-med text-orange hover:text-orange-hover font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+                >
+                  <span>Все ({allNotifications.length})</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              {allNotifications.length === 0 ? (
+                <div className="p-3.5 rounded-card bg-neutral-50 border border-neutral-100 text-center">
+                  <p className="text-xs text-neutral-400 font-mono-med">У вас пока нет уведомлений</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {allNotifications.slice(0, 3).map(n => (
+                    <div
+                      key={n.id}
+                      className={`p-3 rounded-card border transition-all flex items-start gap-2.5 relative ${
+                        !n.isRead
+                          ? 'bg-orange/[0.04] border-orange/30'
+                          : 'bg-neutral-50/70 border-neutral-100'
+                      }`}
+                    >
+                      <div className="mt-0.5 shrink-0">
+                        {renderNotificationIcon(n.type)}
+                      </div>
+                      <div className="flex-1 min-w-0 pr-1">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <p className="font-medium text-xs text-dark leading-snug line-clamp-1">{n.title}</p>
+                          <span className="font-mono-med text-[10px] text-neutral-400 shrink-0">{n.date}</span>
+                        </div>
+                        {n.message && (
+                          <p className="text-[11px] text-neutral-600 mt-0.5 line-clamp-2 leading-relaxed">{n.message}</p>
+                        )}
+                        {(n.disciplineId || n.actionLabel || n.type === 'pro') && (
+                          <button
+                            type="button"
+                            onClick={() => handleNotificationClick(n)}
+                            className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-mono-med font-semibold text-orange hover:text-orange-hover cursor-pointer"
+                          >
+                            <span>{n.actionLabel || 'Перейти к материалу'}</span>
+                            <ArrowRight className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => n.isRead ? markNotificationAsUnread(n.id) : markNotificationAsRead(n.id)}
+                          className="w-6 h-6 rounded-full text-neutral-400 hover:text-dark hover:bg-neutral-200/60 flex items-center justify-center transition-colors cursor-pointer"
+                          title={n.isRead ? 'Сделать непрочитанным' : 'Отметить прочитанным'}
+                        >
+                          <Check className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteNotification(n.id)}
+                          className="w-6 h-6 rounded-full text-neutral-400 hover:text-red-600 hover:bg-red-50 flex items-center justify-center transition-colors cursor-pointer"
+                          title="Удалить"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
                       </div>
                     </div>
                   ))}
                 </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB: Notifications Center */}
+        {activeTab === 'notifications' && (
+          <div className="p-4 sm:p-6 lg:p-7 space-y-4">
+            {/* Header Toolbar */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-neutral-100">
+              <div>
+                <h3 className="font-serif-med text-lg sm:text-xl font-bold text-dark flex items-center gap-2">
+                  <Bell className="w-5 h-5 text-orange" />
+                  <span>Центр уведомлений</span>
+                </h3>
+                <p className="text-xs text-neutral-500 font-mono-med mt-0.5">
+                  {unreadCount > 0 
+                    ? `${pluralizeNotifications(unreadCount)} требуют внимания`
+                    : 'Все уведомления прочитаны'}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                {/* Filter chips */}
+                <div className="inline-flex rounded-pill bg-neutral-100 p-0.5 text-xs font-mono-med">
+                  <button
+                    type="button"
+                    onClick={() => setNotifFilter('all')}
+                    className={`px-3 py-1 rounded-pill transition-colors cursor-pointer ${
+                      notifFilter === 'all'
+                        ? 'bg-white text-dark shadow-xs font-bold'
+                        : 'text-neutral-500 hover:text-dark'
+                    }`}
+                  >
+                    Все ({allNotifications.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNotifFilter('unread')}
+                    className={`px-3 py-1 rounded-pill transition-colors cursor-pointer ${
+                      notifFilter === 'unread'
+                        ? 'bg-white text-dark shadow-xs font-bold'
+                        : 'text-neutral-500 hover:text-dark'
+                    }`}
+                  >
+                    Непрочитанные ({unreadCount})
+                  </button>
+                </div>
+
+                {/* Mark all as read */}
+                {unreadCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => markAllNotificationsAsRead()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-pill border border-neutral-200 hover:border-neutral-300 text-neutral-700 hover:text-dark bg-white text-xs font-mono-med transition-colors cursor-pointer"
+                    title="Отметить все как прочитанные"
+                  >
+                    <CheckCheck className="w-3.5 h-3.5 text-emerald-600" />
+                    <span className="hidden sm:inline">Прочитать все</span>
+                  </button>
+                )}
+
+                {/* Clear all */}
+                {allNotifications.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (window.confirm('Очистить все уведомления?')) {
+                        clearAllNotifications();
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-pill border border-neutral-200 hover:border-red-200 text-neutral-500 hover:text-red-600 bg-white hover:bg-red-50/50 text-xs font-mono-med transition-colors cursor-pointer"
+                    title="Очистить все уведомления"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Очистить</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Notifications List */}
+            {filteredNotifications.length === 0 ? (
+              <div className="py-12 sm:py-16 text-center space-y-3">
+                <div className="w-14 h-14 mx-auto rounded-full bg-neutral-100 flex items-center justify-center text-neutral-400">
+                  {notifFilter === 'unread' ? (
+                    <CheckCheck className="w-7 h-7 text-emerald-500" />
+                  ) : (
+                    <BellOff className="w-7 h-7 text-neutral-400" />
+                  )}
+                </div>
+                <div>
+                  <h4 className="font-serif-med text-base sm:text-lg font-bold text-dark">
+                    {notifFilter === 'unread' ? 'Все уведомления прочитаны' : 'У вас пока нет уведомлений'}
+                  </h4>
+                  <p className="text-xs text-neutral-500 max-w-sm mx-auto mt-1 leading-relaxed">
+                    {notifFilter === 'unread'
+                      ? 'Новых непрочитанных уведомлений нет. Переключитесь на вкладку «Все», чтобы увидеть архив.'
+                      : 'Здесь будут появляться результаты тестов, напоминания об изученных темах и важные обновления.'}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {filteredNotifications.map(n => {
+                  return (
+                    <div
+                      key={n.id}
+                      className={`group p-3.5 sm:p-4 rounded-card border transition-all flex items-start gap-3 relative ${
+                        !n.isRead
+                          ? 'bg-orange/[0.04] border-orange/30 shadow-xs'
+                          : 'bg-white border-neutral-100 hover:border-neutral-200'
+                      }`}
+                    >
+                      {/* Left icon badge */}
+                      <div className="mt-0.5 shrink-0">
+                        {renderNotificationIcon(n.type)}
+                      </div>
+
+                      {/* Content */}
+                      <div className="flex-1 min-w-0 pr-1">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <h5 className="text-xs sm:text-sm font-semibold text-dark leading-snug break-words">
+                            {n.title}
+                          </h5>
+                          <span className="text-[10px] sm:text-[11px] font-mono-med text-neutral-400 shrink-0 whitespace-nowrap">
+                            {n.date}
+                          </span>
+                        </div>
+
+                        {n.message && (
+                          <p className="text-xs text-neutral-600 mt-1 leading-relaxed break-words">
+                            {n.message}
+                          </p>
+                        )}
+
+                        {/* Interactive Deep-Link Button */}
+                        {(n.disciplineId || n.actionLabel || n.type === 'pro') && (
+                          <div className="mt-2.5 flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleNotificationClick(n)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-pill bg-dark hover:bg-neutral-800 text-white text-[11px] font-mono-med font-medium transition-transform active:scale-95 cursor-pointer shadow-xs"
+                            >
+                              <span>{n.actionLabel || 'Перейти к материалу'}</span>
+                              <ArrowRight className="w-3 h-3 text-orange" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Quick action buttons on card */}
+                      <div className="flex items-center gap-1 shrink-0 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => n.isRead ? markNotificationAsUnread(n.id) : markNotificationAsRead(n.id)}
+                          className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                            n.isRead
+                              ? 'text-neutral-400 hover:text-dark hover:bg-neutral-100'
+                              : 'text-orange bg-orange/10 hover:bg-orange/20'
+                          }`}
+                          title={n.isRead ? 'Сделать непрочитанным' : 'Отметить прочитанным'}
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => deleteNotification(n.id)}
+                          className="w-7 h-7 rounded-full text-neutral-400 hover:text-red-600 hover:bg-red-50 flex items-center justify-center transition-colors cursor-pointer"
+                          title="Удалить уведомление"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      {/* Unread indicator dot */}
+                      {!n.isRead && (
+                        <span className="absolute top-3 left-1.5 w-1.5 h-1.5 rounded-full bg-orange animate-pulse" />
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

@@ -24,7 +24,7 @@ export const Header: React.FC = () => {
     activeDiscipline
   } = useApp();
 
-  const unreadCount = profile.notifications?.filter(n => !n.isRead).length ?? (isAuthenticated ? 1 : 0);
+  const unreadCount = profile.notifications?.filter(n => !n.isRead).length ?? 0;
   const isPremium = profile.subscriptionTier === 'premium';
 
   return (
@@ -111,21 +111,36 @@ export const Header: React.FC = () => {
           </div>
         </button>
 
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-2 sm:gap-2.5">
+          {/* Notifications Bell */}
+          <button
+            onClick={() => {
+              setProfileModalTab('notifications');
+              setIsProfileOpen(true);
+            }}
+            className="relative w-10 h-10 sm:w-11 sm:h-11 rounded-full border border-neutral-200 hover:border-neutral-400 flex items-center justify-center text-dark hover:bg-neutral-50 transition-colors cursor-pointer"
+            title="Центр уведомлений"
+            aria-label="Уведомления"
+          >
+            <Bell className="w-4 h-4 sm:w-5 sm:h-5 text-dark" />
+            {unreadCount > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 bg-orange text-white text-[10px] font-mono-med font-bold rounded-full flex items-center justify-center border-2 border-white shadow-sm animate-pulse">
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </span>
+            )}
+          </button>
+
+          {/* Student Profile */}
           <button
             onClick={() => {
               setProfileModalTab(isAuthenticated ? 'profile' : 'accounts');
               setIsProfileOpen(true);
             }}
-            className="relative w-10 h-10 sm:w-11 sm:h-11 rounded-full border border-neutral-200 hover:border-neutral-400 flex items-center justify-center text-dark hover:bg-neutral-50 transition-colors cursor-pointer"
+            className="w-10 h-10 sm:w-11 sm:h-11 rounded-full border border-neutral-200 hover:border-neutral-400 flex items-center justify-center text-dark hover:bg-neutral-50 transition-colors cursor-pointer"
             title={isAuthenticated ? "Личный кабинет студента" : "Личный кабинет (войти или создать аккаунт)"}
+            aria-label="Личный кабинет"
           >
             <User className="w-4 h-4 sm:w-5 sm:h-5 text-dark" />
-            {unreadCount > 0 && isAuthenticated && (
-              <span className="absolute -top-1 -right-1 w-5 h-5 bg-orange text-white text-[11px] font-mono-med font-bold rounded-badge flex items-center justify-center shadow-sm">
-                {unreadCount}
-              </span>
-            )}
           </button>
         </div>
       </div>
