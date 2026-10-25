@@ -39,3 +39,8 @@ page_*.png
 # Server uploads
 server/uploads/*
 !server/uploads/.gitkeep
+
+# Environment variables
+.env
+.env.*
+!.env.example

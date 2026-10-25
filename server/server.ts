@@ -769,8 +769,8 @@ app.get('/api/auth/oauth-config', (req: Request, res: Response) => {
       botId
     },
     vk: {
-      configured: false,
-      appId: ''
+      configured: !!(VK_APP_ID && VK_APP_SECRET),
+      appId: VK_APP_ID || ''
     }
   });
 });

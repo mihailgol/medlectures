@@ -203,9 +203,13 @@ test('VULN-02: Payments - Webhook enforces idempotency and handles duplicate del
     }
   };
 
+  const secretHeader = process.env.PAYMENT_WEBHOOK_SECRET || 'sec_medlectures_payment_9a8f2c1b4e';
   const res1 = await fetch(`${baseUrl}/api/payments/webhook`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'x-payment-secret': secretHeader
+    },
     body: JSON.stringify(webhookPayload)
   });
   assert.equal(res1.status, 200);
@@ -213,7 +217,10 @@ test('VULN-02: Payments - Webhook enforces idempotency and handles duplicate del
   // Replay attack with same event ID
   const res2 = await fetch(`${baseUrl}/api/payments/webhook`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'x-payment-secret': secretHeader
+    },
     body: JSON.stringify(webhookPayload)
   });
   assert.equal(res2.status, 200);
