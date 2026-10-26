@@ -357,9 +357,25 @@ export const PaymentModal: React.FC = () => {
                 )}
               </button>
 
-              <div className="flex items-center justify-center gap-2 text-[11px] text-neutral-400 mt-2.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-green-600" />
-                <span>Безопасное соединение TLS 1.3 · Мгновенная активация</span>
+              <div className="flex flex-col items-center justify-center gap-1.5 text-[11px] text-neutral-400 mt-2.5">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="w-3.5 h-3.5 text-green-600" />
+                  <span>Безопасное соединение TLS 1.3 · Мгновенная активация</span>
+                </div>
+                <div className="text-[10px] text-neutral-500 text-center leading-tight">
+                  Совершая оплату, вы соглашаетесь с условиями{' '}
+                  <a
+                    href="/materials/public_offer_medlectures.pdf"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline text-orange hover:text-orange-hover"
+                  >
+                    Публичной оферты
+                  </a>
+                  <span className="block text-neutral-400 mt-0.5 font-mono-med">
+                    Поставщик: Самозанятый Абасов М. М. · ИНН: 780535095202
+                  </span>
+                </div>
               </div>
             </div>
           </div>
@@ -383,6 +399,10 @@ export const PaymentModal: React.FC = () => {
               <div className="flex justify-between border-b border-neutral-200/60 pb-1.5">
                 <span className="text-neutral-500">Номер транзакции:</span>
                 <span className="font-mono-med font-bold text-dark">{lastTxId}</span>
+              </div>
+              <div className="flex justify-between border-b border-neutral-200/60 pb-1.5">
+                <span className="text-neutral-500">Поставщик услуг:</span>
+                <span className="font-mono-med font-medium text-dark text-right">Самозанятый Абасов М. М. (ИНН 780535095202)</span>
               </div>
               <div className="flex justify-between border-b border-neutral-200/60 pb-1.5">
                 <span className="text-neutral-500">Сумма квитанции:</span>
