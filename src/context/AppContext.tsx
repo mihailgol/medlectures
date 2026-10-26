@@ -132,6 +132,7 @@ interface AppContextType {
   deleteLecture: (disciplineId: string, lectureId: string) => void;
   reorderLectures: (disciplineId: string, direction: 'up' | 'down', lectureIndex: number) => void;
   addExamSection: (disciplineId: string, section: ExamSection) => void;
+  updateExamSection: (disciplineId: string, sectionId: string, updates: Partial<ExamSection>) => void;
   deleteExamSection: (disciplineId: string, sectionId: string) => void;
   reorderExamSections: (disciplineId: string, direction: 'up' | 'down', sectionIndex: number) => void;
   generateFinalCourseQuiz: (disciplineId: string) => void;
@@ -185,6 +186,53 @@ const formatNotificationDate = (d: Date = new Date()): string => {
   return `Сегодня, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
+const LEGACY_MOCKS = new Set(['user-alex', 'user-kate', 'user-dmitry']);
+
+function mergeUserProfile(local: UserProfile, remote: Partial<UserProfile>): UserProfile {
+  const mergedViewed = Array.from(new Set([...(local.viewedNotes || []), ...(remote.viewedNotes || [])]));
+  const mergedUnlocked = Array.from(new Set([...(local.unlockedLectures || []), ...(remote.unlockedLectures || [])]));
+
+  const mergedQuizzes: Record<string, any> = { ...(local.completedQuizzes || {}) };
+  if (remote.completedQuizzes) {
+    for (const [quizId, remoteResult] of Object.entries(remote.completedQuizzes)) {
+      const localResult = mergedQuizzes[quizId];
+      if (!localResult) {
+        mergedQuizzes[quizId] = remoteResult;
+      } else {
+        const localScore = (localResult as any).score ?? 0;
+        const remoteScore = (remoteResult as any).score ?? 0;
+        if (remoteScore >= localScore) {
+          mergedQuizzes[quizId] = remoteResult;
+        }
+      }
+    }
+  }
+
+  const notifMap = new Map<string, NotificationItem>();
+  for (const n of remote.notifications || []) {
+    if (n && n.id) notifMap.set(n.id, n);
+  }
+  for (const n of local.notifications || []) {
+    if (n && n.id) {
+      if (!notifMap.has(n.id)) {
+        notifMap.set(n.id, n);
+      } else {
+        const existing = notifMap.get(n.id)!;
+        notifMap.set(n.id, { ...existing, isRead: existing.isRead || n.isRead });
+      }
+    }
+  }
+
+  return {
+    ...local,
+    ...remote,
+    viewedNotes: mergedViewed,
+    unlockedLectures: mergedUnlocked,
+    completedQuizzes: mergedQuizzes,
+    notifications: Array.from(notifMap.values()).slice(0, 50)
+  };
+}
+
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 const STORAGE_DISCIPLINES_KEY = 'medlectures_disciplines_v3';
@@ -213,8 +261,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (saved) {
         const parsed: UserProfile[] = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          // Filter out legacy mock demo accounts (user-alex, user-kate, user-dmitry, etc.)
-          const valid = parsed.filter(a => !a.id.startsWith('user-'));
+          // Filter out legacy mock demo accounts (user-alex, user-kate, user-dmitry)
+          const valid = parsed.filter(a => !LEGACY_MOCKS.has(a.id));
           if (!valid.some(a => a.id === 'guest_device')) {
             return [DEFAULT_GUEST_PROFILE, ...valid];
           }
@@ -311,7 +359,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             const idx = prev.findIndex(a => a.id === data.user.id || (a.email && a.email === data.user.email));
             if (idx >= 0) {
               const updated = [...prev];
-              updated[idx] = { ...updated[idx], ...data.user };
+              updated[idx] = mergeUserProfile(updated[idx], data.user);
               return updated;
             }
             return [data.user, ...prev];
@@ -343,7 +391,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 const idx = prev.findIndex(a => a.id === data.user.id);
                 if (idx >= 0) {
                   const updated = [...prev];
-                  updated[idx] = { ...updated[idx], ...data.user };
+                  updated[idx] = mergeUserProfile(updated[idx], data.user);
                   return updated;
                 }
                 return [data.user, ...prev];
@@ -376,6 +424,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } else if (paymentStatus === 'failed') {
       const cleanUrl = window.location.origin + window.location.pathname;
       window.history.replaceState({}, document.title, cleanUrl);
+      setProfile(prev => ({
+        ...prev,
+        notifications: [
+          {
+            id: `notif-failed-${Date.now()}`,
+            title: 'Оплата не была завершена',
+            message: 'Платёж через Продамус был отменён. Средства не списаны. Вы можете оформить тариф в любое удобное время.',
+            date: formatNotificationDate(),
+            timestamp: Date.now(),
+            isRead: false,
+            type: 'system'
+          },
+          ...(prev.notifications || [])
+        ]
+      }));
     }
   }, [disciplines]);
 
@@ -479,6 +542,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       console.error('Failed to save activeUserId', e);
     }
   }, [activeUserId]);
+
+  // Debounced sync of student learning progress to server backend
+  useEffect(() => {
+    if (!authToken || activeUserId === 'guest_device') return;
+    const currentAcc = accounts.find(a => a.id === activeUserId);
+    if (!currentAcc) return;
+
+    const timer = setTimeout(() => {
+      fetch('/api/auth/sync', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`
+        },
+        body: JSON.stringify({
+          viewedNotes: currentAcc.viewedNotes,
+          completedQuizzes: currentAcc.completedQuizzes,
+          unlockedLectures: currentAcc.unlockedLectures,
+          notifications: currentAcc.notifications
+        })
+      }).catch(err => console.warn('[Sync] Progress sync warning:', err));
+    }, 600);
+
+    return () => clearTimeout(timer);
+  }, [
+    authToken,
+    activeUserId,
+    profile.viewedNotes,
+    profile.completedQuizzes,
+    profile.unlockedLectures,
+    profile.notifications
+  ]);
 
   // Derived objects
   const activeDiscipline = disciplines.find(d => d.id === selectedDisciplineId) || null;
@@ -588,6 +683,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const target = accounts.find(a => a.id === userId);
     if (target) {
       setActiveUserId(userId);
+      if (target.token) {
+        localStorage.setItem('med_auth_token', target.token);
+        setAuthToken(target.token);
+      } else {
+        localStorage.removeItem('med_auth_token');
+        setAuthToken(null);
+      }
     }
   };
 
@@ -599,7 +701,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     group: string;
     email?: string;
   }) => {
-    const newId = `user-${Date.now().toString().slice(-5)}`;
+    const newId = `usr_local_${Date.now().toString().slice(-6)}`;
     // Free tier: unlock first lecture of each discipline
     const initialFreeLectures = disciplines.map(d => `${d.id}-l1`);
 
@@ -659,7 +761,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const idx = prev.findIndex(a => a.id === data.user.id || (a.email && a.email === data.user.email));
           if (idx >= 0) {
             const updated = [...prev];
-            updated[idx] = { ...updated[idx], ...data.user };
+            updated[idx] = mergeUserProfile(updated[idx], data.user);
             return updated;
           }
           return [data.user, ...prev];
@@ -723,7 +825,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const idx = prev.findIndex(a => a.id === data.user.id || (a.telegramId && a.telegramId === data.user.telegramId));
           if (idx >= 0) {
             const updated = [...prev];
-            updated[idx] = { ...updated[idx], ...data.user };
+            updated[idx] = mergeUserProfile(updated[idx], data.user);
             return updated;
           }
           return [data.user, ...prev];
@@ -752,7 +854,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const idx = prev.findIndex(a => a.id === data.user.id || (a.vkId && a.vkId === data.user.vkId));
           if (idx >= 0) {
             const updated = [...prev];
-            updated[idx] = { ...updated[idx], ...data.user };
+            updated[idx] = mergeUserProfile(updated[idx], data.user);
             return updated;
           }
           return [data.user, ...prev];
@@ -798,7 +900,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const idx = prev.findIndex(a => a.id === data.user.id || (a.email && a.email === data.user.email));
           if (idx >= 0) {
             const updated = [...prev];
-            updated[idx] = { ...updated[idx], ...data.user };
+            updated[idx] = mergeUserProfile(updated[idx], data.user);
             return updated;
           }
           return [data.user, ...prev];
@@ -812,9 +914,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  // Handle incoming OAuth callback query/hash on load
+  // Handle incoming OAuth callback query/hash on load (VK & Telegram)
   useEffect(() => {
     if (typeof window === 'undefined') return;
+
+    // 1. VK OAuth Callback via URL search query
     const params = new URLSearchParams(window.location.search);
     const vkCode = params.get('code');
     if (vkCode) {
@@ -822,6 +926,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       window.history.replaceState({}, document.title, cleanUrl);
       loginWithVk({ code: vkCode, redirectUri: cleanUrl });
     }
+
+    // 2. Telegram OAuth Callback via URL hash
+    if (window.location.hash.includes('tgAuthResult=')) {
+      try {
+        const hashMatch = window.location.hash.match(/tgAuthResult=([^&]+)/);
+        if (hashMatch && hashMatch[1]) {
+          const raw = atob(hashMatch[1]);
+          const user = JSON.parse(raw);
+          if (user && user.id) {
+            window.location.hash = '';
+            loginWithTelegram(user);
+          }
+        }
+      } catch (err) {
+        console.warn('Failed to parse tgAuthResult from hash:', err);
+      }
+    }
+
+    // 3. Telegram OAuth message event from popup window
+    const onMessage = (e: MessageEvent) => {
+      if (e.data && typeof e.data === 'string' && e.data.startsWith('{')) {
+        try {
+          const parsed = JSON.parse(e.data);
+          if (parsed && parsed.event === 'auth_result' && parsed.result) {
+            loginWithTelegram(parsed.result);
+          }
+        } catch {}
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
   }, []);
 
   const logoutUser = () => {
@@ -1285,6 +1420,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   };
 
+  const updateExamSection = (disciplineId: string, sectionId: string, updates: Partial<ExamSection>) => {
+    setDisciplines(prev =>
+      prev.map(d => {
+        if (d.id !== disciplineId) return d;
+        return {
+          ...d,
+          examSections: d.examSections.map(s => {
+            if (s.id !== sectionId) return s;
+            return { ...s, ...updates };
+          })
+        };
+      })
+    );
+  };
+
   const deleteExamSection = (disciplineId: string, sectionId: string) => {
     setDisciplines(prev =>
       prev.map(d => {
@@ -1616,6 +1766,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deleteLecture,
         reorderLectures,
         addExamSection,
+        updateExamSection,
         deleteExamSection,
         reorderExamSections,
         generateFinalCourseQuiz,

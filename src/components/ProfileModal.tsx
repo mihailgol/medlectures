@@ -1460,7 +1460,7 @@ export const ProfileModal: React.FC = () => {
               </div>
             )}
 
-            {accounts.filter(a => a.id !== 'guest_device' && !a.id.startsWith('user-')).length > 0 && (
+            {accounts.filter(a => a.id !== 'guest_device' && !['user-alex', 'user-kate', 'user-dmitry'].includes(a.id)).length > 0 && (
               <div className="space-y-3 pt-2 border-t border-neutral-200">
                 <div>
                   <h3 className="font-serif-med text-sm sm:text-base font-bold text-dark">
@@ -1473,7 +1473,7 @@ export const ProfileModal: React.FC = () => {
 
                 <div className="space-y-2.5">
                   {accounts
-                    .filter(a => a.id !== 'guest_device' && !a.id.startsWith('user-'))
+                    .filter(a => a.id !== 'guest_device' && !['user-alex', 'user-kate', 'user-dmitry'].includes(a.id))
                     .map(acc => {
                       const isActive = acc.id === activeUserId;
                       const accIsPro = acc.subscriptionTier === 'premium';

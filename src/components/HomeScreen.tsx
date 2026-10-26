@@ -19,6 +19,7 @@ import {
   Scissors
 } from 'lucide-react';
 import { Discipline } from '../types';
+import { pluralize } from '../utils/pluralize';
 
 export const HomeScreen: React.FC = () => {
   const { disciplines, selectDiscipline, searchQuery, setSearchQuery } = useApp();
@@ -140,7 +141,9 @@ export const HomeScreen: React.FC = () => {
             Дисциплины
           </h2>
           <span className="font-mono-med text-xs sm:text-sm text-neutral-500 font-medium">
-            {disciplines.length} предметов
+            {searchQuery
+              ? `Найдено ${pluralize(displayedDisciplines.length, 'предмет', 'предмета', 'предметов')}`
+              : pluralize(disciplines.length, 'предмет', 'предмета', 'предметов')}
           </span>
         </div>
 

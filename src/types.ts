@@ -152,6 +152,7 @@ export interface UserProfile {
   completedQuizzes: Record<string, QuizAttemptResult>;
   strictLocking: boolean; // if true, lectures unlock sequentially
   notifications?: NotificationItem[];
+  token?: string;
   telegramId?: string | number;
   telegramUsername?: string;
   vkId?: string | number;

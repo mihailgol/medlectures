@@ -28,11 +28,14 @@ export const LectureScreen: React.FC = () => {
     setLectureStep, 
     navigateTo, 
     selectLecture, 
+    selectExamSection,
+    setDisciplineTab,
     submitQuizResult,
     markNoteViewed,
     profile,
     getNextLecture,
-    startFinalCourseTest
+    startFinalCourseTest,
+    startFinalExamTest
   } = useApp();
 
   // Test state
@@ -465,10 +468,19 @@ export const LectureScreen: React.FC = () => {
                   Результат и разбор ошибок, затем переход к следующей лекции.
                 </p>
                 <button
-                  onClick={() => navigateTo('discipline')}
+                  onClick={() => {
+                    if (activeQuizContext === 'examSection' || activeQuizContext === 'finalExam') {
+                      setDisciplineTab('exam');
+                    } else {
+                      setDisciplineTab('lectures');
+                    }
+                    navigateTo('discipline');
+                  }}
                   className="w-full btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark border border-neutral-200 text-xs sm:text-sm font-medium py-2.5 min-h-[44px]"
                 >
-                  К списку лекций
+                  {activeQuizContext === 'examSection' || activeQuizContext === 'finalExam'
+                    ? 'К экзаменационным билетам'
+                    : 'К списку лекций'}
                 </button>
               </div>
             </>
@@ -568,31 +580,60 @@ export const LectureScreen: React.FC = () => {
 
                 {/* Transition to next lecture or final test */}
                 {(() => {
-                  const nextLecture = activeLecture && activeDiscipline ? getNextLecture(activeDiscipline.id, activeLecture.id) : null;
-                  if (testResult?.passed && nextLecture) {
-                    return (
-                      <div className="pt-2">
-                        <button
-                          onClick={() => selectLecture(activeDiscipline!.id, nextLecture.id, 1)}
-                          className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm md:text-base font-semibold flex items-center justify-center gap-2 shadow-sm py-3 sm:py-3.5 min-h-[46px]"
-                        >
-                          <span>Перейти к следующей лекции {nextLecture.order}: {nextLecture.title}</span>
-                          <ArrowRight className="w-4 h-4" />
-                        </button>
-                      </div>
-                    );
-                  } else if (testResult?.passed && activeLecture && activeDiscipline && !nextLecture) {
-                    return (
-                      <div className="pt-2">
-                        <button
-                          onClick={() => startFinalCourseTest(activeDiscipline!.id)}
-                          className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm md:text-base font-semibold flex items-center justify-center gap-2 shadow-sm py-3 sm:py-3.5 min-h-[46px]"
-                        >
-                          <Award className="w-4 h-4" />
-                          <span>Все лекции завершены! Начать итоговый тест курса</span>
-                        </button>
-                      </div>
-                    );
+                  if (activeLecture && activeDiscipline) {
+                    const nextLecture = getNextLecture(activeDiscipline.id, activeLecture.id);
+                    if (testResult?.passed && nextLecture) {
+                      return (
+                        <div className="pt-2">
+                          <button
+                            onClick={() => selectLecture(activeDiscipline!.id, nextLecture.id, 1)}
+                            className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm md:text-base font-semibold flex items-center justify-center gap-2 shadow-sm py-3 sm:py-3.5 min-h-[46px]"
+                          >
+                            <span>Перейти к следующей лекции {nextLecture.order}: {nextLecture.title}</span>
+                            <ArrowRight className="w-4 h-4" />
+                          </button>
+                        </div>
+                      );
+                    } else if (testResult?.passed && !nextLecture) {
+                      return (
+                        <div className="pt-2">
+                          <button
+                            onClick={() => startFinalCourseTest(activeDiscipline!.id)}
+                            className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm md:text-base font-semibold flex items-center justify-center gap-2 shadow-sm py-3 sm:py-3.5 min-h-[46px]"
+                          >
+                            <Award className="w-4 h-4" />
+                            <span>Все лекции завершены! Начать итоговый тест курса</span>
+                          </button>
+                        </div>
+                      );
+                    }
+                  } else if (activeExamSection && activeDiscipline) {
+                    const nextSection = activeDiscipline.examSections.find(s => s.order === activeExamSection.order + 1);
+                    if (testResult?.passed && nextSection) {
+                      return (
+                        <div className="pt-2">
+                          <button
+                            onClick={() => selectExamSection(activeDiscipline!.id, nextSection.id, 1)}
+                            className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm md:text-base font-semibold flex items-center justify-center gap-2 shadow-sm py-3 sm:py-3.5 min-h-[46px]"
+                          >
+                            <span>К следующему билету #{nextSection.order}: {nextSection.title}</span>
+                            <ArrowRight className="w-4 h-4" />
+                          </button>
+                        </div>
+                      );
+                    } else if (testResult?.passed && !nextSection) {
+                      return (
+                        <div className="pt-2">
+                          <button
+                            onClick={() => startFinalExamTest(activeDiscipline!.id)}
+                            className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm md:text-base font-semibold flex items-center justify-center gap-2 shadow-sm py-3 sm:py-3.5 min-h-[46px]"
+                          >
+                            <Award className="w-4 h-4" />
+                            <span>Все экзаменационные разделы сданы! Начать итоговый экзамен</span>
+                          </button>
+                        </div>
+                      );
+                    }
                   }
                   return null;
                 })()}
@@ -600,11 +641,22 @@ export const LectureScreen: React.FC = () => {
                 {/* Bottom Action Buttons */}
                 <div className="grid grid-cols-2 gap-2.5 sm:gap-4 pt-3 border-t border-neutral-100">
                   <button
-                    onClick={() => navigateTo('discipline')}
+                    onClick={() => {
+                      if (activeQuizContext === 'examSection' || activeQuizContext === 'finalExam') {
+                        setDisciplineTab('exam');
+                      } else {
+                        setDisciplineTab('lectures');
+                      }
+                      navigateTo('discipline');
+                    }}
                     className="btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark border border-neutral-200 text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 py-2.5 min-h-[44px]"
                   >
                     <ChevronLeft className="w-4 h-4" />
-                    <span>К списку лекций</span>
+                    <span>
+                      {activeQuizContext === 'examSection' || activeQuizContext === 'finalExam'
+                        ? 'К билетам'
+                        : 'К лекциям'}
+                    </span>
                   </button>
 
                   <button

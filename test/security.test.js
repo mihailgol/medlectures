@@ -13,7 +13,8 @@ import {
   generateAdminToken,
   isValidAdminToken,
   verifyMagicBytes,
-  verifyTelegramAuth
+  verifyTelegramAuth,
+  processedPaymentEvents
 } from '../server/server.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -451,4 +452,79 @@ test('Password Recovery: Request code, validate code expiry/attempts, and set ne
   assert.equal(newLoginRes.status, 200);
   const newLoginData = await newLoginRes.json();
   assert.ok(newLoginData.token);
+});
+
+// 10. VK ID Security: Reject raw userId bypass
+test('VK ID Security: Raw userId authentication is strictly rejected without valid authorization code', async () => {
+  const bypassRes = await fetch(`${baseUrl}/api/auth/vk`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      userId: '777888999',
+      firstName: 'Malicious',
+      lastName: 'Actor'
+    })
+  });
+
+  // Must reject with 400 because code and redirectUri are strictly required
+  assert.equal(bypassRes.status, 400, 'Raw userId bypass without OAuth code must return 400 Bad Request');
+  const bypassData = await bypassRes.json();
+  assert.ok(bypassData.error && bypassData.error.includes('code'), 'Error response must specify code requirement');
+});
+
+// 11. Payment Webhook: Duplicate event delivery rejected even after server restart simulation
+test('Payment Webhook: Duplicate event delivery rejected even after in-memory state is cleared (Server Restart Resilience)', async () => {
+  const secret = 'd92ee3bb0dcdebc189dd610d205b547084b9c63a4ac3d4b9c278ef4616ea88e7';
+  const restartTestOrderId = `order_restart_test_${Date.now()}`;
+  const payload = {
+    order_num: restartTestOrderId,
+    payment_status: 'success',
+    sum: '1790.00',
+    customer_email: 'restart_test@student.med.ru',
+    customer_name: 'Студент Тест Перезапуска'
+  };
+
+  const rawJson = JSON.stringify(payload);
+  const validSign = crypto.createHmac('sha256', secret).update(rawJson, 'utf8').digest('hex');
+
+  // 1. Initial delivery
+  const firstRes = await fetch(`${baseUrl}/api/payments/webhook`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Sign': validSign
+    },
+    body: rawJson
+  });
+  assert.equal(firstRes.status, 200);
+  const firstData = await firstRes.json();
+  assert.equal(firstData.success, true);
+
+  // 2. Simulate server restart by wiping in-memory processedPaymentEvents
+  processedPaymentEvents.clear();
+
+  // 3. Second delivery with identical eventId
+  const secondRes = await fetch(`${baseUrl}/api/payments/webhook`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Sign': validSign
+    },
+    body: rawJson
+  });
+  assert.equal(secondRes.status, 200);
+  const secondData = await secondRes.json();
+  assert.equal(secondData.received, true);
+  assert.ok(
+    secondData.note.includes('already'),
+    'Duplicate event must be acknowledged as already processed even after memory reset'
+  );
+
+  // 4. Verify no double upgrade / payment history duplication in users.json
+  const rawUsers = fs.readFileSync(USERS_PATH, 'utf-8');
+  const users = JSON.parse(rawUsers);
+  const user = users.find(u => u.email === 'restart_test@student.med.ru');
+  assert.ok(user, 'User must exist');
+  const matchingPayments = user.paymentHistory.filter(p => p.orderId === restartTestOrderId);
+  assert.equal(matchingPayments.length, 1, 'Payment history must strictly contain 1 record for this orderId');
 });

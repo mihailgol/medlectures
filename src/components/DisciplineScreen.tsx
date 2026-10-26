@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { Lecture, ExamSection } from '../types';
 import { cleanFileName } from '../utils/cleanFileName';
+import { pluralize } from '../utils/pluralize';
 
 export const DisciplineScreen: React.FC = () => {
   const [showAllLectures, setShowAllLectures] = useState(false);
@@ -346,9 +347,9 @@ export const DisciplineScreen: React.FC = () => {
             <div className="pt-2 flex justify-center">
               <button
                 onClick={() => setShowAllLectures(!showAllLectures)}
-                className="w-full sm:max-w-md bg-transparent hover:bg-neutral-200/50 text-dark border border-dashed border-neutral-400/80 rounded-pill py-3 text-xs sm:text-sm font-mono-med font-medium tracking-wider uppercase transition-colors min-h-[44px] flex items-center justify-center shadow-sm"
+                className="w-full sm:max-w-md bg-transparent hover:bg-neutral-200/50 text-dark border border-dashed border-neutral-400/80 rounded-pill py-3 text-xs sm:text-sm font-mono-med font-medium tracking-wider uppercase transition-colors min-h-[44px] flex items-center justify-center shadow-sm cursor-pointer"
               >
-                {showAllLectures ? 'Свернуть лекции' : `Ещё ${activeDiscipline.lectures.length - 3} лекций`}
+                {showAllLectures ? 'Свернуть лекции' : `Ещё ${pluralize(activeDiscipline.lectures.length - 3, 'лекция', 'лекции', 'лекций')}`}
               </button>
             </div>
           )}
@@ -400,7 +401,7 @@ export const DisciplineScreen: React.FC = () => {
                 Подготовка к экзамену
               </h4>
               <p className="text-xs sm:text-sm text-neutral-500 mt-0.5">
-                {totalExamSections} разделов с материалами билетов и тестами
+                {pluralize(totalExamSections, 'раздел', 'раздела', 'разделов')} с материалами билетов и тестами
               </p>
             </div>
             <button
@@ -598,9 +599,9 @@ export const DisciplineScreen: React.FC = () => {
             <div className="pt-2 flex justify-center">
               <button
                 onClick={() => setShowAllExamSections(!showAllExamSections)}
-                className="w-full sm:max-w-md bg-transparent hover:bg-neutral-200/50 text-dark border border-dashed border-neutral-400/80 rounded-pill py-3 text-xs sm:text-sm font-mono-med font-medium tracking-wider uppercase transition-colors min-h-[44px] flex items-center justify-center shadow-sm"
+                className="w-full sm:max-w-md bg-transparent hover:bg-neutral-200/50 text-dark border border-dashed border-neutral-400/80 rounded-pill py-3 text-xs sm:text-sm font-mono-med font-medium tracking-wider uppercase transition-colors min-h-[44px] flex items-center justify-center shadow-sm cursor-pointer"
               >
-                {showAllExamSections ? 'Свернуть разделы' : `Ещё ${activeDiscipline.examSections.length - 1} разделов`}
+                {showAllExamSections ? 'Свернуть разделы' : `Ещё ${pluralize(activeDiscipline.examSections.length - 1, 'раздел', 'раздела', 'разделов')}`}
               </button>
             </div>
           )}
@@ -652,7 +653,7 @@ export const DisciplineScreen: React.FC = () => {
                 Лекционный курс
               </h4>
               <p className="text-xs sm:text-sm text-neutral-500 mt-0.5">
-                {totalLectures} лекций с подробными конспектами и тестами
+                {pluralize(totalLectures, 'лекция', 'лекции', 'лекций')} с подробными конспектами и тестами
               </p>
             </div>
             <button

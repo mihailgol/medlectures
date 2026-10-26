@@ -69,6 +69,8 @@ if (!fs.existsSync(USERS_FILE)) {
   fs.writeFileSync(USERS_FILE, JSON.stringify(initialAccounts, null, 2), 'utf-8');
 }
 
+const defaultIntroLectures = initialDisciplines.map(d => `${d.id}-l1`);
+
 // Helper for atomic database reads and writes
 function readDatabase(): any[] {
   try {
@@ -246,6 +248,12 @@ export const authLimiter = new InMemoryRateLimiter(
   'Слишком много попыток авторизации. Пожалуйста, повторите через 5 минут.'
 );
 
+export const paymentLimiter = new InMemoryRateLimiter(
+  5 * 60 * 1000,
+  10,
+  'Слишком много запросов на создание счета. Пожалуйста, повторите через 5 минут.'
+);
+
 // --- Password Reset Memory Store ---
 export interface PasswordResetEntry {
   code: string;
@@ -387,11 +395,12 @@ app.use((_req: Request, res: Response, next: NextFunction) => {
   res.setHeader(
     'Content-Security-Policy',
     "default-src 'self'; " +
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval'; " +
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://telegram.org https://vk.com; " +
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
       "font-src 'self' https://fonts.gstatic.com data:; " +
       "img-src 'self' data: https: blob:; " +
-      "connect-src 'self' http://141.133.201.56 https://medlectures.ru http://localhost:* http://127.0.0.1:*; " +
+      "connect-src 'self' http://141.133.201.56 https://medlectures.ru http://localhost:* http://127.0.0.1:* https://api.vk.com https://oauth.vk.com https://oauth.telegram.org; " +
+      "frame-src 'self' https://oauth.telegram.org https://oauth.vk.com https://vk.com; " +
       "frame-ancestors 'self';"
   );
   next();
@@ -624,7 +633,7 @@ app.post('/api/auth/register', authLimiter.middleware(), (req: Request, res: Res
     group: String(group || 'Группа 201').slice(0, 50),
     subscriptionTier: 'free',
     paymentHistory: [],
-    unlockedLectures: [],
+    unlockedLectures: [...defaultIntroLectures],
     viewedNotes: [],
     completedQuizzes: {},
     strictLocking: true,
@@ -841,7 +850,7 @@ app.post('/api/auth/telegram', authLimiter.middleware(), (req: Request, res: Res
       group: 'Группа 201',
       subscriptionTier: 'free',
       paymentHistory: [],
-      unlockedLectures: [],
+      unlockedLectures: [...defaultIntroLectures],
       viewedNotes: [],
       completedQuizzes: {},
       strictLocking: true,
@@ -858,7 +867,7 @@ app.post('/api/auth/telegram', authLimiter.middleware(), (req: Request, res: Res
 
 // 7d. User Authentication: VK ID / VK OAuth
 app.post('/api/auth/vk', authLimiter.middleware(), async (req: Request, res: Response) => {
-  const { code, redirectUri, userId, firstName, lastName, photoUrl, email } = req.body;
+  const { code, redirectUri } = req.body;
 
   if (!VK_APP_ID || !VK_APP_SECRET) {
     res.status(503).json({
@@ -869,46 +878,41 @@ app.post('/api/auth/vk', authLimiter.middleware(), async (req: Request, res: Res
     return;
   }
 
+  if (!code || !redirectUri) {
+    res.status(400).json({ error: 'Для авторизации через VK ID требуются параметры code и redirectUri.' });
+    return;
+  }
+
   try {
     let resolvedVkId: string | null = null;
     let resolvedName = 'Студент VK';
     let resolvedAvatar: string | undefined = undefined;
     let resolvedEmail: string | undefined = undefined;
 
-    // 1. Code flow (OAuth 2.1)
-    if (code && redirectUri) {
-      const tokenUrl = `https://oauth.vk.com/access_token?client_id=${VK_APP_ID}&client_secret=${VK_APP_SECRET}&redirect_uri=${encodeURIComponent(redirectUri)}&code=${code}`;
-      const tokenRes = await fetch(tokenUrl);
-      const tokenData: any = await tokenRes.json();
+    // Code flow (OAuth 2.1 exchange)
+    const tokenUrl = `https://oauth.vk.com/access_token?client_id=${VK_APP_ID}&client_secret=${VK_APP_SECRET}&redirect_uri=${encodeURIComponent(redirectUri)}&code=${code}`;
+    const tokenRes = await fetch(tokenUrl);
+    const tokenData: any = await tokenRes.json();
 
-      if (tokenData.error) {
-        res.status(401).json({ error: tokenData.error_description || 'Ошибка обмена кода VK ID.' });
-        return;
-      }
-
-      resolvedVkId = String(tokenData.user_id);
-      if (tokenData.email) resolvedEmail = tokenData.email;
-
-      // Fetch user profile info
-      try {
-        const userRes = await fetch(`https://api.vk.com/method/users.get?user_ids=${resolvedVkId}&fields=photo_200&access_token=${tokenData.access_token}&v=5.131`);
-        const userData: any = await userRes.json();
-        if (userData.response && userData.response[0]) {
-          const u = userData.response[0];
-          resolvedName = [u.first_name, u.last_name].filter(Boolean).join(' ') || resolvedName;
-          resolvedAvatar = u.photo_200;
-        }
-      } catch (err) {
-        console.warn('VK users.get profile fetch warning:', err);
-      }
-    } else if (userId) {
-      resolvedVkId = String(userId);
-      resolvedName = [firstName, lastName].filter(Boolean).join(' ') || resolvedName;
-      resolvedAvatar = photoUrl;
-      resolvedEmail = email;
-    } else {
-      res.status(400).json({ error: 'Не переданы данные для авторизации VK.' });
+    if (tokenData.error) {
+      res.status(401).json({ error: tokenData.error_description || 'Ошибка обмена кода VK ID.' });
       return;
+    }
+
+    resolvedVkId = String(tokenData.user_id);
+    if (tokenData.email) resolvedEmail = tokenData.email;
+
+    // Fetch user profile info
+    try {
+      const userRes = await fetch(`https://api.vk.com/method/users.get?user_ids=${resolvedVkId}&fields=photo_200&access_token=${tokenData.access_token}&v=5.131`);
+      const userData: any = await userRes.json();
+      if (userData.response && userData.response[0]) {
+        const u = userData.response[0];
+        resolvedName = [u.first_name, u.last_name].filter(Boolean).join(' ') || resolvedName;
+        resolvedAvatar = u.photo_200;
+      }
+    } catch (err) {
+      console.warn('VK users.get profile fetch warning:', err);
     }
 
     if (!resolvedVkId) {
@@ -939,7 +943,7 @@ app.post('/api/auth/vk', authLimiter.middleware(), async (req: Request, res: Res
         group: 'Группа 201',
         subscriptionTier: 'free',
         paymentHistory: [],
-        unlockedLectures: [],
+        unlockedLectures: [...defaultIntroLectures],
         viewedNotes: [],
         completedQuizzes: {},
         strictLocking: true,
@@ -988,7 +992,7 @@ app.post('/api/auth/sync', (req: Request, res: Response) => {
   }
 
   const token = authHeader.split(' ')[1];
-  const { viewedNotes, completedQuizzes, unlockedLectures } = req.body;
+  const { viewedNotes, completedQuizzes, unlockedLectures, notifications } = req.body;
   const users = readUsers();
   const userIndex = users.findIndex(u => u.token === token);
 
@@ -1023,6 +1027,12 @@ app.post('/api/auth/sync', (req: Request, res: Response) => {
     } else {
       user.unlockedLectures = cleanUnlocked;
     }
+  }
+
+  if (Array.isArray(notifications)) {
+    user.notifications = notifications
+      .filter((n: any) => n && typeof n === 'object' && typeof n.id === 'string')
+      .slice(0, 50);
   }
 
   writeUsers(users);
@@ -1077,8 +1087,14 @@ export function verifyProdamusSignature(
 }
 
 // 10. Payment Link Creation via Prodamus Payform
-app.post('/api/payments/create', async (req: Request, res: Response) => {
+app.post('/api/payments/create', paymentLimiter.middleware(), async (req: Request, res: Response) => {
   const { planId, paymentMethod, email, userId } = req.body;
+
+  if (!userId && (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim()))) {
+    res.status(400).json({ error: 'Для оформления доступа укажите корректный email.' });
+    return;
+  }
+
   const plan = paymentPlans.find(p => p.id === planId) || paymentPlans[1];
   const orderId = `med_${Date.now()}_${userId ? String(userId).replace(/[^a-zA-Z0-9_-]/g, '') : 'guest'}_${plan.id}`;
 
@@ -1091,6 +1107,24 @@ app.post('/api/payments/create', async (req: Request, res: Response) => {
 
   const baseUrl = PRODAMUS_PAYFORM_URL.replace(/\/$/, '');
 
+  // Resolve dynamic origin for redirect return URLs (supports local dev & production)
+  const rawOrigin = req.headers.origin || req.headers.referer;
+  let clientOrigin = 'https://medlectures.ru';
+  if (rawOrigin) {
+    try {
+      const parsed = new URL(String(rawOrigin));
+      if (
+        allowedOrigins.includes(parsed.origin) ||
+        /^http:\/\/localhost:\d+$/.test(parsed.origin) ||
+        /^http:\/\/127\.0\.0\.1:\d+$/.test(parsed.origin)
+      ) {
+        clientOrigin = parsed.origin;
+      }
+    } catch {
+      // fallback
+    }
+  }
+
   const queryParams = new URLSearchParams();
   queryParams.set('do', 'link');
   queryParams.set('order_id', orderId);
@@ -1099,8 +1133,8 @@ app.post('/api/payments/create', async (req: Request, res: Response) => {
   queryParams.set('products[0][quantity]', '1');
   if (email) queryParams.set('customer_email', email);
   queryParams.set('customer_extra', customerExtra);
-  queryParams.set('urlSuccess', 'https://medlectures.ru/?payment_status=success');
-  queryParams.set('urlReturn', 'https://medlectures.ru/?payment_status=failed');
+  queryParams.set('urlSuccess', `${clientOrigin}/?payment_status=success`);
+  queryParams.set('urlReturn', `${clientOrigin}/?payment_status=failed`);
   queryParams.set('urlNotification', 'https://medlectures.ru/api/payments/webhook');
 
   // Direct checkout URL fallback
@@ -1135,7 +1169,25 @@ app.post('/api/payments/create', async (req: Request, res: Response) => {
 });
 
 // 11. Payment Webhook handler (Prodamus & Custom Secrets, Idempotent)
-const processedPaymentEvents = new Set<string>();
+export function initProcessedPaymentEvents(): Set<string> {
+  const events = new Set<string>();
+  try {
+    const users = readUsers();
+    for (const u of users) {
+      if (Array.isArray(u.paymentHistory)) {
+        for (const item of u.paymentHistory) {
+          if (item.id) events.add(String(item.id));
+          if (item.orderId) events.add(String(item.orderId));
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Could not seed processed payment events:', err);
+  }
+  return events;
+}
+
+export const processedPaymentEvents = initProcessedPaymentEvents();
 
 app.post('/api/payments/webhook', (req: Request, res: Response) => {
   const reqAny = req as any;
@@ -1177,9 +1229,21 @@ app.post('/api/payments/webhook', (req: Request, res: Response) => {
     event.object?.id ||
     `evt_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
 
-  // Idempotency: Reject already processed events
+  // Idempotency: Reject already processed events in-memory
   if (processedPaymentEvents.has(eventId)) {
     res.json({ received: true, note: 'Event already processed' });
+    return;
+  }
+
+  // Double-check persistent user records in case of server restart
+  const currentUsers = readUsers();
+  const alreadyProcessed = currentUsers.some(u =>
+    Array.isArray(u.paymentHistory) &&
+    u.paymentHistory.some((item: any) => item.orderId === eventId || item.id === eventId)
+  );
+  if (alreadyProcessed) {
+    processedPaymentEvents.add(eventId);
+    res.json({ received: true, note: 'Event already recorded in user payment history' });
     return;
   }
 
@@ -1276,6 +1340,7 @@ app.post('/api/payments/webhook', (req: Request, res: Response) => {
   if (!user.paymentHistory) user.paymentHistory = [];
   user.paymentHistory.push({
     id: `rec_${Date.now()}`,
+    orderId: eventId,
     planId: planId,
     planTitle,
     amount: paidAmount,

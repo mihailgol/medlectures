@@ -23,15 +23,19 @@ export const PaymentModal: React.FC = () => {
     closePaymentModal, 
     upgradeActiveUserToPremium, 
     profile, 
-    selectedPaymentPlan, 
-    openPaymentModal 
+    selectedPaymentPlan 
   } = useApp();
 
   const [selectedPlanId, setSelectedPlanId] = useState<PaymentPlanId>(selectedPaymentPlan || 'year');
   const [paymentMethod, setPaymentMethod] = useState<'sbp' | 'card' | 'tpay'>('sbp');
-  const [cardNumber, setCardNumber] = useState('');
-  const [cardExpiry, setCardExpiry] = useState('');
-  const [cardCvc, setCardCvc] = useState('');
+  
+  // 54-FZ Electronic Receipt Email
+  const initialEmail = profile.email && !profile.email.includes('guest_device') && !profile.email.endsWith('@student.med.ru')
+    ? profile.email
+    : '';
+  const [customerEmail, setCustomerEmail] = useState(initialEmail);
+  const [emailError, setEmailError] = useState<string | null>(null);
+
   const [isProcessing, setIsProcessing] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [lastTxId, setLastTxId] = useState('');
@@ -40,7 +44,17 @@ export const PaymentModal: React.FC = () => {
 
   const activePlan = paymentPlans.find(p => p.id === selectedPlanId) || paymentPlans[1];
 
+  const validateEmail = (val: string): boolean => {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val.trim());
+  };
+
   const handlePay = async () => {
+    const trimmedEmail = customerEmail.trim();
+    if (!validateEmail(trimmedEmail)) {
+      setEmailError('Пожалуйста, укажите корректный email для отправки чека (54-ФЗ).');
+      return;
+    }
+    setEmailError(null);
     setIsProcessing(true);
 
     try {
@@ -50,8 +64,8 @@ export const PaymentModal: React.FC = () => {
         body: JSON.stringify({
           planId: selectedPlanId,
           paymentMethod,
-          email: profile.email,
-          userId: profile.id
+          email: trimmedEmail,
+          userId: profile.id !== 'guest_device' ? profile.id : undefined
         })
       });
       const data = await res.json();
@@ -221,36 +235,17 @@ export const PaymentModal: React.FC = () => {
               {/* SBP View */}
               {paymentMethod === 'sbp' && (
                 <div className="bg-neutral-50 rounded-card p-4 border border-neutral-200 flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
-                  <div className="w-28 h-28 bg-white p-2 rounded-item border border-neutral-300 shadow-sm shrink-0 flex items-center justify-center relative">
-                    <svg viewBox="0 0 100 100" className="w-full h-full text-dark">
-                      <rect x="0" y="0" width="30" height="30" fill="currentColor" />
-                      <rect x="5" y="5" width="20" height="20" fill="white" />
-                      <rect x="10" y="10" width="10" height="10" fill="currentColor" />
-                      
-                      <rect x="70" y="0" width="30" height="30" fill="currentColor" />
-                      <rect x="75" y="5" width="20" height="20" fill="white" />
-                      <rect x="80" y="10" width="10" height="10" fill="currentColor" />
-
-                      <rect x="0" y="70" width="30" height="30" fill="currentColor" />
-                      <rect x="5" y="75" width="20" height="20" fill="white" />
-                      <rect x="10" y="80" width="10" height="10" fill="currentColor" />
-
-                      <rect x="35" y="10" width="10" height="25" fill="currentColor" />
-                      <rect x="50" y="20" width="15" height="10" fill="currentColor" />
-                      <rect x="40" y="45" width="20" height="20" fill="#F05A0A" />
-                      <rect x="70" y="40" width="20" height="10" fill="currentColor" />
-                      <rect x="35" y="70" width="15" height="20" fill="currentColor" />
-                      <rect x="65" y="65" width="25" height="25" fill="currentColor" />
-                    </svg>
+                  <div className="w-16 h-16 sm:w-20 sm:h-20 bg-white p-2 rounded-item border border-neutral-300 shadow-sm shrink-0 flex items-center justify-center relative">
+                    <QrCode className="w-10 h-10 sm:w-12 sm:h-12 text-dark" />
                     <span className="absolute bottom-1 right-1 text-[8px] font-mono font-bold bg-dark text-white px-1 rounded">СБП</span>
                   </div>
 
-                  <div className="space-y-1.5 text-xs text-neutral-600">
+                  <div className="space-y-1 text-xs text-neutral-600">
                     <div className="font-semibold text-dark text-sm flex items-center justify-center sm:justify-start gap-1.5">
-                      <span>Оплата через Систему быстрых платежей</span>
+                      <span>Система быстрых платежей (СБП)</span>
                     </div>
                     <p>
-                      Откройте мобильный банк (Сбер, Т-Банк, ВТБ, Альфа-Банк) и отсканируйте QR-код, либо нажмите кнопку ниже для мгновенной оплаты.
+                      Оплата по QR-коду или кнопке через приложение вашего мобильного банка (Сбер, Т-Банк, ВТБ, Альфа-Банк).
                     </p>
                     <p className="font-mono-med text-[11px] text-green-700 font-medium">
                       ✓ Комиссия 0% · Мгновенное подтверждение
@@ -261,82 +256,68 @@ export const PaymentModal: React.FC = () => {
 
               {/* Card Form */}
               {paymentMethod === 'card' && (
-                <div className="bg-neutral-50 rounded-card p-4 border border-neutral-200 space-y-3">
-                  <div>
-                    <label className="text-[11px] font-mono-med font-semibold text-neutral-500 uppercase block mb-1">
-                      Номер банковской карты:
-                    </label>
-                    <div className="relative">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={19}
-                        value={cardNumber}
-                        onChange={e => {
-                          const digits = e.target.value.replace(/\D/g, '').slice(0, 16);
-                          const formatted = digits.replace(/(\d{4})(?=\d)/g, '$1 ');
-                          setCardNumber(formatted);
-                        }}
-                        placeholder="0000 0000 0000 0000"
-                        className="w-full bg-white rounded-pill px-4 py-2.5 text-xs sm:text-sm font-mono-med text-dark border border-neutral-300 focus:outline-none focus:border-orange min-h-[44px]"
-                      />
-                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-mono-med font-bold text-neutral-400 uppercase">
-                        МИР / VISA
-                      </span>
+                <div className="bg-neutral-50 rounded-card p-4 border border-neutral-200 text-xs text-neutral-600 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-dark font-semibold text-sm">
+                      <CreditCard className="w-4 h-4 text-orange" />
+                      <span>Банковские карты РФ</span>
                     </div>
+                    <span className="text-[10px] font-mono-med font-bold text-neutral-500 bg-white px-2 py-0.5 rounded border border-neutral-200 uppercase">
+                      МИР · Visa · Mastercard
+                    </span>
                   </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="text-[11px] font-mono-med font-semibold text-neutral-500 uppercase block mb-1">
-                        Срок действия:
-                      </label>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={5}
-                        value={cardExpiry}
-                        onChange={e => {
-                          let val = e.target.value.replace(/\D/g, '').slice(0, 4);
-                          if (val.length >= 3) {
-                            val = val.slice(0, 2) + '/' + val.slice(2);
-                          }
-                          setCardExpiry(val);
-                        }}
-                        placeholder="ММ/ГГ"
-                        className="w-full bg-white rounded-pill px-4 py-2.5 text-xs sm:text-sm font-mono-med text-dark border border-neutral-300 focus:outline-none focus:border-orange min-h-[44px]"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-[11px] font-mono-med font-semibold text-neutral-500 uppercase block mb-1">
-                        CVC / CVV:
-                      </label>
-                      <input
-                        type="password"
-                        inputMode="numeric"
-                        maxLength={3}
-                        value={cardCvc}
-                        onChange={e => setCardCvc(e.target.value.replace(/\D/g, '').slice(0, 3))}
-                        placeholder="•••"
-                        className="w-full bg-white rounded-pill px-4 py-2.5 text-xs sm:text-sm font-mono-med text-dark border border-neutral-300 focus:outline-none focus:border-orange min-h-[44px]"
-                      />
-                    </div>
-                  </div>
+                  <p>
+                    Безопасная оплата через защищенный платёжный шлюз Продамус (Payform) по протоколу 3D-Secure.
+                  </p>
+                  <p className="font-mono-med text-[11px] text-green-700 font-medium">
+                    ✓ Любые банки РФ · Без скрытых комиссий · Фискальный чек
+                  </p>
                 </div>
               )}
 
               {/* T-Pay View */}
               {paymentMethod === 'tpay' && (
-                <div className="bg-neutral-50 rounded-card p-4 border border-neutral-200 text-xs text-neutral-600 space-y-2">
+                <div className="bg-neutral-50 rounded-card p-4 border border-neutral-200 text-xs text-neutral-600 space-y-1.5">
                   <div className="flex items-center gap-2 text-dark font-semibold text-sm">
                     <Zap className="w-4 h-4 text-yellow-500 fill-yellow-500" />
-                    <span>Быстрая оплата в 1 клик через T-Pay</span>
+                    <span>Быстрая оплата в 1 клик через T-Pay / SberPay</span>
                   </div>
                   <p>
-                    Безопасная оплата без ввода реквизитов карты. При нажатии «Оплатить» платеж будет мгновенно списан и авторизован банком.
+                    Мгновенное подтверждение в приложении банка без ручного ввода реквизитов карты.
+                  </p>
+                  <p className="font-mono-med text-[11px] text-green-700 font-medium">
+                    ✓ Авторизация в 1 касание · Защита платежа
                   </p>
                 </div>
+              )}
+            </div>
+
+            {/* Email for 54-FZ Receipt */}
+            <div className="space-y-1.5 pt-1">
+              <label className="font-mono-med text-xs font-bold uppercase tracking-wider text-dark flex items-center justify-between">
+                <span>Email для чека (54-ФЗ) и доступа:</span>
+                <span className="text-[10px] text-neutral-400 font-normal lowercase">электронный чек ФНС</span>
+              </label>
+              <div className="relative">
+                <input
+                  type="email"
+                  value={customerEmail}
+                  onChange={e => {
+                    setCustomerEmail(e.target.value);
+                    if (emailError) setEmailError(null);
+                  }}
+                  placeholder="student@example.com"
+                  className={`w-full rounded-pill px-4 py-2.5 text-xs sm:text-sm font-mono-med text-dark border min-h-[44px] transition-all focus:outline-none ${
+                    emailError
+                      ? 'border-red-500 bg-red-50/40 focus:border-red-600'
+                      : 'border-neutral-300 focus:border-orange bg-white'
+                  }`}
+                />
+              </div>
+              {emailError && (
+                <p className="text-[11px] text-red-600 font-medium pl-1">
+                  {emailError}
+                </p>
               )}
             </div>
 
@@ -372,7 +353,7 @@ export const PaymentModal: React.FC = () => {
                 ) : (
                   <>
                     <Lock className="w-4 h-4" />
-                    <span>Оплатить {activePlan.price} ₽</span>
+                    <span>Перейти к оплате {activePlan.price} ₽</span>
                     <ArrowRight className="w-4 h-4 ml-1" />
                   </>
                 )}

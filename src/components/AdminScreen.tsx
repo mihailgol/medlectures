@@ -27,6 +27,7 @@ import {
   EyeOff,
   ShieldCheck,
   Pencil,
+  Edit2,
   X,
   ListOrdered
 } from 'lucide-react';
@@ -43,6 +44,7 @@ export const AdminScreen: React.FC = () => {
     deleteLecture, 
     reorderLectures, 
     addExamSection,
+    updateExamSection,
     deleteExamSection,
     reorderExamSections,
     generateFinalCourseQuiz,
@@ -194,6 +196,18 @@ export const AdminScreen: React.FC = () => {
   const [editUploadedFileName, setEditUploadedFileName] = useState<string | null>(null);
   const [editUploadedFileSize, setEditUploadedFileSize] = useState<string | null>(null);
   const editLectureFileRef = useRef<HTMLInputElement>(null);
+
+  // Edit Exam Section Modal
+  const [showEditExamSectionModal, setShowEditExamSectionModal] = useState(false);
+  const [editingExamSection, setEditingExamSection] = useState<ExamSection | null>(null);
+  const [editExamSectionTitle, setEditExamSectionTitle] = useState('');
+  const [editExamSectionSummary, setEditExamSectionSummary] = useState('');
+  const [editExamSectionFormat, setEditExamSectionFormat] = useState<string>('PDF');
+  const [editExamUploadedFileUrl, setEditExamUploadedFileUrl] = useState<string | null>(null);
+  const [editExamUploadedFileName, setEditExamUploadedFileName] = useState<string | null>(null);
+  const [editExamUploadedFileSize, setEditExamUploadedFileSize] = useState<string | null>(null);
+  const [isEditExamUploading, setIsEditExamUploading] = useState(false);
+  const editExamSectionFileRef = useRef<HTMLInputElement>(null);
 
   const handleCreateDiscipline = (e: React.FormEvent) => {
     e.preventDefault();
@@ -539,6 +553,20 @@ export const AdminScreen: React.FC = () => {
   };
 
   const handleOpenEditQuestion = (q: Question) => {
+    if (manageQuizId) {
+      setTargetQuizId(manageQuizId);
+    } else if (activeDiscipline) {
+      const allQuizzes = [
+        ...activeDiscipline.lectures.map(l => l.quiz),
+        ...activeDiscipline.examSections.map(s => s.quiz),
+        activeDiscipline.finalCourseQuiz,
+        activeDiscipline.finalExamQuiz
+      ];
+      const ownerQuiz = allQuizzes.find(qz => qz?.questions.some(item => item.id === q.id));
+      if (ownerQuiz) {
+        setTargetQuizId(ownerQuiz.id);
+      }
+    }
     setEditingQuestion(q);
     setQuestionText(q.text);
     setQuestionExplanation(q.explanation || '');
@@ -554,6 +582,80 @@ export const AdminScreen: React.FC = () => {
       setSelectedCorrectOptions(q.correctOptionIds);
     }
     setShowAddQuestionModal(true);
+  };
+
+  const handleOpenEditExamSection = (section: ExamSection) => {
+    setEditingExamSection(section);
+    setEditExamSectionTitle(section.title);
+    setEditExamSectionSummary(section.material.summary || '');
+    setEditExamSectionFormat(section.material.format);
+    setEditExamUploadedFileUrl(section.material.url || null);
+    setEditExamUploadedFileName(section.material.name);
+    setEditExamUploadedFileSize(section.material.size);
+    setShowEditExamSectionModal(true);
+  };
+
+  const handleEditExamSectionFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsEditExamUploading(true);
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const adminToken = sessionStorage.getItem('med_admin_token');
+    const headers: Record<string, string> = {};
+    if (adminToken) {
+      headers['Authorization'] = `Bearer ${adminToken}`;
+    }
+
+    try {
+      const res = await fetch('/api/upload', {
+        method: 'POST',
+        headers,
+        body: formData
+      });
+
+      if (!res.ok) {
+        throw new Error('Upload error: status ' + res.status);
+      }
+
+      const data = await res.json();
+      setEditExamUploadedFileUrl(data.url);
+      setEditExamUploadedFileName(data.name);
+      setEditExamUploadedFileSize(data.size);
+      setEditExamSectionFormat(data.format || 'PDF');
+    } catch {
+      setEditExamUploadedFileName(file.name);
+      setEditExamUploadedFileSize(`${(file.size / (1024 * 1024)).toFixed(1)} МБ`);
+      setEditExamUploadedFileUrl(`/materials/${file.name}`);
+    } finally {
+      setIsEditExamUploading(false);
+    }
+  };
+
+  const handleSaveEditExamSection = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeDiscipline || !editingExamSection || !editExamSectionTitle.trim()) return;
+
+    updateExamSection(activeDiscipline.id, editingExamSection.id, {
+      title: editExamSectionTitle.trim(),
+      material: {
+        ...editingExamSection.material,
+        name: editExamUploadedFileName || editingExamSection.material.name,
+        format: (editExamSectionFormat as any) || editingExamSection.material.format,
+        size: editExamUploadedFileSize || editingExamSection.material.size,
+        url: editExamUploadedFileUrl || editingExamSection.material.url,
+        summary: editExamSectionSummary.trim()
+      },
+      quiz: {
+        ...editingExamSection.quiz,
+        title: `Экзаменационный тест: ${editExamSectionTitle.trim()}`
+      }
+    });
+
+    setShowEditExamSectionModal(false);
+    setEditingExamSection(null);
   };
 
   const handleOpenEditLecture = (lecture: Lecture) => {
@@ -1108,6 +1210,15 @@ export const AdminScreen: React.FC = () => {
                     <span>Тест ({section.quiz.questions.length})</span>
                   </button>
 
+                  {/* Edit Section */}
+                  <button
+                    onClick={() => handleOpenEditExamSection(section)}
+                    className="p-1.5 rounded-badge bg-white border border-neutral-200 text-neutral-600 hover:text-dark hover:bg-neutral-100"
+                    title="Редактировать раздел"
+                  >
+                    <Edit2 className="w-3.5 h-3.5" />
+                  </button>
+
                   {/* Delete Section */}
                   <button
                     onClick={() => {
@@ -1533,7 +1644,104 @@ export const AdminScreen: React.FC = () => {
         </div>
       )}
 
-      {/* Modal: Edit Lecture */}
+      {/* Modal: Edit Exam Section */}
+      {showEditExamSectionModal && editingExamSection && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6">
+          <div className="bg-white rounded-card p-6 sm:p-8 w-full max-w-md sm:max-w-lg md:max-w-xl shadow-float space-y-4 max-h-[90vh] overflow-y-auto">
+            <h3 className="font-serif-med text-lg sm:text-xl font-bold text-dark">
+              Редактировать экзаменационный раздел #{editingExamSection.order}
+            </h3>
+            <form onSubmit={handleSaveEditExamSection} className="space-y-3 sm:space-y-4">
+              <div>
+                <label className="text-xs sm:text-sm font-mono-med text-neutral-500 uppercase">Название билета / раздела:</label>
+                <input
+                  type="text"
+                  required
+                  value={editExamSectionTitle}
+                  onChange={e => setEditExamSectionTitle(e.target.value)}
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 sm:p-3 text-xs sm:text-sm text-dark mt-1 focus:border-orange focus:outline-none min-h-[42px]"
+                />
+              </div>
+              <div>
+                <label className="text-xs sm:text-sm font-mono-med text-neutral-500 uppercase">Описание / вопросы билета:</label>
+                <textarea
+                  rows={3}
+                  value={editExamSectionSummary}
+                  onChange={e => setEditExamSectionSummary(e.target.value)}
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 sm:p-3 text-xs sm:text-sm text-dark mt-1 focus:border-orange focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-xs sm:text-sm font-mono-med text-neutral-500 uppercase">Формат материала:</label>
+                <select
+                  value={editExamSectionFormat}
+                  onChange={e => setEditExamSectionFormat(e.target.value as any)}
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-btn p-2.5 sm:p-3 text-xs sm:text-sm text-dark mt-1 focus:border-orange focus:outline-none min-h-[42px]"
+                >
+                  <option value="PDF">PDF</option>
+                  <option value="DOCX">DOCX</option>
+                  <option value="HTML">HTML</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs sm:text-sm font-mono-med text-neutral-500 uppercase">
+                  Файл экзаменационного материала:
+                </label>
+                <div className="mt-1 flex flex-col gap-2">
+                  <input
+                    type="file"
+                    ref={editExamSectionFileRef}
+                    onChange={handleEditExamSectionFileUpload}
+                    accept=".pdf,.docx,.doc,.jpg,.jpeg,.png,.webp,.zip"
+                    className="hidden"
+                  />
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => editExamSectionFileRef.current?.click()}
+                      disabled={isEditExamUploading}
+                      className="btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark text-xs font-mono-med flex items-center gap-1.5 py-2 px-3 border border-neutral-300"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-orange" />
+                      <span>{isEditExamUploading ? 'Загрузка...' : 'Заменить файл на сервере'}</span>
+                    </button>
+                    {editExamUploadedFileName && (
+                      <span className="text-xs text-green-700 font-mono-med bg-green-50 px-2 py-1 rounded border border-green-200 truncate">
+                        ✓ {editExamUploadedFileName} ({editExamUploadedFileSize})
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-neutral-400">
+                    {editExamUploadedFileUrl
+                      ? `Текущий URL файла: ${editExamUploadedFileUrl}`
+                      : `Прикреплен: ${editingExamSection.material.name}`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex gap-2 sm:gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowEditExamSectionModal(false);
+                    setEditingExamSection(null);
+                  }}
+                  className="flex-1 btn-pill bg-neutral-200 text-dark text-xs sm:text-sm font-medium py-2.5 min-h-[44px]"
+                >
+                  Отмена
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 btn-pill bg-orange text-white text-xs sm:text-sm font-semibold py-2.5 min-h-[44px]"
+                >
+                  Сохранить раздел
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
       {showEditLectureModal && editingLecture && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6">
           <div className="bg-white rounded-card p-6 sm:p-8 w-full max-w-md sm:max-w-lg md:max-w-xl shadow-float space-y-4 max-h-[90vh] overflow-y-auto">
