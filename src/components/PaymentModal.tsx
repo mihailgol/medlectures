@@ -40,8 +40,29 @@ export const PaymentModal: React.FC = () => {
 
   const activePlan = paymentPlans.find(p => p.id === selectedPlanId) || paymentPlans[1];
 
-  const handlePay = () => {
+  const handlePay = async () => {
     setIsProcessing(true);
+
+    try {
+      const res = await fetch('/api/payments/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          planId: selectedPlanId,
+          paymentMethod,
+          email: profile.email,
+          userId: profile.id
+        })
+      });
+      const data = await res.json();
+      if (data.success && data.confirmationUrl) {
+        window.location.href = data.confirmationUrl;
+        return;
+      }
+    } catch (err) {
+      console.warn('Prodamus payment redirect failed, using fallback:', err);
+    }
+
     const txId = `TX-${Date.now().toString().slice(-6)}`;
     setLastTxId(txId);
 

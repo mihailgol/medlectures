@@ -325,6 +325,60 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       .catch(() => {});
   }, [authToken]);
 
+  // Handle return from Prodamus checkout (?payment_status=success / ?payment_status=failed)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const paymentStatus = params.get('payment_status');
+    if (paymentStatus === 'success') {
+      const cleanUrl = window.location.origin + window.location.pathname;
+      window.history.replaceState({}, document.title, cleanUrl);
+
+      const token = localStorage.getItem('med_auth_token');
+      if (token) {
+        fetch('/api/auth/me', { headers: { Authorization: `Bearer ${token}` } })
+          .then(r => r.json())
+          .then(data => {
+            if (data.success && data.user) {
+              setAccounts(prev => {
+                const idx = prev.findIndex(a => a.id === data.user.id);
+                if (idx >= 0) {
+                  const updated = [...prev];
+                  updated[idx] = { ...updated[idx], ...data.user };
+                  return updated;
+                }
+                return [data.user, ...prev];
+              });
+            }
+          })
+          .catch(() => {});
+      }
+
+      const allLectureIds = disciplines.flatMap(d => d.lectures.map(l => l.id));
+      setProfile(prev => ({
+        ...prev,
+        subscriptionTier: 'premium',
+        subscriptionPlan: prev.subscriptionPlan || 'year',
+        unlockedLectures: Array.from(new Set([...prev.unlockedLectures, ...allLectureIds])),
+        notifications: [
+          {
+            id: `notif-paid-${Date.now()}`,
+            title: '🎉 Оплата через Продамус прошла успешно!',
+            message: 'Тариф Pro активирован. Открыты все 11 дисциплин, полные конспекты и экзаменационные тесты.',
+            date: formatNotificationDate(),
+            timestamp: Date.now(),
+            isRead: false,
+            type: 'pro',
+            actionLabel: 'К дисциплинам'
+          },
+          ...(prev.notifications || [])
+        ]
+      }));
+    } else if (paymentStatus === 'failed') {
+      const cleanUrl = window.location.origin + window.location.pathname;
+      window.history.replaceState({}, document.title, cleanUrl);
+    }
+  }, [disciplines]);
+
   // Cloud fetch from central backend database on mount & when returning to tab
   useEffect(() => {
     const fetchLatestDisciplines = () => {

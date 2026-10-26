@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { 
   app, 
@@ -226,6 +227,46 @@ test('VULN-02: Payments - Webhook enforces idempotency and handles duplicate del
   assert.equal(res2.status, 200);
   const data2 = await res2.json();
   assert.equal(data2.note, 'Event already processed', 'Duplicate webhook must not double-process');
+});
+
+// 5b. Prodamus Webhook HMAC-SHA256 Signature Verification
+test('Prodamus Payments: Webhook validates HMAC-SHA256 signature and upgrades user', async () => {
+  const secret = process.env.PRODAMUS_SECRET_KEY || 'd92ee3bb0dcdebc189dd610d205b547084b9c63a4ac3d4b9c278ef4616ea88e7';
+  const eventId = `prodamus_test_${Date.now()}`;
+  const payload = {
+    order_num: eventId,
+    payment_status: 'success',
+    sum: '1790.00',
+    customer_email: 'a.smirnov@student.med.ru',
+    customer_extra: JSON.stringify({ userId: 'user-alex', planId: 'year' })
+  };
+
+  const rawJson = JSON.stringify(payload);
+  const validSign = crypto.createHmac('sha256', secret).update(rawJson, 'utf8').digest('hex');
+
+  // 1. Invalid signature should reject with 401
+  const badRes = await fetch(`${baseUrl}/api/payments/webhook`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Sign': 'invalid_signature_hash'
+    },
+    body: rawJson
+  });
+  assert.equal(badRes.status, 401, 'Invalid Prodamus signature must be rejected');
+
+  // 2. Valid signature should accept with 200 and return success
+  const goodRes = await fetch(`${baseUrl}/api/payments/webhook`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Sign': validSign
+    },
+    body: rawJson
+  });
+  assert.equal(goodRes.status, 200, 'Valid Prodamus signature must be accepted');
+  const goodData = await goodRes.json();
+  assert.equal(goodData.success, true);
 });
 
 // 6. VULN-07: HTTP Security Headers

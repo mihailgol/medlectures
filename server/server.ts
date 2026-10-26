@@ -38,6 +38,8 @@ const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
 const TELEGRAM_BOT_USERNAME = process.env.TELEGRAM_BOT_USERNAME || '';
 const VK_APP_ID = process.env.VK_APP_ID || '';
 const VK_APP_SECRET = process.env.VK_APP_SECRET || '';
+const PRODAMUS_PAYFORM_URL = process.env.PRODAMUS_PAYFORM_URL || 'https://medlectures.payform.ru';
+const PRODAMUS_SECRET_KEY = process.env.PRODAMUS_SECRET_KEY || 'd92ee3bb0dcdebc189dd610d205b547084b9c63a4ac3d4b9c278ef4616ea88e7';
 
 // Trust proxy for Nginx reverse-proxy deployment
 app.set('trust proxy', 1);
@@ -395,9 +397,24 @@ app.use((_req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
-// JSON parsers with strict size limits
-app.use(express.json({ limit: '1mb' }));
-app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+// JSON parsers with strict size limits and rawBody retention for webhook signature verification
+app.use(
+  express.json({
+    limit: '2mb',
+    verify: (req: any, _res, buf) => {
+      req.rawBody = buf.toString('utf8');
+    }
+  })
+);
+app.use(
+  express.urlencoded({
+    extended: true,
+    limit: '2mb',
+    verify: (req: any, _res, buf) => {
+      req.rawBody = buf.toString('utf8');
+    }
+  })
+);
 
 // Static uploads serving with hardened sandbox headers
 app.use(
@@ -1013,84 +1030,151 @@ app.post('/api/auth/sync', (req: Request, res: Response) => {
   res.json({ success: true, user: safeUser });
 });
 
-// 10. Payment Intent Creation (YooKassa / Prodamus / SBP)
-app.post('/api/payments/create', (req: Request, res: Response) => {
+// --- Prodamus Webhook Signature Verification ---
+export function verifyProdamusSignature(
+  rawBody: string | undefined,
+  body: any,
+  receivedSign: string | undefined,
+  secretKey: string
+): boolean {
+  if (!receivedSign || !secretKey) return false;
+  const cleanSign = receivedSign.replace(/^Sign:\s*/i, '').trim().toLowerCase();
+
+  // Method 1: Raw body HMAC-SHA256
+  if (rawBody) {
+    const rawHmac = crypto.createHmac('sha256', secretKey).update(rawBody, 'utf8').digest('hex').toLowerCase();
+    if (rawHmac === cleanSign) return true;
+  }
+
+  // Method 2: Recursive key-sorted object HMAC-SHA256
+  if (body && typeof body === 'object') {
+    const sortObject = (obj: any): any => {
+      if (Array.isArray(obj)) return obj.map(sortObject);
+      if (obj && typeof obj === 'object') {
+        const sorted: Record<string, any> = {};
+        Object.keys(obj)
+          .filter(k => k !== 'signature' && k !== 'sign')
+          .sort()
+          .forEach(k => {
+            sorted[k] = sortObject(obj[k]);
+          });
+        return sorted;
+      }
+      return obj;
+    };
+
+    try {
+      const sorted = sortObject(body);
+      const jsonStr = JSON.stringify(sorted);
+      const sortedHmac = crypto.createHmac('sha256', secretKey).update(jsonStr, 'utf8').digest('hex').toLowerCase();
+      if (sortedHmac === cleanSign) return true;
+    } catch {
+      // ignore serialization error
+    }
+  }
+
+  return false;
+}
+
+// 10. Payment Link Creation via Prodamus Payform
+app.post('/api/payments/create', async (req: Request, res: Response) => {
   const { planId, paymentMethod, email, userId } = req.body;
-  const plan = paymentPlans.find(p => p.id === planId) || paymentPlans[0];
-  const paymentId = `pay_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+  const plan = paymentPlans.find(p => p.id === planId) || paymentPlans[1];
+  const orderId = `med_${Date.now()}_${userId ? String(userId).replace(/[^a-zA-Z0-9_-]/g, '') : 'guest'}_${plan.id}`;
 
-  const yooShopId = process.env.YOOKASSA_SHOP_ID;
-  const yooSecret = process.env.YOOKASSA_SECRET_KEY;
+  const customerExtra = JSON.stringify({
+    userId: userId || 'guest_device',
+    planId: plan.id,
+    email: email || '',
+    paymentMethod: paymentMethod || 'prodamus'
+  });
 
-  if (yooShopId && yooSecret) {
-    fetch('https://api.yookassa.ru/v3/payments', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Idempotence-Key': paymentId,
-        Authorization: 'Basic ' + Buffer.from(`${yooShopId}:${yooSecret}`).toString('base64')
-      },
-      body: JSON.stringify({
-        amount: { value: `${plan.price}.00`, currency: 'RUB' },
-        capture: true,
-        confirmation: {
-          type: 'redirect',
-          return_url: `${req.protocol}://${req.get('host')}/?payment_status=success`
-        },
-        description: `Оплата тарифа «${plan.title}» на MedLectures`,
-        metadata: { userId, planId, email }
-      })
-    })
-      .then(r => r.json())
-      .then(yooData => {
-        res.json({
-          success: true,
-          paymentId: yooData.id,
-          confirmationUrl: yooData.confirmation?.confirmation_url || '/?payment_status=success'
-        });
-      })
-      .catch(err => {
-        console.error('YooKassa error, falling back to simulated checkout:', err);
-        res.json({
-          success: true,
-          paymentId,
-          amount: plan.price,
-          confirmationUrl: `/?payment_status=success&payment_id=${paymentId}`
-        });
+  const baseUrl = PRODAMUS_PAYFORM_URL.replace(/\/$/, '');
+
+  const queryParams = new URLSearchParams();
+  queryParams.set('do', 'link');
+  queryParams.set('order_id', orderId);
+  queryParams.set('products[0][name]', `Тариф «${plan.title}» — MedLectures`);
+  queryParams.set('products[0][price]', String(plan.price));
+  queryParams.set('products[0][quantity]', '1');
+  if (email) queryParams.set('customer_email', email);
+  queryParams.set('customer_extra', customerExtra);
+  queryParams.set('urlSuccess', 'https://medlectures.ru/?payment_status=success');
+  queryParams.set('urlReturn', 'https://medlectures.ru/?payment_status=failed');
+  queryParams.set('urlNotification', 'https://medlectures.ru/api/payments/webhook');
+
+  // Direct checkout URL fallback
+  const payParams = new URLSearchParams(queryParams);
+  payParams.set('do', 'pay');
+  const directCheckoutUrl = `${baseUrl}/?${payParams.toString()}`;
+
+  try {
+    const linkApiUrl = `${baseUrl}/?${queryParams.toString()}`;
+    const resp = await fetch(linkApiUrl, { method: 'GET' });
+    const text = (await resp.text()).trim();
+
+    if (resp.ok && text.startsWith('http')) {
+      res.json({
+        success: true,
+        paymentId: orderId,
+        amount: plan.price,
+        confirmationUrl: text
       });
-    return;
+      return;
+    }
+  } catch (err) {
+    console.warn('[Prodamus] Link creation request failed, using direct checkout URL fallback:', err);
   }
 
   res.json({
     success: true,
-    paymentId,
+    paymentId: orderId,
     amount: plan.price,
-    confirmationUrl: `/?payment_status=success&payment_id=${paymentId}`
+    confirmationUrl: directCheckoutUrl
   });
 });
 
-// 11. Payment Webhook handler (Authenticated & Idempotent)
+// 11. Payment Webhook handler (Prodamus & Custom Secrets, Idempotent)
 const processedPaymentEvents = new Set<string>();
 
 app.post('/api/payments/webhook', (req: Request, res: Response) => {
-  // If webhook secret configured, verify authentication header
-  if (PAYMENT_WEBHOOK_SECRET) {
-    const incomingSecret =
-      (req.headers['x-payment-secret'] as string) ||
-      (req.headers['x-webhook-secret'] as string) ||
-      req.headers.authorization?.replace('Bearer ', '');
+  const reqAny = req as any;
+  const rawBody = reqAny.rawBody;
+  const incomingSign =
+    (req.headers['sign'] as string) ||
+    (req.headers['Sign'] as string) ||
+    (req.headers['x-signature'] as string) ||
+    (req.headers['x-sign'] as string);
 
-    if (!incomingSecret || incomingSecret !== PAYMENT_WEBHOOK_SECRET) {
-      res.status(401).json({ error: 'Неверный или отсутствующий секрет платёжного вебхука.' });
-      return;
-    }
+  const incomingSecret =
+    (req.headers['x-payment-secret'] as string) ||
+    (req.headers['x-webhook-secret'] as string) ||
+    req.headers.authorization?.replace('Bearer ', '');
+
+  let isAuthed = false;
+
+  // 1. Verify Prodamus signature
+  if (incomingSign && verifyProdamusSignature(rawBody, req.body, incomingSign, PRODAMUS_SECRET_KEY)) {
+    isAuthed = true;
   }
 
-  const event = req.body;
+  // 2. Verify internal secret (for test suite / manual triggers)
+  if (PAYMENT_WEBHOOK_SECRET && incomingSecret === PAYMENT_WEBHOOK_SECRET) {
+    isAuthed = true;
+  }
+
+  if (!isAuthed && (PRODAMUS_SECRET_KEY || PAYMENT_WEBHOOK_SECRET)) {
+    res.status(401).json({ error: 'Неверная или отсутствующая подпись платёжного вебхука.' });
+    return;
+  }
+
+  const event = req.body || {};
   const eventId =
-    event?.id ||
-    event?.payment_id ||
-    event?.object?.id ||
+    event.order_num ||
+    event.order_id ||
+    event.id ||
+    event.payment_id ||
+    event.object?.id ||
     `evt_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
 
   // Idempotency: Reject already processed events
@@ -1099,19 +1183,71 @@ app.post('/api/payments/webhook', (req: Request, res: Response) => {
     return;
   }
 
-  const metadata = event?.object?.metadata || event?.metadata || req.body;
-  const userId = metadata.userId || metadata.user_id;
-  const rawPlanId = metadata.planId || metadata.plan_id;
-  const allowedPlans = ['semester', 'year', 'lifetime'];
-  const planId = allowedPlans.includes(rawPlanId) ? rawPlanId : 'semester';
-
-  if (!userId) {
-    res.status(400).json({ error: 'Отсутствует идентификатор пользователя (userId).' });
+  // Ignore non-success payment events
+  if (event.payment_status && event.payment_status !== 'success') {
+    res.json({ received: true, note: `Status ${event.payment_status} acknowledged` });
     return;
   }
 
+  // Parse metadata from customer_extra or event
+  let extraData: any = {};
+  if (event.customer_extra) {
+    if (typeof event.customer_extra === 'string') {
+      try {
+        extraData = JSON.parse(event.customer_extra);
+      } catch {
+        extraData = { extraText: event.customer_extra };
+      }
+    } else if (typeof event.customer_extra === 'object') {
+      extraData = event.customer_extra;
+    }
+  }
+
+  const metadata = event.object?.metadata || event.metadata || extraData;
+  const userId = metadata.userId || metadata.user_id || event.userId;
+  const customerEmail = (event.customer_email || metadata.email || '').toLowerCase().trim();
+
+  // Determine planId
+  let planId = metadata.planId || metadata.plan_id;
+  if (!planId) {
+    const sum = Number(event.sum || event.amount || 0);
+    if (sum >= 2500) planId = 'lifetime';
+    else if (sum >= 1500) planId = 'year';
+    else planId = 'semester';
+  }
+  const allowedPlans = ['semester', 'year', 'lifetime'];
+  if (!allowedPlans.includes(planId)) planId = 'year';
+
   const users = readUsers();
-  const user = users.find(u => u.id === userId || (metadata.email && u.email === metadata.email));
+  let user = users.find(u => (userId && u.id === userId) || (customerEmail && u.email && u.email.toLowerCase().trim() === customerEmail));
+
+  // If user not registered yet, create registered student record for this email
+  if (!user && customerEmail) {
+    const newUserId = `user_${Date.now().toString().slice(-6)}`;
+    user = {
+      id: newUserId,
+      name: event.customer_name || customerEmail.split('@')[0],
+      email: customerEmail,
+      university: 'СЗГМУ им. И.И. Мечникова',
+      faculty: 'Лечебное дело',
+      course: 2,
+      group: 'Курс 2',
+      subscriptionTier: 'free',
+      paymentHistory: [],
+      unlockedLectures: initialDisciplines.map(d => `${d.id}-l1`),
+      viewedNotes: [],
+      completedQuizzes: {},
+      strictLocking: false,
+      notifications: []
+    };
+    users.push(user);
+  }
+
+  if (!user && !userId) {
+    res.status(400).json({ error: 'Отсутствует идентификатор пользователя (userId) или email.' });
+    return;
+  }
+
   if (!user) {
     res.status(404).json({ error: 'Пользователь не найден.' });
     return;
@@ -1129,21 +1265,41 @@ app.post('/api/payments/webhook', (req: Request, res: Response) => {
   }
   user.subscriptionExpiresAt = now.toISOString();
 
+  // Unlock all lectures for Pro user
+  const allLectureIds = initialDisciplines.flatMap(d => d.lectures.map(l => l.id));
+  user.unlockedLectures = Array.from(new Set([...(user.unlockedLectures || []), ...allLectureIds]));
+
+  const planTitle = planId === 'year' ? 'Учебный год' : planId === 'lifetime' ? 'Вечный доступ' : 'Семестр';
+  const planPrice = planId === 'year' ? 1790 : planId === 'lifetime' ? 2990 : 890;
+  const paidAmount = Number(event.sum || metadata.amount || planPrice);
+
   if (!user.paymentHistory) user.paymentHistory = [];
   user.paymentHistory.push({
     id: `rec_${Date.now()}`,
     planId: planId,
-    planTitle: planId === 'year' ? 'Учебный год' : planId === 'lifetime' ? 'Вечный доступ' : 'Семестр',
-    amount: metadata.amount || (planId === 'year' ? 1490 : planId === 'lifetime' ? 2490 : 890),
+    planTitle,
+    amount: paidAmount,
     currency: '₽',
     paidAt: new Date().toISOString(),
-    paymentMethod: metadata.paymentMethod || 'СБП (QR-код)',
-    receiptUrl: `/receipts/${Date.now()}.pdf`
+    paymentMethod: event.payment_type ? `Продамус (${event.payment_type})` : 'Продамус (СБП / Карты / T-Pay)',
+    receiptUrl: event.receipt || `/receipts/${Date.now()}.pdf`
+  });
+
+  if (!user.notifications) user.notifications = [];
+  user.notifications.unshift({
+    id: `notif-prodamus-${Date.now()}`,
+    title: `👑 Тариф «${planTitle}» успешно активирован!`,
+    message: `Оплата ${paidAmount} ₽ получена через Продамус. Все 11 дисциплин и экзаменационные тесты открыты до ${now.toLocaleDateString('ru-RU')}.`,
+    date: 'Сегодня',
+    timestamp: Date.now(),
+    isRead: false,
+    type: 'pro',
+    actionLabel: 'К материалам'
   });
 
   writeUsers(users);
   processedPaymentEvents.add(eventId);
-  console.log(`[MedLectures] Upgraded user ${user.email} (${user.id}) to PREMIUM via verified webhook.`);
+  console.log(`[MedLectures] Upgraded user ${user.email} (${user.id}) to PREMIUM via verified Prodamus webhook.`);
 
   res.json({ received: true, success: true });
 });
