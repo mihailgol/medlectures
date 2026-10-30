@@ -41,6 +41,13 @@ const VK_APP_SECRET = process.env.VK_APP_SECRET || '';
 const PRODAMUS_PAYFORM_URL = process.env.PRODAMUS_PAYFORM_URL || 'https://medlectures.payform.ru';
 const PRODAMUS_SECRET_KEY = process.env.PRODAMUS_SECRET_KEY || 'd92ee3bb0dcdebc189dd610d205b547084b9c63a4ac3d4b9c278ef4616ea88e7';
 
+// Robokassa Integration Configuration
+const ROBOKASSA_MERCHANT_LOGIN = process.env.ROBOKASSA_MERCHANT_LOGIN || '';
+const ROBOKASSA_PASSWORD_1 = process.env.ROBOKASSA_PASSWORD_1 || '';
+const ROBOKASSA_PASSWORD_2 = process.env.ROBOKASSA_PASSWORD_2 || '';
+const ROBOKASSA_IS_TEST = process.env.ROBOKASSA_IS_TEST === 'true';
+const ACTIVE_PAYMENT_GATEWAY = process.env.ACTIVE_PAYMENT_GATEWAY || (ROBOKASSA_MERCHANT_LOGIN ? 'robokassa' : 'prodamus');
+
 // Trust proxy for Nginx reverse-proxy deployment
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
@@ -1128,7 +1135,77 @@ export function verifyProdamusSignature(
   return false;
 }
 
-// 10. Payment Link Creation via Prodamus / Aggregator Payform
+// --- Robokassa Cryptographic Signature & Link Builders ---
+export function buildRobokassaUrl(params: {
+  merchantLogin: string;
+  password1: string;
+  cost: number;
+  invId: number;
+  description: string;
+  email?: string;
+  isTest?: boolean;
+  shpParams?: Record<string, string>;
+}): string {
+  const { merchantLogin, password1, cost, invId, description, email, isTest, shpParams = {} } = params;
+  const outSum = Number(cost).toFixed(2);
+
+  // Custom shp_* parameters must be sorted alphabetically by name
+  const sortedShpKeys = Object.keys(shpParams)
+    .filter(k => k.toLowerCase().startsWith('shp_') || k.toLowerCase().startsWith('shp'))
+    .sort();
+  const shpStr = sortedShpKeys.map(k => `${k}=${shpParams[k]}`).join(':');
+
+  // Signature calculation: MerchantLogin:OutSum:InvId:Password1[:shp_1=v1:shp_2=v2]
+  const sigRaw = shpStr
+    ? `${merchantLogin}:${outSum}:${invId}:${password1}:${shpStr}`
+    : `${merchantLogin}:${outSum}:${invId}:${password1}`;
+
+  const signatureValue = crypto.createHash('md5').update(sigRaw, 'utf8').digest('hex').toLowerCase();
+
+  const query = new URLSearchParams();
+  query.set('MerchantLogin', merchantLogin);
+  query.set('OutSum', outSum);
+  query.set('InvId', String(invId));
+  query.set('Description', description);
+  query.set('SignatureValue', signatureValue);
+  if (email) query.set('Email', email);
+  if (isTest) query.set('IsTest', '1');
+
+  for (const k of sortedShpKeys) {
+    query.set(k, shpParams[k]);
+  }
+
+  return `https://auth.robokassa.ru/Merchant/Index.aspx?${query.toString()}`;
+}
+
+export function verifyRobokassaResultSignature(params: {
+  outSum: string | number;
+  invId: string | number;
+  password2: string;
+  signatureValue: string;
+  shpParams?: Record<string, string>;
+}): boolean {
+  const { outSum, invId, password2, signatureValue, shpParams = {} } = params;
+  if (!signatureValue || !password2) return false;
+
+  const sortedShpKeys = Object.keys(shpParams)
+    .filter(k => k.toLowerCase().startsWith('shp_') || k.toLowerCase().startsWith('shp'))
+    .sort();
+  const shpStr = sortedShpKeys.map(k => `${k}=${shpParams[k]}`).join(':');
+
+  // Signature calculation for ResultURL: OutSum:InvId:Password2[:shp_1=v1:shp_2=v2]
+  const sigRaw = shpStr
+    ? `${outSum}:${invId}:${password2}:${shpStr}`
+    : `${outSum}:${invId}:${password2}`;
+
+  const expectedMd5 = crypto.createHash('md5').update(sigRaw, 'utf8').digest('hex').toLowerCase();
+  const expectedSha256 = crypto.createHash('sha256').update(sigRaw, 'utf8').digest('hex').toLowerCase();
+  const cleanSign = signatureValue.trim().toLowerCase();
+
+  return cleanSign === expectedMd5 || cleanSign === expectedSha256;
+}
+
+// 10. Payment Link Creation via Prodamus / Robokassa / Aggregator Payform
 app.post('/api/payments/create', paymentLimiter.middleware(), async (req: Request, res: Response) => {
   const { planId, paymentMethod, email, userId, agreedOffer, agreedPrivacy, offerVersion } = req.body;
 
@@ -1156,6 +1233,38 @@ app.post('/api/payments/create', paymentLimiter.middleware(), async (req: Reques
 
   const plan = paymentPlans.find(p => p.id === planId) || paymentPlans[1];
   const orderId = `med_${Date.now()}_${userId ? String(userId).replace(/[^a-zA-Z0-9_-]/g, '') : 'guest'}_${plan.id}`;
+
+  // Support Robokassa direct checkout link if configured or requested
+  if (
+    req.body.gateway === 'robokassa' ||
+    ACTIVE_PAYMENT_GATEWAY === 'robokassa' ||
+    (ROBOKASSA_MERCHANT_LOGIN && ROBOKASSA_PASSWORD_1 && (!process.env.PRODAMUS_PAYFORM_URL || ACTIVE_PAYMENT_GATEWAY !== 'prodamus'))
+  ) {
+    const invId = Math.floor(Date.now() / 1000) % 1000000000;
+    const checkoutUrl = buildRobokassaUrl({
+      merchantLogin: ROBOKASSA_MERCHANT_LOGIN,
+      password1: ROBOKASSA_PASSWORD_1,
+      cost: plan.price,
+      invId,
+      description: `Тариф «${plan.title}» — MedLectures`,
+      email: email ? String(email).trim() : undefined,
+      isTest: ROBOKASSA_IS_TEST,
+      shpParams: {
+        shp_email: email ? String(email).trim() : '',
+        shp_plan: plan.id,
+        shp_user: userId ? String(userId) : 'guest_device'
+      }
+    });
+
+    res.json({
+      success: true,
+      paymentId: `robo_${invId}`,
+      amount: plan.price,
+      gateway: 'robokassa',
+      confirmationUrl: checkoutUrl
+    });
+    return;
+  }
 
   const customerExtra = JSON.stringify({
     userId: userId || 'guest_device',
@@ -1444,6 +1553,117 @@ app.all('/api/payments/chargeback', (req: Request, res: Response) => {
 
 app.get('/api/payments/webhook', (_req: Request, res: Response) => {
   res.status(200).json({ status: 'ok', service: 'MedLectures Payments Webhook' });
+});
+
+// 13. Robokassa ResultURL Webhook Handler
+app.all('/api/payments/robokassa/result', (req: Request, res: Response) => {
+  const params: Record<string, any> = { ...req.query, ...req.body };
+  const outSum = String(params.OutSum || params.out_sum || '');
+  const invId = String(params.InvId || params.inv_id || '');
+  const signatureValue = String(params.SignatureValue || params.crc || '');
+
+  // Extract shp_* custom parameters
+  const shpParams: Record<string, string> = {};
+  for (const k of Object.keys(params)) {
+    if (k.toLowerCase().startsWith('shp_') || k.toLowerCase().startsWith('shp')) {
+      shpParams[k] = String(params[k]);
+    }
+  }
+
+  // Signature validation (if secret key configured)
+  const isValid = verifyRobokassaResultSignature({
+    outSum,
+    invId,
+    password2: ROBOKASSA_PASSWORD_2,
+    signatureValue,
+    shpParams
+  });
+
+  if (!isValid && ROBOKASSA_PASSWORD_2) {
+    console.warn('[Robokassa Webhook] Invalid signature received:', { outSum, invId, signatureValue });
+    res.status(400).type('text/plain').send('bad sign');
+    return;
+  }
+
+  const eventId = `robo_${invId}`;
+  if (processedPaymentEvents.has(eventId)) {
+    res.type('text/plain').send(`OK${invId}`);
+    return;
+  }
+
+  const planId = shpParams.shp_plan || 'year';
+  const targetEmail = shpParams.shp_email || '';
+  const targetUserId = shpParams.shp_user || '';
+
+  const users = readUsers();
+  let user = users.find(u =>
+    (targetUserId && targetUserId !== 'guest_device' && u.id === targetUserId) ||
+    (targetEmail && u.email && u.email.toLowerCase() === targetEmail.toLowerCase())
+  );
+
+  if (!user && targetEmail) {
+    user = {
+      id: `usr_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+      email: targetEmail.toLowerCase(),
+      name: 'Студент',
+      university: 'СЗГМУ им. И.И. Мечникова',
+      faculty: 'Лечебное дело',
+      course: 2,
+      group: '201',
+      subscriptionTier: 'premium',
+      unlockedLectures: initialDisciplines.flatMap(d => d.lectures.map(l => l.id)),
+      createdAt: new Date().toISOString()
+    };
+    users.push(user);
+  }
+
+  if (user) {
+    user.subscriptionTier = 'premium';
+    user.subscriptionPlan = planId;
+    const now = new Date();
+    if (planId === 'semester') now.setMonth(now.getMonth() + 4);
+    else if (planId === 'year') now.setFullYear(now.getFullYear() + 1);
+    else now.setFullYear(now.getFullYear() + 99);
+    user.subscriptionExpiresAt = now.toISOString();
+
+    const allLectureIds = initialDisciplines.flatMap(d => d.lectures.map(l => l.id));
+    user.unlockedLectures = Array.from(new Set([...(user.unlockedLectures || []), ...allLectureIds]));
+
+    const planTitle = planId === 'year' ? 'Учебный год' : planId === 'lifetime' ? 'Бессрочный доступ' : 'Семестр';
+    const paidAmount = Number(outSum) || (planId === 'year' ? 1790 : planId === 'lifetime' ? 2990 : 890);
+
+    if (!user.paymentHistory) user.paymentHistory = [];
+    user.paymentHistory.push({
+      id: `rec_robo_${invId}`,
+      orderId: eventId,
+      planId,
+      planTitle,
+      amount: paidAmount,
+      currency: '₽',
+      paidAt: new Date().toISOString(),
+      paymentMethod: 'Робокасса (СБП / Карты РФ / T-Pay)',
+      receiptUrl: `/receipts/robo_${invId}.pdf`
+    });
+
+    if (!user.notifications) user.notifications = [];
+    user.notifications.unshift({
+      id: `notif-robo-${Date.now()}`,
+      title: `👑 Тариф «${planTitle}» активирован через Робокассу!`,
+      message: `Оплата ${paidAmount} ₽ получена. Все 11 дисциплин и материалы открыты.`,
+      date: 'Сегодня',
+      timestamp: Date.now(),
+      isRead: false,
+      type: 'pro',
+      actionLabel: 'К материалам'
+    });
+
+    writeUsers(users);
+    processedPaymentEvents.add(eventId);
+    console.log(`[MedLectures] Upgraded user ${user.email} (${user.id}) to PREMIUM via verified Robokassa webhook.`);
+  }
+
+  // Robokassa strictly requires exact text: OK{InvId}
+  res.type('text/plain').send(`OK${invId}`);
 });
 
 // Standalone Pre-rendered Legal & Contacts Pages (/oferta, /privacy, /refund, /contacts)

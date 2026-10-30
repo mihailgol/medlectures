@@ -211,5 +211,67 @@
         "isRead": false
       }
     ]
+  },
+  {
+    "id": "usr_1793373381155_a8c390",
+    "email": "robokassa_student@student.med.ru",
+    "name": "Студент",
+    "university": "СЗГМУ им. И.И. Мечникова",
+    "faculty": "Лечебное дело",
+    "course": 2,
+    "group": "201",
+    "subscriptionTier": "premium",
+    "unlockedLectures": [
+      "chem-l1",
+      "chem-l2",
+      "english-l1",
+      "english-l2",
+      "biology-l1",
+      "biology-l2",
+      "anatomy-l1",
+      "anatomy-l2",
+      "histo-l1",
+      "histo-l2",
+      "bzhd-l1",
+      "bzhd-l2",
+      "physio-l1",
+      "physio-l2",
+      "biochem-l1",
+      "biochem-l2",
+      "microbio-l1",
+      "microbio-l2",
+      "opkh-l1",
+      "opkh-l2",
+      "hygiene-l1",
+      "hygiene-l2"
+    ],
+    "createdAt": "2026-10-30T15:16:21.155Z",
+    "subscriptionPlan": "year",
+    "subscriptionExpiresAt": "2027-10-30T15:16:21.155Z",
+    "paymentHistory": [
+      {
+        "id": "rec_robo_554433",
+        "orderId": "robo_554433",
+        "planId": "year",
+        "planTitle": "Учебный год",
+        "amount": 1790,
+        "currency": "₽",
+        "paidAt": "2026-10-30T15:16:21.155Z",
+        "paymentMethod": "Робокасса (СБП / Карты РФ / T-Pay)",
+        "receiptUrl": "/receipts/robo_554433.pdf"
+      }
+    ],
+    "notifications": [
+      {
+        "id": "notif-robo-1793373381155",
+        "title": "👑 Тариф «Учебный год» активирован через Робокассу!",
+        "message": "Оплата 1790 ₽ получена. Все 11 дисциплин и материалы открыты.",
+        "date": "Сегодня",
+        "timestamp": 1793373381155,
+        "isRead": false,
+        "type": "pro",
+        "actionLabel": "К материалам"
+      }
+    ]
   }
 ]

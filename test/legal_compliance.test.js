@@ -4,7 +4,8 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app } from '../server/server.ts';
+import crypto from 'node:crypto';
+import { app, buildRobokassaUrl, verifyRobokassaResultSignature } from '../server/server.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -133,4 +134,92 @@ test('Legal Compliance: /api/payments/refund and /chargeback return 200 for aggr
   assert.equal(chargebackRes.status, 200);
   const chargebackData = await chargebackRes.json();
   assert.equal(chargebackData.success, true);
+});
+
+test('Robokassa Integration: Link generation and cryptographic signature calculation', () => {
+  const url = buildRobokassaUrl({
+    merchantLogin: 'medlectures',
+    password1: 'pass1_secret',
+    cost: 1790,
+    invId: 1001,
+    description: 'Тариф «Учебный год» — MedLectures',
+    email: 'student@example.com',
+    shpParams: {
+      shp_email: 'student@example.com',
+      shp_plan: 'year',
+      shp_user: 'usr_123'
+    }
+  });
+
+  assert.ok(url.startsWith('https://auth.robokassa.ru/Merchant/Index.aspx?'));
+  const parsed = new URL(url);
+  assert.equal(parsed.searchParams.get('MerchantLogin'), 'medlectures');
+  assert.equal(parsed.searchParams.get('OutSum'), '1790.00');
+  assert.equal(parsed.searchParams.get('InvId'), '1001');
+  assert.equal(parsed.searchParams.get('shp_plan'), 'year');
+
+  // Verify signature math: md5("medlectures:1790.00:1001:pass1_secret:shp_email=student@example.com:shp_plan=year:shp_user=usr_123")
+  const expectedSig = crypto
+    .createHash('md5')
+    .update('medlectures:1790.00:1001:pass1_secret:shp_email=student@example.com:shp_plan=year:shp_user=usr_123')
+    .digest('hex')
+    .toLowerCase();
+  assert.equal(parsed.searchParams.get('SignatureValue'), expectedSig);
+});
+
+test('Robokassa Integration: ResultURL signature verification and OK{InvId} webhook processing', async () => {
+  const invId = 554433;
+  const outSum = '1790.00';
+  const password2 = 'pass2_secret';
+  const shpParams = {
+    shp_email: 'robokassa_student@student.med.ru',
+    shp_plan: 'year',
+    shp_user: 'guest_device'
+  };
+
+  // Expected MD5: OutSum:InvId:Password2:shp_email=...:shp_plan=...:shp_user=...
+  const sortedShp = 'shp_email=robokassa_student@student.med.ru:shp_plan=year:shp_user=guest_device';
+  const validSig = crypto
+    .createHash('md5')
+    .update(`${outSum}:${invId}:${password2}:${sortedShp}`)
+    .digest('hex')
+    .toLowerCase();
+
+  assert.equal(
+    verifyRobokassaResultSignature({
+      outSum,
+      invId,
+      password2,
+      signatureValue: validSig,
+      shpParams
+    }),
+    true
+  );
+
+  assert.equal(
+    verifyRobokassaResultSignature({
+      outSum,
+      invId,
+      password2,
+      signatureValue: 'wrong_sig',
+      shpParams
+    }),
+    false
+  );
+
+  // Send webhook to server endpoint
+  const res = await fetch(`${baseUrl}/api/payments/robokassa/result`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      OutSum: outSum,
+      InvId: String(invId),
+      SignatureValue: validSig,
+      ...shpParams
+    }).toString()
+  });
+
+  assert.equal(res.status, 200);
+  const text = await res.text();
+  assert.equal(text.trim(), `OK${invId}`);
 });

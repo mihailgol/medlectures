@@ -34,5 +34,17 @@
     "ip": "127.0.0.1",
     "userAgent": "node",
     "createdAt": "2026-10-30T14:49:36.045Z"
+  },
+  {
+    "id": "consent_1793373380276_f6ed3a12",
+    "email": "consent_audit_1793373380266@student.med.ru",
+    "planId": "year",
+    "agreedOffer": true,
+    "agreedPrivacy": true,
+    "offerVersion": "29.10.2026",
+    "privacyVersion": "29.10.2026",
+    "ip": "127.0.0.1",
+    "userAgent": "node",
+    "createdAt": "2026-10-30T15:16:20.277Z"
   }
 ]
