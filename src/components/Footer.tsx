@@ -1,5 +1,5 @@
 import React from 'react';
-import { GraduationCap, ShieldCheck, Lock, Mail, Building2, FileText } from 'lucide-react';
+import { GraduationCap, ShieldCheck, Lock, Mail, Building2, FileText, Phone, Send, Clock } from 'lucide-react';
 
 interface FooterProps {
   onOpenLegal: (tab: 'terms' | 'privacy' | 'refund') => void;
@@ -24,8 +24,8 @@ export const Footer: React.FC<FooterProps> = ({ onOpenLegal }) => {
                 PRO PORTAL
               </span>
             </div>
-            <p className="text-xs text-neutral-400 max-w-md">
-              Образовательный портал конспектов, клинических лекций и экзаменационных тестов для студентов медицинских вузов России.
+            <p className="text-xs text-neutral-500 max-w-md">
+              Образовательный портал материалов для самоподготовки: конспекты лекций, тесты и клинические разборы для студентов медицинских вузов.
             </p>
           </div>
 
@@ -40,14 +40,16 @@ export const Footer: React.FC<FooterProps> = ({ onOpenLegal }) => {
               <span className="text-neutral-300">·</span>
               <span className="text-blue-700">СБП</span>
               <span className="text-neutral-300">·</span>
-              <span className="text-indigo-700">VISA</span>
+              <span className="text-indigo-700">Visa</span>
               <span className="text-neutral-300">·</span>
-              <span className="text-amber-700">MasterCard</span>
+              <span className="text-amber-700">Mastercard</span>
+              <span className="text-neutral-300">·</span>
+              <span className="text-neutral-800">T-Pay / SberPay</span>
             </div>
           </div>
         </div>
 
-        {/* Service Provider & Legal Requisites (Требование эквайринга) */}
+        {/* Service Provider & Legal Requisites (Требование эквайринга: реквизиты и контакты без лишних банковских счетов) */}
         <div className="bg-neutral-50/90 rounded-card p-4 sm:p-5 border border-neutral-200/80 text-xs text-neutral-600 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1.5 text-left">
             <div className="flex items-center gap-2 font-semibold text-dark">
@@ -66,62 +68,87 @@ export const Footer: React.FC<FooterProps> = ({ onOpenLegal }) => {
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row md:flex-col items-start md:items-end gap-1.5 text-xs font-mono-med text-neutral-500 shrink-0">
+          <div className="flex flex-col sm:flex-row md:flex-col items-start md:items-end gap-1.5 text-xs font-mono-med text-neutral-600 shrink-0">
             <div className="flex items-center gap-1.5">
               <Mail className="w-3.5 h-3.5 text-orange shrink-0" />
-              <a href="mailto:magamedabasov07@gmail.com" className="hover:text-dark text-neutral-700 font-medium hover:underline">
-                magamedabasov07@gmail.com
+              <a href="mailto:support@medlectures.ru" className="hover:text-dark text-neutral-800 font-medium hover:underline">
+                support@medlectures.ru
               </a>
             </div>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => onOpenLegal('terms')}
-                className="text-orange hover:text-orange-hover underline text-[11px] font-medium cursor-pointer"
-              >
-                Договор оферты и реквизиты →
-              </button>
-              <a
-                href="/materials/public_offer_medlectures.pdf"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-neutral-500 hover:text-dark text-[11px] underline"
-                title="Скачать официальный PDF оферты"
-              >
-                <FileText className="w-3 h-3 text-neutral-400" />
-                <span>Оферта PDF</span>
+            <div className="flex items-center gap-1.5">
+              <Phone className="w-3.5 h-3.5 text-orange shrink-0" />
+              <a href="tel:+79219002488" className="hover:text-dark text-neutral-800 font-medium hover:underline">
+                +7 (921) 900-24-88
               </a>
+            </div>
+            <div className="flex items-center gap-1 text-[11px] text-neutral-400">
+              <Clock className="w-3 h-3 text-neutral-400 shrink-0" />
+              <span>Ежедневно 10:00–20:00 МСК</span>
             </div>
           </div>
         </div>
 
-        {/* Middle Row: Legal Links */}
-        <div className="flex flex-wrap items-center justify-center sm:justify-between gap-4 text-xs">
+        {/* Middle Row: Standalone Legal Links */}
+        <div className="flex flex-wrap items-center justify-between gap-4 text-xs">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2 font-medium">
-            <button
-              onClick={() => onOpenLegal('terms')}
-              className="text-neutral-500 hover:text-orange transition-colors underline-offset-4 hover:underline cursor-pointer"
+            <a
+              href="/oferta"
+              onClick={(e) => {
+                if (!e.metaKey && !e.ctrlKey) {
+                  e.preventDefault();
+                  onOpenLegal('terms');
+                }
+              }}
+              className="text-neutral-600 hover:text-orange transition-colors underline-offset-4 hover:underline"
             >
               Публичная оферта
-            </button>
-            <button
-              onClick={() => onOpenLegal('privacy')}
-              className="text-neutral-500 hover:text-orange transition-colors underline-offset-4 hover:underline cursor-pointer"
+            </a>
+            <a
+              href="/privacy"
+              onClick={(e) => {
+                if (!e.metaKey && !e.ctrlKey) {
+                  e.preventDefault();
+                  onOpenLegal('privacy');
+                }
+              }}
+              className="text-neutral-600 hover:text-orange transition-colors underline-offset-4 hover:underline"
             >
               Политика конфиденциальности (152-ФЗ)
-            </button>
-            <button
-              onClick={() => onOpenLegal('refund')}
-              className="text-neutral-500 hover:text-orange transition-colors underline-offset-4 hover:underline cursor-pointer"
+            </a>
+            <a
+              href="/refund"
+              onClick={(e) => {
+                if (!e.metaKey && !e.ctrlKey) {
+                  e.preventDefault();
+                  onOpenLegal('refund');
+                }
+              }}
+              className="text-neutral-600 hover:text-orange transition-colors underline-offset-4 hover:underline"
             >
               Оплата и правила возврата
-            </button>
+            </a>
+            <a
+              href="/contacts"
+              className="text-neutral-600 hover:text-orange transition-colors underline-offset-4 hover:underline"
+            >
+              О проекте и контакты
+            </a>
+            <a
+              href="/materials/public_offer_medlectures.pdf"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-neutral-400 hover:text-dark text-[11px] underline"
+              title="Скачать PDF оферты"
+            >
+              <FileText className="w-3 h-3 text-neutral-400" />
+              <span>Оферта PDF</span>
+            </a>
           </div>
 
-          <div className="flex items-center gap-2 text-neutral-400 text-xs font-mono-med">
-            <Mail className="w-3.5 h-3.5 text-orange" />
-            <a href="mailto:magamedabasov07@gmail.com" className="hover:text-dark">
-              magamedabasov07@gmail.com
+          <div className="flex items-center gap-2 text-neutral-500 text-xs font-mono-med">
+            <Send className="w-3.5 h-3.5 text-blue-500" />
+            <a href="https://t.me/medlectures_support" target="_blank" rel="noopener noreferrer" className="hover:text-dark">
+              @medlectures_support
             </a>
           </div>
         </div>
@@ -130,7 +157,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenLegal }) => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-neutral-400 pt-2 font-mono-med border-t border-neutral-100">
           <p>© 2026 MedLectures · Самозанятый Абасов М. М. (ИНН 780535095202). Все права защищены.</p>
           <p className="text-[10px] text-neutral-400">
-            Информация на платформе предназначена исключительно для студентов и специалистов медицинского профиля.
+            Материалы портала носят исключительно информационный и самообразовательный характер.
           </p>
         </div>
 

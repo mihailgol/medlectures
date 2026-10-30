@@ -930,7 +930,7 @@ export const ProfileModal: React.FC = () => {
                   </div>
                   <div className="flex items-center gap-2">
                     <Check className="w-3.5 h-3.5 text-green-600" />
-                    <span>Скачивание всех официальных PDF/HTML конспектов</span>
+                    <span>Скачивание структурированных PDF/HTML конспектов</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <Check className="w-3.5 h-3.5 text-green-600" />

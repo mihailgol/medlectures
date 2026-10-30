@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Оплата и возврат средств — MedLectures</title>
+  <meta name="description" content="Условия оплаты, безопасность онлайн-платежей, гарантии и порядок возврата денежных средств на образовательном портале MedLectures. Редакция от 29 октября 2026 года.">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #FAF8F5;
+      --card: #FFFFFF;
+      --dark: #1B1B1B;
+      --orange: #E65100;
+      --orange-hover: #BF4300;
+      --border: #E5E0D8;
+      --text: #2D2D2D;
+      --muted: #666666;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      padding: 24px 16px;
+    }
+    .container {
+      max-width: 820px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 36px 32px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.03);
+    }
+    @media (max-width: 640px) {
+      body { padding: 12px 8px; }
+      .container { padding: 24px 18px; border-radius: 16px; }
+    }
+    .nav-back {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--orange);
+      text-decoration: none;
+      margin-bottom: 24px;
+    }
+    .nav-back:hover { text-decoration: underline; color: var(--orange-hover); }
+    h1 {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--dark);
+      margin-bottom: 8px;
+      line-height: 1.3;
+    }
+    .version-meta {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(230, 81, 0, 0.08);
+      color: var(--orange);
+      font-weight: 600;
+      font-size: 11px;
+      padding: 3px 10px;
+      border-radius: 20px;
+    }
+    .security-banner {
+      background: #F0FDF4;
+      border: 1px solid #BBF7D0;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 24px;
+      color: #166534;
+      font-size: 13px;
+    }
+    h2 {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--dark);
+      margin-top: 28px;
+      margin-bottom: 12px;
+      padding-bottom: 4px;
+      border-bottom: 1px solid #F0ECE4;
+    }
+    p { font-size: 14px; margin-bottom: 12px; }
+    ul { font-size: 14px; margin: 0 0 16px 20px; }
+    li { margin-bottom: 6px; }
+    .methods-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin: 16px 0;
+    }
+    .method-card {
+      background: #F8F9FA;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .method-card h3 {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--dark);
+      margin-bottom: 6px;
+    }
+    .method-card p {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 0;
+    }
+    .timeline-box {
+      background: #FFFBEB;
+      border: 1px solid #FDE68A;
+      border-radius: 12px;
+      padding: 16px;
+      margin: 16px 0;
+      font-size: 13px;
+      color: #92400E;
+    }
+    .requisites-box {
+      background: #F8F9FA;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-top: 20px;
+      font-size: 13px;
+    }
+    .requisites-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 10px;
+    }
+    @media (max-width: 600px) {
+      .requisites-grid { grid-template-columns: 1fr; }
+    }
+    .req-item strong { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; }
+    .req-item span { font-weight: 600; color: var(--dark); }
+    .footer-actions {
+      margin-top: 36px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    a { color: var(--orange); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <a href="/" class="nav-back">← Вернуться на главную страницу</a>
+
+    <h1>Условия оплаты, безопасность платежей и правила возврата средств</h1>
+    <div class="version-meta">
+      <span><strong>Редакция:</strong> 29 октября 2026 года</span>
+      <span class="badge">Соответствие 54-ФЗ и ЗоЗПП РФ</span>
+    </div>
+
+    <div class="security-banner">
+      <strong>Безопасность онлайн-платежей:</strong>
+      <p style="margin-top: 4px; margin-bottom: 0;">
+        Все платежи на портале MedLectures осуществляются через сертифицированный шлюз платежного агрегатора с использованием криптографического протокола TLS 1.3 и технологии 3D-Secure. Данные вашей банковской карты не передаются на наш сайт и не сохраняются на серверах.
+      </p>
+    </div>
+
+    <h2>1. Способы оплаты</h2>
+    <p>Мы принимаем оплату следующими официально подключенными способами без дополнительных скрытых комиссий:</p>
+    <div class="methods-grid">
+      <div class="method-card">
+        <h3>Система быстрых платежей (СБП)</h3>
+        <p>Мгновенная оплата по динамическому QR-коду или кнопке приложения любого российского банка (Сбер, Т-Банк, ВТБ, Альфа-Банк). Комиссия 0%.</p>
+      </div>
+      <div class="method-card">
+        <h3>Банковские карты РФ</h3>
+        <p>Карты национальной платежной системы МИР, а также Visa и Mastercard, выпущенные российскими банками. Авторизация по 3D-Secure.</p>
+      </div>
+      <div class="method-card">
+        <h3>T-Pay / SberPay</h3>
+        <p>Быстрая оплата в одно касание через мобильные приложения банков без ручного ввода реквизитов карты.</p>
+      </div>
+    </div>
+
+    <h2>2. Порядок предоставления доступа и кассовые чеки (54-ФЗ)</h2>
+    <p>
+      2.1. Доступ к учебным материалам и функционалу портала открывается <strong>мгновенно и автоматически</strong> в личном кабинете сразу после успешного подтверждения транзакции банком.
+    </p>
+    <p>
+      2.2. В соответствии с Федеральным законом № 54-ФЗ «О применении контрольно-кассовой техники» электронный кассовый чек с фискальным признаком направляется на адрес электронной почты Заказчика, указанный при оформлении оплаты.
+    </p>
+
+    <h2>3. Гарантии и правила возврата денежных средств</h2>
+    <p>
+      3.1. В соответствии со статьей 32 Закона РФ «О защите прав потребителей», Заказчик вправе отказаться от исполнения договора об оказании услуг в течение <strong>14 (четырнадцати) календарных дней</strong> с даты оплаты.
+    </p>
+    <p>
+      3.2. Чтобы оформить возврат, отправьте письмо в свободной форме на адрес электронной почты службы поддержки: <a href="mailto:support@medlectures.ru">support@medlectures.ru</a>. В письме укажите:
+    </p>
+    <ul>
+      <li>Фамилию, имя и отчество Заказчика;</li>
+      <li>Адрес электронной почты, на который оформлен аккаунт;</li>
+      <li>Номер платежной транзакции или дату и сумму платежа;</li>
+      <li>Причину возврата (по желанию).</li>
+    </ul>
+
+    <div class="timeline-box">
+      <strong>Сроки рассмотрения и выплаты:</strong>
+      <ul style="margin: 6px 0 0 16px;">
+        <li>Срок рассмотрения заявления на возврат — <strong>до 3 (трех) рабочих дней</strong> с момента получения обращения.</li>
+        <li>Возврат денежных средств осуществляется тем же способом, которым была совершена оплата (на банковскую карту или счет СБП Заказчика), в срок <strong>от 1 до 5 рабочих дней</strong> после одобрения.</li>
+      </ul>
+    </div>
+
+    <h2>4. Реквизиты получателя платежей и контакты</h2>
+    <div class="requisites-box">
+      <div class="requisites-grid">
+        <div class="req-item">
+          <strong>Получатель платежей:</strong>
+          <span>Самозанятый Абасов Магамед Мамедалиевич</span>
+        </div>
+        <div class="req-item">
+          <strong>ИНН:</strong>
+          <span>780535095202</span>
+        </div>
+        <div class="req-item">
+          <strong>Место нахождения:</strong>
+          <span>198515, Россия, г. Санкт-Петербург, ул. Васенко, д. 12</span>
+        </div>
+        <div class="req-item">
+          <strong>Банковские реквизиты:</strong>
+          <span>Предоставляются по запросу на support@medlectures.ru</span>
+        </div>
+        <div class="req-item">
+          <strong>Служба поддержки:</strong>
+          <span><a href="mailto:support@medlectures.ru">support@medlectures.ru</a></span>
+        </div>
+        <div class="req-item">
+          <strong>Телефон поддержки:</strong>
+          <span><a href="tel:+79219002488">+7 (921) 900-24-88</a></span>
+        </div>
+        <div class="req-item">
+          <strong>Часы работы:</strong>
+          <span>Ежедневно 10:00–20:00 МСК (ответ до 2 часов)</span>
+        </div>
+        <div class="req-item">
+          <strong>Telegram поддержки:</strong>
+          <span><a href="https://t.me/medlectures_support" target="_blank" rel="noopener noreferrer">@medlectures_support</a></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer-actions">
+      <a href="/" class="nav-back" style="margin-bottom: 0;">← На главную</a>
+      <a href="/oferta" style="font-size: 13px; font-weight: 600;">Читать публичную оферту →</a>
+    </div>
+  </div>
+</body>
+</html>

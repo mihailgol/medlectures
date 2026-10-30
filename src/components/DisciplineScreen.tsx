@@ -144,7 +144,7 @@ export const DisciplineScreen: React.FC = () => {
         url: data.url,
         size: data.size,
         format: data.format || 'PDF',
-        summary: `Официальные экзаменационные билеты и программа кафедры (${data.format || 'PDF'})`
+        summary: `Экзаменационные билеты и методическая программа (${data.format || 'PDF'})`
       });
 
       setExamUploadSuccess(`Файл «${file.name}» успешно загружен и прикреплен к экзамену!`);
@@ -431,7 +431,7 @@ export const DisciplineScreen: React.FC = () => {
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2">
                   <span className="font-mono-med text-[10px] sm:text-[11px] font-bold text-orange uppercase tracking-wider bg-orange/20 px-2.5 py-0.5 rounded-pill border border-orange/30">
-                    Экзаменационный файл кафедры
+                    Экзаменационные материалы
                   </span>
                   <span className="text-neutral-400 text-xs font-mono-med">
                     {activeDiscipline.academicDepartment}
@@ -441,7 +441,7 @@ export const DisciplineScreen: React.FC = () => {
                   Экзаменационные билеты, вопросы и ситуационные задачи
                 </h3>
                 <p className="text-xs text-neutral-300 max-w-2xl leading-relaxed">
-                  Официальный перечень вопросов, клинических ситуационных задач и методических указаний для сдачи экзамена по дисциплине «{activeDiscipline.title}».
+                  Перечень вопросов, клинических ситуационных задач и методических указаний для самоподготовки к сдаче экзамена по дисциплине «{activeDiscipline.title}».
                 </p>
                 {activeDiscipline.examMaterial && (
                   <div className="flex items-center gap-2 pt-1 font-mono-med text-xs text-neutral-300">

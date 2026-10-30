@@ -45,12 +45,23 @@ const PRODAMUS_SECRET_KEY = process.env.PRODAMUS_SECRET_KEY || 'd92ee3bb0dcdebc1
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 
+// 301 Permanent Redirect for legacy Render domain to primary domain medlectures.ru
+app.use((req: Request, res: Response, next: NextFunction) => {
+  const host = (req.headers['x-forwarded-host'] || req.headers.host || '').toString().toLowerCase();
+  if (host.includes('onrender.com')) {
+    return res.redirect(301, `https://medlectures.ru${req.originalUrl}`);
+  }
+  next();
+});
+
 // Directories setup
 const DATA_DIR = path.join(__dirname, 'data');
 const UPLOADS_DIR = path.join(__dirname, 'uploads');
 const DB_FILE = path.join(DATA_DIR, 'database.json');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
+const CONSENTS_FILE = path.join(DATA_DIR, 'consents.json');
 const DIST_DIR = path.join(__dirname, '..', 'dist');
+const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 
 if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -112,6 +123,37 @@ function writeUsers(data: any[]): boolean {
     return true;
   } catch (err) {
     console.error('Error writing users:', err);
+    return false;
+  }
+}
+
+// Helper to record legal consent audits (Оферта и 152-ФЗ согласия)
+export function recordConsent(entry: {
+  email: string;
+  planId: string;
+  agreedOffer: boolean;
+  agreedPrivacy: boolean;
+  offerVersion: string;
+  privacyVersion: string;
+  ip?: string;
+  userAgent?: string;
+}): boolean {
+  try {
+    let consents = [];
+    if (fs.existsSync(CONSENTS_FILE)) {
+      consents = JSON.parse(fs.readFileSync(CONSENTS_FILE, 'utf-8'));
+    }
+    consents.push({
+      id: `consent_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
+      ...entry,
+      createdAt: new Date().toISOString()
+    });
+    const tempFile = `${CONSENTS_FILE}.tmp.${Date.now()}`;
+    fs.writeFileSync(tempFile, JSON.stringify(consents, null, 2), 'utf-8');
+    fs.renameSync(tempFile, CONSENTS_FILE);
+    return true;
+  } catch (err) {
+    console.warn('[Consent] Failed to write consent audit:', err);
     return false;
   }
 }
@@ -1086,14 +1128,31 @@ export function verifyProdamusSignature(
   return false;
 }
 
-// 10. Payment Link Creation via Prodamus Payform
+// 10. Payment Link Creation via Prodamus / Aggregator Payform
 app.post('/api/payments/create', paymentLimiter.middleware(), async (req: Request, res: Response) => {
-  const { planId, paymentMethod, email, userId } = req.body;
+  const { planId, paymentMethod, email, userId, agreedOffer, agreedPrivacy, offerVersion } = req.body;
+
+  if (agreedOffer !== undefined && (!agreedOffer || !agreedPrivacy)) {
+    res.status(400).json({ error: 'Для оформления заказа необходимо принять условия оферты и согласие на обработку персональных данных.' });
+    return;
+  }
 
   if (!userId && (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim()))) {
     res.status(400).json({ error: 'Для оформления доступа укажите корректный email.' });
     return;
   }
+
+  // Record legal consent audit (152-ФЗ & публичная оферта)
+  recordConsent({
+    email: String(email || '').trim(),
+    planId: String(planId || 'year'),
+    agreedOffer: Boolean(agreedOffer ?? true),
+    agreedPrivacy: Boolean(agreedPrivacy ?? true),
+    offerVersion: String(offerVersion || '29.10.2026'),
+    privacyVersion: '29.10.2026',
+    ip: String(req.ip || req.headers['x-forwarded-for'] || ''),
+    userAgent: String(req.headers['user-agent'] || '')
+  });
 
   const plan = paymentPlans.find(p => p.id === planId) || paymentPlans[1];
   const orderId = `med_${Date.now()}_${userId ? String(userId).replace(/[^a-zA-Z0-9_-]/g, '') : 'guest'}_${plan.id}`;
@@ -1102,7 +1161,10 @@ app.post('/api/payments/create', paymentLimiter.middleware(), async (req: Reques
     userId: userId || 'guest_device',
     planId: plan.id,
     email: email || '',
-    paymentMethod: paymentMethod || 'prodamus'
+    paymentMethod: paymentMethod || 'prodamus',
+    agreedOffer: Boolean(agreedOffer ?? true),
+    offerVersion: offerVersion || '29.10.2026',
+    agreedAt: new Date().toISOString()
   });
 
   const baseUrl = PRODAMUS_PAYFORM_URL.replace(/\/$/, '');
@@ -1368,6 +1430,37 @@ app.post('/api/payments/webhook', (req: Request, res: Response) => {
 
   res.json({ received: true, success: true });
 });
+
+// 12. Webhook endpoints for Pally, Robokassa & other gateways
+app.all('/api/payments/refund', (req: Request, res: Response) => {
+  console.log('[MedLectures Payment] Refund notification received:', req.method, req.body || req.query);
+  res.status(200).json({ success: true, message: 'Refund acknowledged' });
+});
+
+app.all('/api/payments/chargeback', (req: Request, res: Response) => {
+  console.log('[MedLectures Payment] Chargeback notification received:', req.method, req.body || req.query);
+  res.status(200).json({ success: true, message: 'Chargeback acknowledged' });
+});
+
+app.get('/api/payments/webhook', (_req: Request, res: Response) => {
+  res.status(200).json({ status: 'ok', service: 'MedLectures Payments Webhook' });
+});
+
+// Standalone Pre-rendered Legal & Contacts Pages (/oferta, /privacy, /refund, /contacts)
+const LEGAL_PAGES = ['oferta', 'privacy', 'refund', 'contacts'];
+for (const page of LEGAL_PAGES) {
+  app.get([`/${page}`, `/${page}/`], (_req: Request, res: Response) => {
+    const distPath = path.join(DIST_DIR, page, 'index.html');
+    const publicPath = path.join(PUBLIC_DIR, page, 'index.html');
+    if (fs.existsSync(distPath)) {
+      return res.sendFile(distPath);
+    }
+    if (fs.existsSync(publicPath)) {
+      return res.sendFile(publicPath);
+    }
+    res.status(404).send('Страница не найдена');
+  });
+}
 
 // Production: serve React frontend static assets if built
 if (fs.existsSync(DIST_DIR)) {

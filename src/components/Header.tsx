@@ -180,17 +180,20 @@ export const Header: React.FC = () => {
           Материалы
         </button>
 
-        <button
-          onClick={() => navigateTo('admin')}
-          className={`btn-pill text-xs sm:text-sm font-medium transition-all ml-auto px-4 sm:px-5 py-2.5 min-h-[44px] shrink-0 ${
-            currentView === 'admin'
-              ? 'bg-orange text-white shadow-sm'
-              : 'bg-neutral-800 text-neutral-300 hover:text-white hover:bg-neutral-700'
-          }`}
-        >
-          <Settings className="w-3.5 h-3.5 mr-1.5" />
-          Админка
-        </button>
+        {/* Админка: скрыта для обычных пользователей и гостей (требование эквайринга) */}
+        {(currentView === 'admin' || (typeof window !== 'undefined' && Boolean(sessionStorage.getItem('med_admin_token')))) && (
+          <button
+            onClick={() => navigateTo('admin')}
+            className={`btn-pill text-xs sm:text-sm font-medium transition-all ml-auto px-4 sm:px-5 py-2.5 min-h-[44px] shrink-0 ${
+              currentView === 'admin'
+                ? 'bg-orange text-white shadow-sm'
+                : 'bg-neutral-800 text-neutral-300 hover:text-white hover:bg-neutral-700'
+            }`}
+          >
+            <Settings className="w-3.5 h-3.5 mr-1.5" />
+            Админка
+          </button>
+        )}
       </nav>
     </header>
   );

@@ -36,6 +36,10 @@ export const PaymentModal: React.FC = () => {
   const [customerEmail, setCustomerEmail] = useState(initialEmail);
   const [emailError, setEmailError] = useState<string | null>(null);
 
+  // Mandatory consents per payment aggregator requirements (unchecked by default)
+  const [agreedOffer, setAgreedOffer] = useState(false);
+  const [agreedPrivacy, setAgreedPrivacy] = useState(false);
+
   const [isProcessing, setIsProcessing] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [lastTxId, setLastTxId] = useState('');
@@ -54,6 +58,10 @@ export const PaymentModal: React.FC = () => {
       setEmailError('Пожалуйста, укажите корректный email для отправки чека (54-ФЗ).');
       return;
     }
+    if (!agreedOffer || !agreedPrivacy) {
+      setEmailError('Для оплаты необходимо принять условия оферты и согласие на обработку данных.');
+      return;
+    }
     setEmailError(null);
     setIsProcessing(true);
 
@@ -65,7 +73,11 @@ export const PaymentModal: React.FC = () => {
           planId: selectedPlanId,
           paymentMethod,
           email: trimmedEmail,
-          userId: profile.id !== 'guest_device' ? profile.id : undefined
+          userId: profile.id !== 'guest_device' ? profile.id : undefined,
+          agreedOffer: true,
+          agreedPrivacy: true,
+          agreedAt: new Date().toISOString(),
+          offerVersion: '29.10.2026'
         })
       });
       const data = await res.json();
@@ -125,9 +137,9 @@ export const PaymentModal: React.FC = () => {
           </div>
 
           <div className="mt-4 pt-3 border-t border-neutral-800 flex items-center justify-between text-[11px] sm:text-xs text-neutral-400">
-            <span>Аккаунт для активации:</span>
+            <span>Доступ будет привязан к email:</span>
             <span className="font-semibold text-white bg-[#262626] px-2.5 py-1 rounded-pill border border-neutral-700">
-              {profile.name} ({profile.faculty})
+              {customerEmail || profile.email || 'Укажите email ниже'}
             </span>
           </div>
         </div>
@@ -154,17 +166,11 @@ export const PaymentModal: React.FC = () => {
                           : 'border-neutral-200 hover:border-neutral-300 bg-white'
                       }`}
                     >
-                      {plan.badge && (
-                        <span className="absolute -top-2.5 left-3 bg-orange text-white text-[9px] sm:text-[10px] font-mono-med font-bold px-2 py-0.5 rounded-pill shadow-xs">
-                          {plan.badge}
-                        </span>
-                      )}
-
                       <div>
                         <h4 className="font-bold text-xs sm:text-sm text-dark leading-snug">
                           {plan.title}
                         </h4>
-                        <p className="text-[11px] text-neutral-500 mt-1 line-clamp-2 leading-relaxed">
+                        <p className="text-[11px] text-neutral-500 mt-1 leading-relaxed">
                           {plan.description}
                         </p>
                       </div>
@@ -173,11 +179,6 @@ export const PaymentModal: React.FC = () => {
                         <span className="font-mono-med text-lg sm:text-xl font-bold text-dark">
                           {plan.price} ₽
                         </span>
-                        {plan.oldPrice && (
-                          <span className="text-[11px] text-neutral-400 line-through">
-                            {plan.oldPrice} ₽
-                          </span>
-                        )}
                       </div>
                     </div>
                   );
@@ -333,8 +334,61 @@ export const PaymentModal: React.FC = () => {
               </div>
               <div className="flex items-center gap-2 text-dark font-medium">
                 <Check className="w-3.5 h-3.5 text-green-600 shrink-0" />
-                <span>Скачивание структурированных PDF/HTML конспектов кафедры</span>
+                <span>Скачивание структурированных PDF/HTML конспектов портала</span>
               </div>
+            </div>
+
+            {/* Mandatory Consents per payment aggregator rules */}
+            <div className="space-y-2 pt-2 border-t border-neutral-200/60 text-xs text-neutral-600">
+              <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={agreedOffer}
+                  onChange={e => setAgreedOffer(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 rounded text-orange focus:ring-orange border-neutral-300 cursor-pointer shrink-0"
+                />
+                <span className="leading-snug">
+                  Я принимаю условия{' '}
+                  <a
+                    href="/oferta"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-orange hover:text-orange-hover underline font-medium"
+                  >
+                    публичной оферты
+                  </a>{' '}
+                  и{' '}
+                  <a
+                    href="/refund"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-orange hover:text-orange-hover underline font-medium"
+                  >
+                    правил возврата
+                  </a>
+                </span>
+              </label>
+
+              <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={agreedPrivacy}
+                  onChange={e => setAgreedPrivacy(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 rounded text-orange focus:ring-orange border-neutral-300 cursor-pointer shrink-0"
+                />
+                <span className="leading-snug">
+                  Я согласен на{' '}
+                  <a
+                    href="/privacy"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-orange hover:text-orange-hover underline font-medium"
+                  >
+                    обработку персональных данных
+                  </a>{' '}
+                  в соответствии с 152-ФЗ
+                </span>
+              </label>
             </div>
 
             {/* CTA Button */}
@@ -342,8 +396,8 @@ export const PaymentModal: React.FC = () => {
               <button
                 type="button"
                 onClick={handlePay}
-                disabled={isProcessing}
-                className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-sm sm:text-base font-semibold py-3 sm:py-3.5 min-h-[50px] flex items-center justify-center gap-2 shadow-sm transition-all disabled:opacity-60 cursor-pointer active:scale-[0.99]"
+                disabled={isProcessing || !agreedOffer || !agreedPrivacy}
+                className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-sm sm:text-base font-semibold py-3 sm:py-3.5 min-h-[50px] flex items-center justify-center gap-2 shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer active:scale-[0.99]"
               >
                 {isProcessing ? (
                   <div className="flex items-center gap-2">
@@ -364,19 +418,17 @@ export const PaymentModal: React.FC = () => {
                   <ShieldCheck className="w-3.5 h-3.5 text-green-600" />
                   <span>Безопасное соединение TLS 1.3 · Мгновенная активация</span>
                 </div>
-                <div className="text-[10px] text-neutral-500 text-center leading-tight">
-                  Совершая оплату, вы соглашаетесь с условиями{' '}
-                  <a
-                    href="/materials/public_offer_medlectures.pdf"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline text-orange hover:text-orange-hover"
-                  >
-                    Публичной оферты
-                  </a>
-                  <span className="block text-neutral-400 mt-0.5 font-mono-med">
-                    Поставщик: Самозанятый Абасов М. М. · ИНН: 780535095202
-                  </span>
+                <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-neutral-500 text-center pt-1">
+                  <a href="/oferta" target="_blank" rel="noopener noreferrer" className="underline hover:text-dark">Оферта</a>
+                  <span>·</span>
+                  <a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline hover:text-dark">Политика (152-ФЗ)</a>
+                  <span>·</span>
+                  <a href="/refund" target="_blank" rel="noopener noreferrer" className="underline hover:text-dark">Возврат средств</a>
+                  <span>·</span>
+                  <a href="/contacts" target="_blank" rel="noopener noreferrer" className="underline hover:text-dark">Контакты</a>
+                </div>
+                <div className="text-[10px] text-neutral-400 text-center font-mono-med">
+                  Самозанятый Абасов Магамед Мамедалиевич · ИНН: 780535095202 · support@medlectures.ru
                 </div>
               </div>
             </div>

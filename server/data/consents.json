@@ -1,0 +1,38 @@
+[
+  {
+    "id": "consent_1793371687101_bc9233d6",
+    "email": "consent_audit_1793371687089@student.med.ru",
+    "planId": "year",
+    "agreedOffer": true,
+    "agreedPrivacy": true,
+    "offerVersion": "29.10.2026",
+    "privacyVersion": "29.10.2026",
+    "ip": "127.0.0.1",
+    "userAgent": "node",
+    "createdAt": "2026-10-30T14:48:07.101Z"
+  },
+  {
+    "id": "consent_1793371725522_4e225c85",
+    "email": "consent_audit_1793371725513@student.med.ru",
+    "planId": "year",
+    "agreedOffer": true,
+    "agreedPrivacy": true,
+    "offerVersion": "29.10.2026",
+    "privacyVersion": "29.10.2026",
+    "ip": "127.0.0.1",
+    "userAgent": "node",
+    "createdAt": "2026-10-30T14:48:45.522Z"
+  },
+  {
+    "id": "consent_1793371776045_ba358908",
+    "email": "consent_audit_1793371776032@student.med.ru",
+    "planId": "year",
+    "agreedOffer": true,
+    "agreedPrivacy": true,
+    "offerVersion": "29.10.2026",
+    "privacyVersion": "29.10.2026",
+    "ip": "127.0.0.1",
+    "userAgent": "node",
+    "createdAt": "2026-10-30T14:49:36.045Z"
+  }
+]

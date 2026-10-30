@@ -175,7 +175,7 @@ export const DEFAULT_GUEST_PROFILE: UserProfile = {
       message: 'Вам доступны вводные лекции по всем 11 предметам. Изучайте конспекты и закрепляйте знания тестами.',
       date: 'Сегодня',
       timestamp: Date.now(),
-      isRead: false,
+      isRead: true,
       type: 'welcome'
     }
   ]

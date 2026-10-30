@@ -11,18 +11,20 @@ import {
   Bone, 
   Sparkles, 
   Bug, 
-  Search,
-  BookOpen,
-  FlaskConical,
-  Languages,
-  Shield,
-  Scissors
+  Search, 
+  BookOpen, 
+  FlaskConical, 
+  Languages, 
+  Shield, 
+  Scissors,
+  Check
 } from 'lucide-react';
 import { Discipline } from '../types';
 import { pluralize } from '../utils/pluralize';
+import { paymentPlans } from '../data/initialData';
 
 export const HomeScreen: React.FC = () => {
-  const { disciplines, selectDiscipline, searchQuery, setSearchQuery } = useApp();
+  const { disciplines, selectDiscipline, searchQuery, setSearchQuery, openPaymentModal } = useApp();
 
   const renderIcon = (iconName: Discipline['iconName'], isAccent = false) => {
     const className = `w-5 h-5 ${isAccent ? 'text-white' : 'text-neutral-300'}`;
@@ -67,6 +69,19 @@ export const HomeScreen: React.FC = () => {
 
   const totalLectures = disciplines.reduce((acc, d) => acc + d.lectures.length, 0);
   const totalTests = disciplines.reduce((acc, d) => acc + d.lectures.length + d.examSections.length + 2, 0);
+  const totalQuestions = disciplines.reduce((acc, d) => {
+    let qCount = 0;
+    for (const lec of d.lectures) {
+      if (lec.quiz?.questions) qCount += lec.quiz.questions.length;
+    }
+    for (const exam of d.examSections) {
+      if (exam.quiz?.questions) qCount += exam.quiz.questions.length;
+    }
+    if (d.finalCourseQuiz?.questions) {
+      qCount += d.finalCourseQuiz.questions.length;
+    }
+    return acc + qCount;
+  }, 0);
 
   return (
     <div className="w-full max-w-xl sm:max-w-3xl md:max-w-5xl lg:max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 pb-12 sm:pb-16 space-y-5 sm:space-y-7">
@@ -75,7 +90,7 @@ export const HomeScreen: React.FC = () => {
         {/* Badge Pill */}
         <div className="inline-flex items-center gap-1.5 bg-orange text-white rounded-pill px-3 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-mono-med font-bold tracking-wide uppercase mb-4 sm:mb-6">
           <GraduationCap className="w-4 h-4 sm:w-5 sm:h-5" />
-          <span>Официальный формат подготовки</span>
+          <span>Материалы для самоподготовки</span>
         </div>
 
         {/* Serif Headline */}
@@ -91,7 +106,7 @@ export const HomeScreen: React.FC = () => {
           <span className="text-orange underline decoration-orange underline-offset-4 font-medium">
             автоматическая проверка письменных ответов
           </span>{' '}
-          по утверждённым эталонам.
+          по эталонным ответам из материалов портала.
         </p>
 
         {/* Stat Tiles (16px radius, responsive 2/4 columns) */}
@@ -107,14 +122,14 @@ export const HomeScreen: React.FC = () => {
 
           <div className="bg-[#262626] rounded-item p-3.5 sm:p-5 flex flex-col justify-center border border-neutral-800">
             <span className="font-mono-med text-3xl sm:text-4xl lg:text-5xl font-bold text-white leading-none">
-              100%
+              {totalQuestions > 0 ? `${totalQuestions}+` : '45+'}
             </span>
             <span className="font-mono-med text-[10px] sm:text-xs font-semibold text-neutral-400 uppercase tracking-wider mt-2">
-              Аккредитация
+              Вопросов с эталонами
             </span>
           </div>
 
-          <div className="hidden sm:flex bg-[#262626] rounded-item p-3.5 sm:p-5 flex-col justify-center border border-neutral-800">
+          <div className="bg-[#262626] rounded-item p-3.5 sm:p-5 flex flex-col justify-center border border-neutral-800">
             <span className="font-mono-med text-3xl sm:text-4xl lg:text-5xl font-bold text-white leading-none">
               {totalLectures}
             </span>
@@ -123,7 +138,7 @@ export const HomeScreen: React.FC = () => {
             </span>
           </div>
 
-          <div className="hidden sm:flex bg-[#262626] rounded-item p-3.5 sm:p-5 flex-col justify-center border border-neutral-800">
+          <div className="bg-[#262626] rounded-item p-3.5 sm:p-5 flex flex-col justify-center border border-neutral-800">
             <span className="font-mono-med text-3xl sm:text-4xl lg:text-5xl font-bold text-orange leading-none">
               {totalTests}
             </span>
@@ -203,6 +218,87 @@ export const HomeScreen: React.FC = () => {
               Ничего не найдено по запросу «{searchQuery}»
             </div>
           )}
+        </div>
+      </section>
+
+      {/* 3. Tariffs Section (Требование Робокассы и эквайринга: открытые тарифы на витрине) */}
+      <section className="space-y-4 pt-4 border-t border-neutral-200/60">
+        <div className="text-center max-w-2xl mx-auto space-y-1.5">
+          <h2 className="font-serif-med text-xl sm:text-2xl md:text-3xl font-bold text-dark">
+            Тарифные планы и доступ
+          </h2>
+          <p className="text-xs sm:text-sm text-neutral-500">
+            Мгновенный доступ ко всем лекциям, конспектам и экзаменационным тестам платформы.
+            Электронный чек 54-ФЗ направляется на указанный email.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+          {paymentPlans.map(plan => {
+            const isPopular = plan.popular;
+            return (
+              <div
+                key={plan.id}
+                className={`bg-white rounded-card p-5 sm:p-6 flex flex-col justify-between border transition-all duration-200 shadow-med-soft hover:shadow-medium ${
+                  isPopular
+                    ? 'border-orange ring-1 ring-orange/30 relative'
+                    : 'border-neutral-200/80'
+                }`}
+              >
+                {isPopular && (
+                  <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-orange text-white text-[10px] font-mono-med font-bold uppercase tracking-wider px-3 py-0.5 rounded-pill shadow-xs">
+                    Популярный выбор
+                  </span>
+                )}
+
+                <div className="space-y-3">
+                  <div>
+                    <h3 className="font-serif-med text-lg font-bold text-dark">{plan.title}</h3>
+                    <div className="mt-2 flex items-baseline gap-1">
+                      <span className="font-mono-med text-3xl font-bold text-dark">{plan.price} ₽</span>
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-neutral-600 leading-relaxed">
+                    {plan.description}
+                  </p>
+
+                  <ul className="space-y-1.5 text-xs text-neutral-600 pt-2 border-t border-neutral-100">
+                    <li className="flex items-center gap-2">
+                      <Check className="w-3.5 h-3.5 text-green-600 shrink-0" />
+                      <span>Все 11 дисциплин портала</span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <Check className="w-3.5 h-3.5 text-green-600 shrink-0" />
+                      <span>Экзаменационные тесты с эталонами</span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <Check className="w-3.5 h-3.5 text-green-600 shrink-0" />
+                      <span>Скачивание конспектов</span>
+                    </li>
+                  </ul>
+                </div>
+
+                <div className="pt-5">
+                  <button
+                    type="button"
+                    onClick={() => openPaymentModal(plan.id)}
+                    className={`w-full btn-pill py-2.5 text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+                      isPopular
+                        ? 'bg-orange hover:bg-orange-hover text-white shadow-xs'
+                        : 'bg-dark hover:bg-neutral-800 text-white'
+                    }`}
+                  >
+                    Выбрать тариф {plan.price} ₽
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="text-center text-[11px] text-neutral-400 font-mono-med pt-1">
+          <p>Оплата банковскими картами РФ (МИР, Visa, Mastercard), СБП, T-Pay / SberPay · Безопасное TLS-соединение</p>
         </div>
       </section>
     </div>
