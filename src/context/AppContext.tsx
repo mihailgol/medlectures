@@ -373,13 +373,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       .catch(() => {});
   }, [authToken]);
 
-  // Handle return from Prodamus checkout (?payment_status=success / ?payment_status=failed)
+  // Handle return from payment gateways (/payment/success, /payment/failed or ?payment_status=...)
   useEffect(() => {
+    const path = window.location.pathname.toLowerCase();
     const params = new URLSearchParams(window.location.search);
     const paymentStatus = params.get('payment_status');
-    if (paymentStatus === 'success') {
+    const isSuccess = path.includes('/payment/success') || paymentStatus === 'success';
+    const isFailed = path.includes('/payment/failed') || paymentStatus === 'failed';
+
+    if (params.get('open_payment') === 'true') {
+      setIsPaymentModalOpen(true);
       const cleanUrl = window.location.origin + window.location.pathname;
       window.history.replaceState({}, document.title, cleanUrl);
+    }
+
+    if (isSuccess) {
+      if (paymentStatus) {
+        const cleanUrl = window.location.origin + window.location.pathname;
+        window.history.replaceState({}, document.title, cleanUrl);
+      }
 
       const token = localStorage.getItem('med_auth_token');
       if (token) {
@@ -410,7 +422,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         notifications: [
           {
             id: `notif-paid-${Date.now()}`,
-            title: '🎉 Оплата через Продамус прошла успешно!',
+            title: '🎉 Оплата через Робокассу успешно завершена!',
             message: 'Тариф Pro активирован. Открыты все 11 дисциплин, полные конспекты и экзаменационные тесты.',
             date: formatNotificationDate(),
             timestamp: Date.now(),
@@ -421,16 +433,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ...(prev.notifications || [])
         ]
       }));
-    } else if (paymentStatus === 'failed') {
-      const cleanUrl = window.location.origin + window.location.pathname;
-      window.history.replaceState({}, document.title, cleanUrl);
+    } else if (isFailed) {
+      if (paymentStatus) {
+        const cleanUrl = window.location.origin + window.location.pathname;
+        window.history.replaceState({}, document.title, cleanUrl);
+      }
       setProfile(prev => ({
         ...prev,
         notifications: [
           {
             id: `notif-failed-${Date.now()}`,
             title: 'Оплата не была завершена',
-            message: 'Платёж через Продамус был отменён. Средства не списаны. Вы можете оформить тариф в любое удобное время.',
+            message: 'Платёж был отменён. Средства не списаны. Вы можете оформить тариф в любое удобное время.',
             date: formatNotificationDate(),
             timestamp: Date.now(),
             isRead: false,

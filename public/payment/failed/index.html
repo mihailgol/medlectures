@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Оплата не завершена — MedLectures</title>
+  <meta name="description" content="Платёж был отменён или произошла ошибка банка. Средства не списаны.">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #FAF8F5;
+      --card: #FFFFFF;
+      --dark: #1B1B1B;
+      --orange: #E65100;
+      --orange-hover: #BF4300;
+      --border: #E5E0D8;
+      --text: #2D2D2D;
+      --muted: #666666;
+      --red: #DC2626;
+      --red-bg: #FEE2E2;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      padding: 32px 16px;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .card {
+      max-width: 580px;
+      width: 100%;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 40px 32px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.04);
+      text-align: center;
+    }
+    @media (max-width: 640px) {
+      body { padding: 16px 12px; }
+      .card { padding: 28px 20px; border-radius: 20px; }
+    }
+    .icon-badge {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      background: var(--red-bg);
+      color: var(--red);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 32px;
+      margin-bottom: 20px;
+      box-shadow: inset 0 2px 4px rgba(0,0,0,0.06);
+    }
+    h1 {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--dark);
+      margin-bottom: 12px;
+      line-height: 1.3;
+    }
+    p {
+      font-size: 14px;
+      color: #4B5563;
+      margin-bottom: 20px;
+    }
+    .tips-box {
+      background: #FFFBEB;
+      border: 1px solid #FDE68A;
+      border-radius: 16px;
+      padding: 18px 20px;
+      margin: 20px 0 28px;
+      text-align: left;
+      font-size: 13px;
+    }
+    .tips-box strong {
+      display: block;
+      color: #92400E;
+      margin-bottom: 8px;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .tips-list {
+      list-style: disc;
+      padding-left: 20px;
+      margin: 0;
+      color: #78350F;
+    }
+    .tips-list li {
+      margin-bottom: 6px;
+    }
+    .tips-list li:last-child { margin-bottom: 0; }
+    .btn-group {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: var(--orange);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 600;
+      text-decoration: none;
+      padding: 14px 32px;
+      border-radius: 9999px;
+      transition: background 0.2s, transform 0.1s;
+      width: 100%;
+      box-shadow: 0 4px 12px rgba(230, 81, 0, 0.25);
+    }
+    .btn-primary:hover {
+      background: var(--orange-hover);
+      transform: translateY(-1px);
+    }
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: #F3F4F6;
+      color: #374151;
+      font-size: 14px;
+      font-weight: 600;
+      text-decoration: none;
+      padding: 12px 28px;
+      border-radius: 9999px;
+      transition: background 0.2s;
+      width: 100%;
+    }
+    .btn-secondary:hover {
+      background: #E5E7EB;
+    }
+    .support-footer {
+      margin-top: 24px;
+      padding-top: 18px;
+      border-top: 1px solid #F3F4F6;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .support-footer a {
+      color: var(--orange);
+      text-decoration: none;
+      font-weight: 500;
+    }
+    .support-footer a:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="icon-badge">✕</div>
+    <h1>Оплата не была завершена</h1>
+    <p>
+      Платёж был отменён или банк отклонил транзакцию. Средства с вашей карты не были списаны.
+    </p>
+
+    <div class="tips-box">
+      <strong>Рекомендации:</strong>
+      <ul class="tips-list">
+        <li>Проверьте баланс карты и лимит на онлайн-покупки в приложении банка</li>
+        <li>Попробуйте оплатить через <strong>СБП (Систему быстрых платежей)</strong> по QR-коду</li>
+        <li>Воспользуйтесь быстрой оплатой через <strong>T-Pay / SberPay</strong> или картой другого банка</li>
+      </ul>
+    </div>
+
+    <div class="btn-group">
+      <a href="/?open_payment=true" class="btn-primary">
+        Попробовать оплатить снова →
+      </a>
+      <a href="/" class="btn-secondary">
+        Вернуться на главную
+      </a>
+    </div>
+
+    <div class="support-footer">
+      Если у вас возникли сложности при оплате, напишите нам:
+      <br>
+      <a href="mailto:support@medlectures.ru">support@medlectures.ru</a> · <a href="https://t.me/medlectures_support" target="_blank" rel="noopener noreferrer">@medlectures_support</a>
+    </div>
+  </div>
+</body>
+</html>

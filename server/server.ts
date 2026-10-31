@@ -41,12 +41,13 @@ const VK_APP_SECRET = process.env.VK_APP_SECRET || '';
 const PRODAMUS_PAYFORM_URL = process.env.PRODAMUS_PAYFORM_URL || 'https://medlectures.payform.ru';
 const PRODAMUS_SECRET_KEY = process.env.PRODAMUS_SECRET_KEY || 'd92ee3bb0dcdebc189dd610d205b547084b9c63a4ac3d4b9c278ef4616ea88e7';
 
-// Robokassa Integration Configuration
-const ROBOKASSA_MERCHANT_LOGIN = process.env.ROBOKASSA_MERCHANT_LOGIN || '';
-const ROBOKASSA_PASSWORD_1 = process.env.ROBOKASSA_PASSWORD_1 || '';
-const ROBOKASSA_PASSWORD_2 = process.env.ROBOKASSA_PASSWORD_2 || '';
-const ROBOKASSA_IS_TEST = process.env.ROBOKASSA_IS_TEST === 'true';
-const ACTIVE_PAYMENT_GATEWAY = process.env.ACTIVE_PAYMENT_GATEWAY || (ROBOKASSA_MERCHANT_LOGIN ? 'robokassa' : 'prodamus');
+// Robokassa Integration Configuration (Active Production Merchant)
+const ROBOKASSA_MERCHANT_LOGIN = process.env.ROBOKASSA_MERCHANT_LOGIN || 'medlectures';
+const ROBOKASSA_PASSWORD_1 = process.env.ROBOKASSA_PASSWORD_1 || 'Zn8Ra622KE7NrGeShsCI';
+const ROBOKASSA_PASSWORD_2 = process.env.ROBOKASSA_PASSWORD_2 || 'P7WO9j2Aa2cyJtIL9FsU';
+const ROBOKASSA_PASSWORD_3 = process.env.ROBOKASSA_PASSWORD_3 || 'KtH5njS2znrStc4l36Tr';
+const ROBOKASSA_IS_TEST = process.env.ROBOKASSA_IS_TEST === 'true'; // false: live production mode
+const ACTIVE_PAYMENT_GATEWAY = process.env.ACTIVE_PAYMENT_GATEWAY || 'robokassa';
 
 // Trust proxy for Nginx reverse-proxy deployment
 app.set('trust proxy', 1);
@@ -1666,18 +1667,27 @@ app.all('/api/payments/robokassa/result', (req: Request, res: Response) => {
   res.type('text/plain').send(`OK${invId}`);
 });
 
-// Standalone Pre-rendered Legal & Contacts Pages (/oferta, /privacy, /refund, /contacts)
-const LEGAL_PAGES = ['oferta', 'privacy', 'refund', 'contacts'];
-for (const page of LEGAL_PAGES) {
+// Standalone Pre-rendered Legal, Contacts & Payment Status Pages (/oferta, /privacy, /refund, /contacts, /payment/success, /payment/failed)
+const STATIC_HTML_PAGES = [
+  'oferta',
+  'privacy',
+  'refund',
+  'contacts',
+  'payment/success',
+  'payment/failed'
+];
+for (const page of STATIC_HTML_PAGES) {
   app.get([`/${page}`, `/${page}/`], (_req: Request, res: Response) => {
-    const distPath = path.join(DIST_DIR, page, 'index.html');
-    const publicPath = path.join(PUBLIC_DIR, page, 'index.html');
-    if (fs.existsSync(distPath)) {
-      return res.sendFile(distPath);
-    }
-    if (fs.existsSync(publicPath)) {
-      return res.sendFile(publicPath);
-    }
+    const distHtml = path.join(DIST_DIR, `${page}.html`);
+    const distIndex = path.join(DIST_DIR, page, 'index.html');
+    const publicHtml = path.join(PUBLIC_DIR, `${page}.html`);
+    const publicIndex = path.join(PUBLIC_DIR, page, 'index.html');
+
+    if (fs.existsSync(distHtml)) return res.sendFile(distHtml);
+    if (fs.existsSync(distIndex)) return res.sendFile(distIndex);
+    if (fs.existsSync(publicHtml)) return res.sendFile(publicHtml);
+    if (fs.existsSync(publicIndex)) return res.sendFile(publicIndex);
+
     res.status(404).send('Страница не найдена');
   });
 }

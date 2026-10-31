@@ -76,6 +76,21 @@ test('Legal Compliance: /contacts serves author, support hours, email and phone'
   assert.ok(text.includes('10:00 до 20:00'));
 });
 
+test('Robokassa Integration: /payment/success and /payment/failed return 200 with styled HTML', async () => {
+  const successRes = await fetch(`${baseUrl}/payment/success`);
+  assert.equal(successRes.status, 200);
+  const successText = await successRes.text();
+  assert.ok(successText.includes('Оплата прошла успешно!'));
+  assert.ok(successText.includes('Робокасса'));
+  assert.ok(successText.includes('Перейти к материалам'));
+
+  const failedRes = await fetch(`${baseUrl}/payment/failed`);
+  assert.equal(failedRes.status, 200);
+  const failedText = await failedRes.text();
+  assert.ok(failedText.includes('Оплата не была завершена'));
+  assert.ok(failedText.includes('Попробовать оплатить снова'));
+});
+
 test('Legal Compliance: Host redirect 301 from onrender.com to medlectures.ru', async () => {
   const res = await fetch(`${baseUrl}/some-path`, {
     headers: { 'X-Forwarded-Host': 'medlectures.onrender.com' },
@@ -170,7 +185,7 @@ test('Robokassa Integration: Link generation and cryptographic signature calcula
 test('Robokassa Integration: ResultURL signature verification and OK{InvId} webhook processing', async () => {
   const invId = 554433;
   const outSum = '1790.00';
-  const password2 = 'pass2_secret';
+  const password2 = process.env.ROBOKASSA_PASSWORD_2 || 'P7WO9j2Aa2cyJtIL9FsU';
   const shpParams = {
     shp_email: 'robokassa_student@student.med.ru',
     shp_plan: 'year',

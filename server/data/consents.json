@@ -46,5 +46,29 @@
     "ip": "127.0.0.1",
     "userAgent": "node",
     "createdAt": "2026-10-30T15:16:20.277Z"
+  },
+  {
+    "id": "consent_1793483589014_1f927870",
+    "email": "consent_audit_1793483589005@student.med.ru",
+    "planId": "year",
+    "agreedOffer": true,
+    "agreedPrivacy": true,
+    "offerVersion": "29.10.2026",
+    "privacyVersion": "29.10.2026",
+    "ip": "127.0.0.1",
+    "userAgent": "node",
+    "createdAt": "2026-10-31T21:53:09.015Z"
+  },
+  {
+    "id": "consent_1793483603816_b6896c26",
+    "email": "consent_audit_1793483603807@student.med.ru",
+    "planId": "year",
+    "agreedOffer": true,
+    "agreedPrivacy": true,
+    "offerVersion": "29.10.2026",
+    "privacyVersion": "29.10.2026",
+    "ip": "127.0.0.1",
+    "userAgent": "node",
+    "createdAt": "2026-10-31T21:53:23.816Z"
   }
 ]

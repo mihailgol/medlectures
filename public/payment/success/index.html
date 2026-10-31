@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Оплата прошла успешно — MedLectures</title>
+  <meta name="description" content="Оплата успешно завершена. Доступ ко всем учебным материалам образовательного портала MedLectures открыт.">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #FAF8F5;
+      --card: #FFFFFF;
+      --dark: #1B1B1B;
+      --orange: #E65100;
+      --orange-hover: #BF4300;
+      --border: #E5E0D8;
+      --text: #2D2D2D;
+      --muted: #666666;
+      --green: #15803D;
+      --green-bg: #DCFCE7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      padding: 32px 16px;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .card {
+      max-width: 580px;
+      width: 100%;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 40px 32px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.04);
+      text-align: center;
+    }
+    @media (max-width: 640px) {
+      body { padding: 16px 12px; }
+      .card { padding: 28px 20px; border-radius: 20px; }
+    }
+    .icon-badge {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      background: var(--green-bg);
+      color: var(--green);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 36px;
+      margin-bottom: 20px;
+      box-shadow: inset 0 2px 4px rgba(0,0,0,0.06);
+    }
+    h1 {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--dark);
+      margin-bottom: 12px;
+      line-height: 1.3;
+    }
+    p {
+      font-size: 14px;
+      color: #4B5563;
+      margin-bottom: 20px;
+    }
+    .features-box {
+      background: #F9FAFB;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 20px;
+      margin: 20px 0 28px;
+      text-align: left;
+      font-size: 13px;
+    }
+    .features-box strong {
+      display: block;
+      color: var(--dark);
+      margin-bottom: 8px;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .features-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+    .features-list li {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+      color: #374151;
+    }
+    .features-list li:last-child { margin-bottom: 0; }
+    .features-list li span.check {
+      color: var(--green);
+      font-weight: bold;
+    }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: var(--orange);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 600;
+      text-decoration: none;
+      padding: 14px 32px;
+      border-radius: 9999px;
+      transition: background 0.2s, transform 0.1s;
+      width: 100%;
+      box-shadow: 0 4px 12px rgba(230, 81, 0, 0.25);
+    }
+    .btn-primary:hover {
+      background: var(--orange-hover);
+      transform: translateY(-1px);
+    }
+    .btn-primary:active {
+      transform: translateY(0);
+    }
+    .receipt-note {
+      font-size: 12px;
+      color: #6B7280;
+      margin-top: 18px;
+    }
+    .support-footer {
+      margin-top: 24px;
+      padding-top: 18px;
+      border-top: 1px solid #F3F4F6;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .support-footer a {
+      color: var(--orange);
+      text-decoration: none;
+      font-weight: 500;
+    }
+    .support-footer a:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="icon-badge">✓</div>
+    <h1>Оплата прошла успешно!</h1>
+    <p>
+      Спасибо за оформление доступа. Ваш платёж успешно подтверждён платёжной системой Робокасса, тариф активирован.
+    </p>
+
+    <div class="features-box">
+      <strong>Вам теперь доступны:</strong>
+      <ul class="features-list">
+        <li><span class="check">✓</span> Все 11 дисциплин портала MedLectures</li>
+        <li><span class="check">✓</span> Структурированные лекции и конспекты</li>
+        <li><span class="check">✓</span> Интерактивное тестирование и экзаменационные билеты</li>
+        <li><span class="check">✓</span> Автоматическая проверка ответов по эталонам</li>
+      </ul>
+    </div>
+
+    <a href="/" class="btn-primary">
+      Перейти к материалам →
+    </a>
+
+    <div class="receipt-note">
+      Электронный фискальный чек (54-ФЗ) и подтверждение доступа направлены на ваш e-mail.
+    </div>
+
+    <div class="support-footer">
+      По любым вопросам служба поддержки на связи:
+      <br>
+      <a href="mailto:support@medlectures.ru">support@medlectures.ru</a> · <a href="tel:+79219002488">+7 (921) 900-24-88</a> · <a href="https://t.me/medlectures_support" target="_blank" rel="noopener noreferrer">@medlectures_support</a>
+    </div>
+  </div>
+</body>
+</html>
