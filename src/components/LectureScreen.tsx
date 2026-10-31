@@ -35,7 +35,8 @@ export const LectureScreen: React.FC = () => {
     profile,
     getNextLecture,
     startFinalCourseTest,
-    startFinalExamTest
+    startFinalExamTest,
+    openDownloadWarning
   } = useApp();
 
   // Test state
@@ -102,6 +103,8 @@ export const LectureScreen: React.FC = () => {
     titleSuffix = 'по всей дисциплине';
     topStepTag = 'ЭКЗАМЕН';
   }
+
+  const fullItemTitle = `${titlePrefix}: ${titleSuffix}`;
 
   // Quiz handling
   const questions = activeQuiz?.questions || [];
@@ -236,17 +239,21 @@ export const LectureScreen: React.FC = () => {
               </div>
             </div>
 
-            {/* Download Button (Orange tile 14-16px radius) */}
-            <a
-              href={resolveAssetUrl(material.url)}
-              download={cleanFileName(material.name)}
-              target="_blank"
-              rel="noreferrer"
-              className="w-11 h-11 sm:w-12 sm:h-12 rounded-btn bg-orange hover:bg-orange-hover text-white flex items-center justify-center transition-colors shadow-sm shrink-0"
+            {/* Download Button (with legal copyright warning) */}
+            <button
+              type="button"
+              onClick={() => openDownloadWarning({
+                url: material.url || '',
+                name: material.name,
+                format: material.format,
+                size: material.size,
+                title: fullItemTitle
+              })}
+              className="w-11 h-11 sm:w-12 sm:h-12 rounded-btn bg-orange hover:bg-orange-hover text-white flex items-center justify-center transition-colors shadow-sm shrink-0 cursor-pointer"
               title="Скачать файл конспекта"
             >
               <Download className="w-5 h-5" />
-            </a>
+            </button>
           </div>
 
           {/* Embedded Structured Reading View */}
@@ -347,16 +354,20 @@ export const LectureScreen: React.FC = () => {
                 >
                   Читать
                 </button>
-                <a
-                  href={resolveAssetUrl(material.url)}
-                  download={cleanFileName(material.name)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="w-10 h-10 rounded-btn bg-orange hover:bg-orange-hover text-white flex items-center justify-center transition-colors shadow-sm shrink-0"
+                <button
+                  type="button"
+                  onClick={() => openDownloadWarning({
+                    url: material.url || '',
+                    name: material.name,
+                    format: material.format,
+                    size: material.size,
+                    title: fullItemTitle
+                  })}
+                  className="w-10 h-10 rounded-btn bg-orange hover:bg-orange-hover text-white flex items-center justify-center transition-colors shadow-sm shrink-0 cursor-pointer"
                   title="Скачать файл конспекта"
                 >
                   <Download className="w-4 h-4" />
-                </a>
+                </button>
               </div>
             </div>
           )}

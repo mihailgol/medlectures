@@ -1,11 +1,13 @@
 import React from 'react';
-import { GraduationCap, ShieldCheck, Lock, Mail, Building2, FileText, Phone, Send, Clock } from 'lucide-react';
+import { GraduationCap, ShieldCheck, Lock, Mail, Building2, FileText, Phone, Send, Clock, Key } from 'lucide-react';
+import { useApp } from '../context/AppContext';
 
 interface FooterProps {
   onOpenLegal: (tab: 'terms' | 'privacy' | 'refund') => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({ onOpenLegal }) => {
+  const { navigateTo } = useApp();
   return (
     <footer className="w-full border-t border-neutral-300/60 bg-white/50 backdrop-blur-sm mt-12 sm:mt-16 text-neutral-500">
       <div className="max-w-xl sm:max-w-3xl md:max-w-5xl lg:max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-6 sm:space-y-8">
@@ -153,12 +155,24 @@ export const Footer: React.FC<FooterProps> = ({ onOpenLegal }) => {
           </div>
         </div>
 
-        {/* Bottom Row: Copyright & Legal Disclaimer */}
+        {/* Bottom Row: Copyright, Legal Disclaimer & Admin Entrance */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-neutral-400 pt-2 font-mono-med border-t border-neutral-100">
           <p>© 2026 MedLectures · Самозанятый Абасов М. М. (ИНН 780535095202). Все права защищены.</p>
-          <p className="text-[10px] text-neutral-400">
-            Материалы портала носят исключительно информационный и самообразовательный характер.
-          </p>
+          <div className="flex items-center gap-3">
+            <p className="text-[10px] text-neutral-400">
+              Материалы портала носят исключительно информационный характер.
+            </p>
+            <span className="text-neutral-300">·</span>
+            <button
+              type="button"
+              onClick={() => navigateTo('admin')}
+              className="text-[10px] text-neutral-400 hover:text-orange transition-colors cursor-pointer flex items-center gap-1 font-mono-med"
+              title="Вход для преподавателей и администратора (Ctrl+Shift+A)"
+            >
+              <Key className="w-2.5 h-2.5" />
+              <span>Панель управления</span>
+            </button>
+          </div>
         </div>
 
       </div>

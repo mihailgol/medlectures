@@ -9,6 +9,7 @@ import { MaterialsScreen } from './components/MaterialsScreen';
 import { ProfileModal } from './components/ProfileModal';
 import { PaymentModal } from './components/PaymentModal';
 import { LegalModal } from './components/LegalModal';
+import { DownloadWarningModal } from './components/DownloadWarningModal';
 import { Footer } from './components/Footer';
 import { DevInspector } from './components/inspector/DevInspector';
 
@@ -51,6 +52,9 @@ export const AppContent: React.FC = () => {
         initialTab={legalTab}
         onClose={() => setLegalModalOpen(false)}
       />
+
+      {/* Material Download Copyright Warning Modal */}
+      <DownloadWarningModal />
 
       {/* Localhost UI Inspector (MedSim style) */}
       <DevInspector />

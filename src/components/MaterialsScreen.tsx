@@ -39,7 +39,8 @@ export const MaterialsScreen: React.FC = () => {
     setDisciplineTab, 
     navigateTo, 
     profile, 
-    openPaymentModal 
+    openPaymentModal,
+    openDownloadWarning
   } = useApp();
 
   const [selectedDisciplineFilter, setSelectedDisciplineFilter] = useState<string>('all');
@@ -276,16 +277,20 @@ export const MaterialsScreen: React.FC = () => {
                     <Lock className="w-4 h-4 text-orange" />
                   </button>
                 ) : (
-                  <a
-                    href={resolveAssetUrl(item.material.url)}
-                    download={cleanFileName(item.material.name)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="w-10 h-10 rounded-btn bg-neutral-100 hover:bg-orange hover:text-white text-neutral-700 flex items-center justify-center transition-colors shrink-0 border border-neutral-200 cursor-pointer"
-                    title="Скачать материал"
-                  >
-                    <Download className="w-4 h-4" />
-                  </a>
+                <button
+                  type="button"
+                  onClick={() => openDownloadWarning({
+                    url: item.material.url || '',
+                    name: item.material.name,
+                    format: item.material.format,
+                    size: item.material.size,
+                    title: item.title
+                  })}
+                  className="w-10 h-10 rounded-btn bg-neutral-100 hover:bg-orange hover:text-white text-neutral-700 flex items-center justify-center transition-colors shrink-0 border border-neutral-200 cursor-pointer"
+                  title="Скачать материал"
+                >
+                  <Download className="w-4 h-4" />
+                </button>
                 )}
               </div>
 

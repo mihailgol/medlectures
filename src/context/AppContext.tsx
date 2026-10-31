@@ -14,6 +14,16 @@ import {
   NotificationType
 } from '../types';
 import { initialDisciplines, initialAccounts, paymentPlans } from '../data/initialData';
+import { cleanFileName } from '../utils/cleanFileName';
+import { resolveAssetUrl } from '../utils/assetUrl';
+
+export interface DownloadWarningTarget {
+  url: string;
+  name: string;
+  size?: string;
+  format?: string;
+  title?: string;
+}
 
 interface AppContextType {
   disciplines: Discipline[];
@@ -93,6 +103,12 @@ interface AppContextType {
     actionUrl?: string;
     actionLabel?: string;
   }) => void;
+
+  // Material Downloads with Copyright Warning
+  downloadWarningFile: DownloadWarningTarget | null;
+  openDownloadWarning: (file: DownloadWarningTarget) => void;
+  closeDownloadWarning: () => void;
+  confirmDownload: () => void;
 
   // Navigation
   navigateTo: (view: 'home' | 'discipline' | 'lecture' | 'admin' | 'materials') => void;
@@ -239,6 +255,16 @@ const STORAGE_DISCIPLINES_KEY = 'medlectures_disciplines_v3';
 const STORAGE_ACCOUNTS_KEY = 'medlectures_accounts_v3';
 const STORAGE_ACTIVE_USER_ID_KEY = 'medlectures_active_user_id_v3';
 
+function sanitizeNotifications(notifications?: NotificationItem[]): NotificationItem[] {
+  if (!Array.isArray(notifications)) return [];
+  return notifications.filter(n => {
+    const title = (n.title || '').toLowerCase();
+    const msg = (n.message || '').toLowerCase();
+    const id = (n.id || '').toLowerCase();
+    return !title.includes('продамус') && !msg.includes('продамус') && !id.includes('prodamus');
+  });
+}
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [disciplines, setDisciplines] = useState<Discipline[]>(() => {
     try {
@@ -261,8 +287,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (saved) {
         const parsed: UserProfile[] = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          // Filter out legacy mock demo accounts (user-alex, user-kate, user-dmitry)
-          const valid = parsed.filter(a => !LEGACY_MOCKS.has(a.id));
+          // Filter out legacy mock demo accounts (user-alex, user-kate, user-dmitry) and sanitize notifications
+          const valid = parsed
+            .filter(a => !LEGACY_MOCKS.has(a.id))
+            .map(a => ({
+              ...a,
+              notifications: sanitizeNotifications(a.notifications)
+            }));
           if (!valid.some(a => a.id === 'guest_device')) {
             return [DEFAULT_GUEST_PROFILE, ...valid];
           }
@@ -317,7 +348,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   };
 
-  const [currentView, setCurrentView] = useState<'home' | 'discipline' | 'lecture' | 'admin' | 'materials'>('home');
+  const [currentView, setCurrentView] = useState<'home' | 'discipline' | 'lecture' | 'admin' | 'materials'>(() => {
+    if (typeof window !== 'undefined') {
+      const path = window.location.pathname.toLowerCase();
+      const params = new URLSearchParams(window.location.search);
+      if (path === '/admin' || path.startsWith('/admin/') || params.get('admin') === 'true' || params.get('view') === 'admin') {
+        return 'admin';
+      }
+      if (path === '/materials' || params.get('view') === 'materials') {
+        return 'materials';
+      }
+    }
+    return 'home';
+  });
   const [selectedDisciplineId, setSelectedDisciplineId] = useState<string | null>(null);
   const [selectedLectureId, setSelectedLectureId] = useState<string | null>(null);
   const [selectedExamSectionId, setSelectedExamSectionId] = useState<string | null>(null);
@@ -373,13 +416,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       .catch(() => {});
   }, [authToken]);
 
-  // Handle return from payment gateways (/payment/success, /payment/failed or ?payment_status=...)
+  // Handle return from payment gateways (/payment/success, /payment/failed or ?payment_status=...) and admin route
   useEffect(() => {
     const path = window.location.pathname.toLowerCase();
     const params = new URLSearchParams(window.location.search);
     const paymentStatus = params.get('payment_status');
     const isSuccess = path.includes('/payment/success') || paymentStatus === 'success';
     const isFailed = path.includes('/payment/failed') || paymentStatus === 'failed';
+
+    if (path === '/admin' || path.startsWith('/admin/') || params.get('admin') === 'true' || params.get('view') === 'admin') {
+      setCurrentView('admin');
+    }
 
     if (params.get('open_payment') === 'true') {
       setIsPaymentModalOpen(true);
@@ -422,7 +469,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         notifications: [
           {
             id: `notif-paid-${Date.now()}`,
-            title: '🎉 Оплата через Робокассу успешно завершена!',
+            title: '🎉 Подписка MedLectures Pro успешно активирована!',
             message: 'Тариф Pro активирован. Открыты все 11 дисциплин, полные конспекты и экзаменационные тесты.',
             date: formatNotificationDate(),
             timestamp: Date.now(),
@@ -1053,12 +1100,56 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }));
   };
 
+  // Material Downloads with Copyright Warning
+  const [downloadWarningFile, setDownloadWarningFile] = useState<DownloadWarningTarget | null>(null);
+
+  const openDownloadWarning = (file: DownloadWarningTarget) => {
+    setDownloadWarningFile(file);
+  };
+
+  const closeDownloadWarning = () => {
+    setDownloadWarningFile(null);
+  };
+
+  const confirmDownload = () => {
+    if (!downloadWarningFile) return;
+    const downloadUrl = resolveAssetUrl(downloadWarningFile.url);
+    const downloadName = cleanFileName(downloadWarningFile.name) || 'Учебный_материал.pdf';
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.download = downloadName;
+    link.target = '_blank';
+    link.rel = 'noreferrer';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setDownloadWarningFile(null);
+  };
+
+  // Global hotkey: Ctrl + Shift + A / Cmd + Shift + A to open admin
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'A' || e.key === 'a' || e.code === 'KeyA')) {
+        e.preventDefault();
+        navigateTo('admin');
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
   // Navigation functions
   const navigateTo = (view: 'home' | 'discipline' | 'lecture' | 'admin' | 'materials') => {
     if (view === 'discipline' && !selectedDisciplineId) {
       setSelectedDisciplineId(disciplines[0]?.id || 'chem');
     }
     setCurrentView(view);
+    if (typeof window !== 'undefined') {
+      const targetPath = view === 'home' ? '/' : `/${view}`;
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({}, '', targetPath);
+      }
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -1746,6 +1837,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deleteNotification,
         clearAllNotifications,
         addNotification,
+
+        // Material Downloads with Copyright Warning
+        downloadWarningFile,
+        openDownloadWarning,
+        closeDownloadWarning,
+        confirmDownload,
 
         // Navigation
         navigateTo,

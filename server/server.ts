@@ -1518,15 +1518,15 @@ app.post('/api/payments/webhook', (req: Request, res: Response) => {
     amount: paidAmount,
     currency: '₽',
     paidAt: new Date().toISOString(),
-    paymentMethod: event.payment_type ? `Продамус (${event.payment_type})` : 'Продамус (СБП / Карты / T-Pay)',
+    paymentMethod: event.payment_type ? `Онлайн-оплата (${event.payment_type})` : 'СБП / Карты / T-Pay',
     receiptUrl: event.receipt || `/receipts/${Date.now()}.pdf`
   });
 
   if (!user.notifications) user.notifications = [];
   user.notifications.unshift({
-    id: `notif-prodamus-${Date.now()}`,
+    id: `notif-payment-${Date.now()}`,
     title: `👑 Тариф «${planTitle}» успешно активирован!`,
-    message: `Оплата ${paidAmount} ₽ получена через Продамус. Все 11 дисциплин и экзаменационные тесты открыты до ${now.toLocaleDateString('ru-RU')}.`,
+    message: `Оплата ${paidAmount} ₽ успешно получена. Все 11 дисциплин и экзаменационные тесты открыты до ${now.toLocaleDateString('ru-RU')}.`,
     date: 'Сегодня',
     timestamp: Date.now(),
     isRead: false,

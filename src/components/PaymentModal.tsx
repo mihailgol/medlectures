@@ -268,7 +268,7 @@ export const PaymentModal: React.FC = () => {
                     </span>
                   </div>
                   <p>
-                    Безопасная оплата через защищенный платёжный шлюз Продамус (Payform) по протоколу 3D-Secure.
+                    Безопасная оплата через защищенный платёжный шлюз Робокасса (Robokassa) по протоколу 3D-Secure.
                   </p>
                   <p className="font-mono-med text-[11px] text-green-700 font-medium">
                     ✓ Любые банки РФ · Без скрытых комиссий · Фискальный чек

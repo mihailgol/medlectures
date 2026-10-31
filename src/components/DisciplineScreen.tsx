@@ -43,6 +43,7 @@ export const DisciplineScreen: React.FC = () => {
     startFinalCourseTest, 
     startFinalExamTest,
     profile,
+    openDownloadWarning,
     isLectureUnlocked,
     isLectureQuizUnlocked,
     isFinalCourseQuizUnlocked,
@@ -457,19 +458,23 @@ export const DisciplineScreen: React.FC = () => {
 
               {/* Action Buttons */}
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                <a
-                  href={activeDiscipline.examMaterial?.url || '/materials/OD_palpation_mechnikov.pdf'}
-                  download={cleanFileName(activeDiscipline.examMaterial?.name) || 'Экзаменационные_билеты.pdf'}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn-pill bg-white hover:bg-neutral-100 text-dark font-semibold text-xs sm:text-sm py-2.5 px-4 flex items-center gap-2 shadow-sm"
+                <button
+                  type="button"
+                  onClick={() => openDownloadWarning({
+                    url: activeDiscipline.examMaterial?.url || '/materials/OD_palpation_mechnikov.pdf',
+                    name: activeDiscipline.examMaterial?.name || 'Экзаменационные_билеты.pdf',
+                    format: activeDiscipline.examMaterial?.format || 'PDF',
+                    size: activeDiscipline.examMaterial?.size || '1.8 МБ',
+                    title: `Экзаменационные материалы · ${activeDiscipline.title}`
+                  })}
+                  className="btn-pill bg-white hover:bg-neutral-100 text-dark font-semibold text-xs sm:text-sm py-2.5 px-4 flex items-center gap-2 shadow-sm cursor-pointer"
                   title="Скачать или открыть файл экзамена"
                 >
                   <Download className="w-4 h-4 text-orange" />
                   <span>
                     {activeDiscipline.examMaterial ? 'Скачать билеты' : 'Скачать методичку (PDF)'}
                   </span>
-                </a>
+                </button>
 
                 <button
                   type="button"
