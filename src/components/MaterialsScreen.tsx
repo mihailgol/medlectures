@@ -40,7 +40,8 @@ export const MaterialsScreen: React.FC = () => {
     navigateTo, 
     profile, 
     openPaymentModal,
-    openDownloadWarning
+    openDownloadWarning,
+    isAdmin
   } = useApp();
 
   const [selectedDisciplineFilter, setSelectedDisciplineFilter] = useState<string>('all');
@@ -220,7 +221,7 @@ export const MaterialsScreen: React.FC = () => {
       {/* List of Material Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
         {filteredMaterials.map(item => {
-          const isLocked = profile.subscriptionTier === 'free' && item.isProOnly;
+          const isLocked = !isAdmin && profile.subscriptionTier === 'free' && item.isProOnly;
           const isExam = item.type === 'examSection' || item.type === 'disciplineExam';
 
           return (

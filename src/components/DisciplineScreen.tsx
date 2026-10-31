@@ -49,7 +49,8 @@ export const DisciplineScreen: React.FC = () => {
     isFinalCourseQuizUnlocked,
     isFinalExamQuizUnlocked,
     isItemProLocked,
-    openPaymentModal
+    openPaymentModal,
+    setIsAdmin
   } = useApp();
 
   if (!activeDiscipline) {
@@ -100,6 +101,7 @@ export const DisciplineScreen: React.FC = () => {
       if (res.ok && data.success && data.token) {
         sessionStorage.setItem('med_admin_auth', 'true');
         sessionStorage.setItem('med_admin_token', data.token);
+        setIsAdmin(true);
         setShowAdminAuthModal(false);
         setAdminPassInput('');
         setTimeout(() => {

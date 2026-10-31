@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import { 
   Discipline, 
   UserProfile, 
@@ -41,6 +41,10 @@ interface AppContextType {
   isProfileOpen: boolean;
   searchQuery: string;
   isCloudConnected: boolean;
+
+  // Admin Mode & Access Control
+  isAdmin: boolean;
+  setIsAdmin: (val: boolean) => void;
 
   // Payments & Subscription
   isPaymentModalOpen: boolean;
@@ -329,13 +333,64 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return 'guest_device';
   });
 
+  // Admin Session State: auto-unlocks full Pro tier and all materials for site administrator
+  const [isAdmin, setIsAdminState] = useState<boolean>(() => {
+    try {
+      if (typeof window === 'undefined') return false;
+      return sessionStorage.getItem('med_admin_auth') === 'true' || Boolean(sessionStorage.getItem('med_admin_token'));
+    } catch {
+      return false;
+    }
+  });
+
+  const setIsAdmin = (val: boolean) => {
+    setIsAdminState(val);
+    try {
+      if (!val) {
+        sessionStorage.removeItem('med_admin_auth');
+        sessionStorage.removeItem('med_admin_token');
+      } else {
+        sessionStorage.setItem('med_admin_auth', 'true');
+      }
+    } catch {}
+  };
+
+  // Keep admin state synced with sessionStorage
+  useEffect(() => {
+    const checkAdmin = () => {
+      try {
+        const adminAuth = sessionStorage.getItem('med_admin_auth') === 'true' || Boolean(sessionStorage.getItem('med_admin_token'));
+        if (adminAuth !== isAdmin) {
+          setIsAdminState(adminAuth);
+        }
+      } catch {}
+    };
+    checkAdmin();
+    window.addEventListener('storage', checkAdmin);
+    return () => window.removeEventListener('storage', checkAdmin);
+  }, [isAdmin]);
+
   const [profileModalTab, setProfileModalTab] = useState<'profile' | 'notifications' | 'subscription' | 'accounts'>('profile');
 
   // Authenticated state: true only if logged in via server session with real user
   const isAuthenticated = Boolean(authToken && activeUserId !== 'guest_device');
 
   // Current active user profile
-  const profile: UserProfile = accounts.find(a => a.id === activeUserId) || accounts.find(a => a.id === 'guest_device') || DEFAULT_GUEST_PROFILE;
+  const rawProfile: UserProfile = accounts.find(a => a.id === activeUserId) || accounts.find(a => a.id === 'guest_device') || DEFAULT_GUEST_PROFILE;
+
+  // When admin is authenticated, automatically elevate active profile to full Pro with all lectures unlocked
+  const profile: UserProfile = useMemo(() => {
+    if (isAdmin) {
+      const allLectureIds = disciplines.flatMap(d => d.lectures.map(l => l.id));
+      return {
+        ...rawProfile,
+        subscriptionTier: 'premium',
+        subscriptionPlan: rawProfile.subscriptionPlan || 'year',
+        unlockedLectures: Array.from(new Set([...rawProfile.unlockedLectures, ...allLectureIds]))
+      };
+    }
+    return rawProfile;
+  }, [rawProfile, isAdmin, disciplines]);
 
   const setProfile = (updater: (prev: UserProfile) => UserProfile) => {
     setAccounts(prevAccounts => {
@@ -728,7 +783,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const isItemProLocked = (discipline: Discipline, lecture?: Lecture, examSection?: ExamSection): boolean => {
-    if (profile.subscriptionTier === 'premium') return false;
+    if (isAdmin || profile.subscriptionTier === 'premium') return false;
     if (lecture) {
       // 1st lecture in every discipline is free preview
       return lecture.order > 1;
@@ -1404,6 +1459,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const isLectureUnlocked = (discipline: Discipline, lecture: Lecture): boolean => {
+    if (isAdmin) return true;
     // If free tier and lecture is Pro (order > 1)
     if (profile.subscriptionTier === 'free' && lecture.order > 1) {
       return false;
@@ -1422,6 +1478,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const isFinalCourseQuizUnlocked = (discipline: Discipline): boolean => {
+    if (isAdmin) return true;
     if (profile.subscriptionTier === 'free') return false;
     if (!profile.strictLocking) return true;
     return discipline.lectures.every(l => {
@@ -1431,6 +1488,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const isFinalExamQuizUnlocked = (discipline: Discipline): boolean => {
+    if (isAdmin) return true;
     if (profile.subscriptionTier === 'free') return false;
     if (!profile.strictLocking) return true;
     return discipline.examSections.every(s => {
@@ -1803,6 +1861,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         isProfileOpen,
         searchQuery,
         isCloudConnected,
+
+        // Admin Mode & Access Control
+        isAdmin,
+        setIsAdmin,
 
         // Payments & Subscription
         isPaymentModalOpen,

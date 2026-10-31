@@ -21,7 +21,8 @@ export const Header: React.FC = () => {
     openPaymentModal,
     isAuthenticated,
     setProfileModalTab,
-    activeDiscipline
+    activeDiscipline,
+    isAdmin
   } = useApp();
 
   const unreadCount = profile.notifications?.filter(n => !n.isRead).length ?? 0;
@@ -44,8 +45,13 @@ export const Header: React.FC = () => {
         </button>
 
         <div className="flex items-center gap-2 sm:gap-3">
-          {/* Subscription Status Pill */}
-          {isPremium ? (
+          {/* Subscription / Admin Status Pill */}
+          {isAdmin ? (
+            <div className="inline-flex items-center gap-1.5 bg-orange/20 text-orange-200 border border-orange/40 rounded-pill px-2.5 sm:px-3 py-1 text-[10px] sm:text-[11px] font-mono-med font-bold uppercase tracking-wider">
+              <Crown className="w-3 h-3 text-orange" />
+              <span>Администратор</span>
+            </div>
+          ) : isPremium ? (
             <div className="inline-flex items-center gap-1.5 bg-yellow-500/20 text-yellow-300 border border-yellow-500/40 rounded-pill px-2.5 sm:px-3 py-1 text-[10px] sm:text-[11px] font-mono-med font-bold uppercase tracking-wider">
               <Crown className="w-3 h-3 text-yellow-400" />
               <span>PRO Студент</span>
@@ -180,8 +186,8 @@ export const Header: React.FC = () => {
           Материалы
         </button>
 
-        {/* Админка: скрыта для обычных пользователей и гостей (требование эквайринга) */}
-        {(currentView === 'admin' || (typeof window !== 'undefined' && Boolean(sessionStorage.getItem('med_admin_token')))) && (
+        {/* Админка: доступна в режиме админа или при активном экране админки */}
+        {(currentView === 'admin' || isAdmin) && (
           <button
             onClick={() => navigateTo('admin')}
             className={`btn-pill text-xs sm:text-sm font-medium transition-all ml-auto px-4 sm:px-5 py-2.5 min-h-[44px] shrink-0 ${
