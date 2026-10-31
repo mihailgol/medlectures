@@ -912,14 +912,14 @@ export const ProfileModal: React.FC = () => {
                 <div className="flex items-start justify-between">
                   <div>
                     <h3 className="font-serif-med text-lg font-bold text-dark">
-                      Базовый доступ (Free)
+                      Базовый тариф (Студент)
                     </h3>
                     <p className="text-xs text-neutral-500 mt-1">
-                      Вам доступны вводные лекции. Экзаменационные билеты и углубленные темы требуют подписки Pro.
+                      Вам открыты лекции и ознакомительные конспекты. Интерактивная база аккредитационных тестов и экзаменационные билеты доступны в тарифе MedLectures Pro.
                     </p>
                   </div>
-                  <span className="bg-neutral-200 text-neutral-700 text-[10px] font-mono-med font-bold px-2 py-0.5 rounded-pill">
-                    ОГРАНИЧЕН
+                  <span className="bg-neutral-200 text-neutral-700 text-[10px] font-mono-med font-bold px-2.5 py-0.5 rounded-pill uppercase">
+                    Базовый
                   </span>
                 </div>
 

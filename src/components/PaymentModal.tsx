@@ -116,13 +116,13 @@ export const PaymentModal: React.FC = () => {
             <div>
               <div className="inline-flex items-center gap-1.5 bg-orange text-white rounded-pill px-3 py-1 text-[11px] font-mono-med font-bold uppercase tracking-wider mb-2.5 shadow-sm">
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>MedLectures Pro</span>
+                <span>Образовательный тариф MedLectures Pro</span>
               </div>
               <h2 className="font-serif-med text-xl sm:text-2xl md:text-3xl font-bold leading-tight">
-                Полный доступ ко всем предметам
+                Полный доступ к курсам и тестированию
               </h2>
               <p className="text-neutral-300 text-xs sm:text-sm mt-1 max-w-md">
-                11 дисциплин, все конспекты, экзаменационные билеты и автоматический разбор ответов.
+                11 медицинских дисциплин, ситуационные клинические задачи, аккредитационные билеты и скачивание методических пособий.
               </p>
             </div>
 
@@ -326,15 +326,19 @@ export const PaymentModal: React.FC = () => {
             <div className="bg-neutral-50/80 rounded-card p-3.5 sm:p-4 border border-neutral-100 text-xs space-y-1.5">
               <div className="flex items-center gap-2 text-dark font-medium">
                 <Check className="w-3.5 h-3.5 text-green-600 shrink-0" />
-                <span>Все 11 дисциплин (Химия, Англ, Биос, Анат, гиста, бжд, физа, бх, микра, опх, гигиена)</span>
+                <span>Все 11 предметов: Химия, Анатомия, Физиология, Биология, Гистология, Биохимия, Микробиология, Хирургия, Гигиена, БЖД, Английский</span>
               </div>
               <div className="flex items-center gap-2 text-dark font-medium">
                 <Check className="w-3.5 h-3.5 text-green-600 shrink-0" />
-                <span>Неограниченное прохождение тестов, экзаменационных билетов и разбор ошибок</span>
+                <span>Интерактивное тестирование, экзаменационные билеты и подробный разбор ошибок</span>
               </div>
               <div className="flex items-center gap-2 text-dark font-medium">
                 <Check className="w-3.5 h-3.5 text-green-600 shrink-0" />
-                <span>Скачивание структурированных PDF/HTML конспектов портала</span>
+                <span>Скачивание оригиналов методических пособий и конспектов для автономного изучения</span>
+              </div>
+              <div className="flex items-center gap-2 text-dark font-medium">
+                <Check className="w-3.5 h-3.5 text-green-600 shrink-0" />
+                <span>Официальный кассовый чек ФНС (54-ФЗ) и мгновенная активация на сайте</span>
               </div>
             </div>
 

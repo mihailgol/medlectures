@@ -11,7 +11,8 @@ import {
   RefreshCw, 
   ExternalLink,
   Award,
-  BookOpen
+  BookOpen,
+  Sparkles
 } from 'lucide-react';
 import { Question } from '../types';
 import { resolveAssetUrl } from '../utils/assetUrl';
@@ -36,8 +37,14 @@ export const LectureScreen: React.FC = () => {
     getNextLecture,
     startFinalCourseTest,
     startFinalExamTest,
-    openDownloadWarning
+    openDownloadWarning,
+    isItemProLocked,
+    openPaymentModal
   } = useApp();
+
+  const isProLocked = Boolean(
+    activeDiscipline && isItemProLocked(activeDiscipline, activeLecture || undefined, activeExamSection || undefined)
+  );
 
   // Test state
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
@@ -223,6 +230,28 @@ export const LectureScreen: React.FC = () => {
       {/* STEP 1: КОНСПЕКТ */}
       {lectureStep === 1 && material && (
         <div className="space-y-4 sm:space-y-6">
+          {/* Pro Information Banner for Free Students */}
+          {isProLocked && (
+            <div className="bg-amber-50/90 border border-amber-200 rounded-card p-4 sm:p-5 flex items-start gap-3.5 shadow-xs">
+              <div className="w-8 h-8 rounded-btn bg-amber-500/10 flex items-center justify-center text-amber-700 shrink-0 mt-0.5">
+                <Sparkles className="w-4 h-4 text-orange" />
+              </div>
+              <div className="flex-1 text-xs sm:text-sm text-neutral-700 leading-relaxed">
+                <span className="font-semibold text-dark block mb-1">
+                  Учебный материал открыт для свободного изучения
+                </span>
+                Интерактивное тестирование, проверка клинических ошибок и скачивание оригиналов методических пособий в PDF входят в подписку <strong>MedLectures Pro</strong>.
+              </div>
+              <button
+                type="button"
+                onClick={() => openPaymentModal('year')}
+                className="btn-pill bg-orange hover:bg-orange-hover text-white text-xs font-semibold px-3.5 py-1.5 shrink-0 shadow-xs hidden sm:inline-flex items-center gap-1.5"
+              >
+                <span>Тариф Pro</span>
+              </button>
+            </div>
+          )}
+
           {/* File Card (Page 5 mockup style) */}
           <div className="bg-white rounded-card p-4 sm:p-6 flex items-center justify-between shadow-med-soft border border-neutral-100/60">
             <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
@@ -242,15 +271,21 @@ export const LectureScreen: React.FC = () => {
             {/* Download Button (with legal copyright warning) */}
             <button
               type="button"
-              onClick={() => openDownloadWarning({
-                url: material.url || '',
-                name: material.name,
-                format: material.format,
-                size: material.size,
-                title: fullItemTitle
-              })}
+              onClick={() => {
+                if (isProLocked) {
+                  openPaymentModal('year');
+                  return;
+                }
+                openDownloadWarning({
+                  url: material.url || '',
+                  name: material.name,
+                  format: material.format,
+                  size: material.size,
+                  title: fullItemTitle
+                });
+              }}
               className="w-11 h-11 sm:w-12 sm:h-12 rounded-btn bg-orange hover:bg-orange-hover text-white flex items-center justify-center transition-colors shadow-sm shrink-0 cursor-pointer"
-              title="Скачать файл конспекта"
+              title={isProLocked ? "Скачивание файлов доступно в тарифе MedLectures Pro" : "Скачать файл конспекта"}
             >
               <Download className="w-5 h-5" />
             </button>
@@ -315,11 +350,17 @@ export const LectureScreen: React.FC = () => {
             {/* Action CTA to Proceed to Test */}
             <div className="pt-3 border-t border-neutral-100">
               <button
-                onClick={() => setLectureStep(2)}
-                className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm md:text-base font-semibold flex items-center justify-center gap-2 shadow-sm py-3 sm:py-3.5 min-h-[46px]"
+                onClick={() => {
+                  if (isProLocked) {
+                    openPaymentModal('year');
+                    return;
+                  }
+                  setLectureStep(2);
+                }}
+                className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm md:text-base font-semibold flex items-center justify-center gap-2 shadow-sm py-3 sm:py-3.5 min-h-[46px] cursor-pointer"
               >
-                <span>Перейти к тестированию по лекции</span>
-                <ArrowRight className="w-4 h-4" />
+                <span>{isProLocked ? 'Пройти тестирование (Тариф Pro)' : 'Перейти к тестированию по лекции'}</span>
+                {isProLocked ? <Sparkles className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
               </button>
             </div>
           </div>
@@ -327,7 +368,37 @@ export const LectureScreen: React.FC = () => {
       )}
 
       {/* STEP 2: ТЕСТ ПО ЛЕКЦИИ */}
-      {lectureStep === 2 && activeQuiz && (
+      {lectureStep === 2 && (
+        isProLocked ? (
+          <div className="bg-white rounded-card p-6 sm:p-10 shadow-med-soft border border-neutral-100/60 text-center space-y-4 max-w-xl mx-auto my-6 animate-in fade-in duration-200">
+            <div className="w-16 h-16 rounded-full bg-orange/10 text-orange mx-auto flex items-center justify-center">
+              <Sparkles className="w-8 h-8" />
+            </div>
+            <h3 className="font-serif-med text-xl sm:text-2xl font-bold text-dark">
+              Интерактивное тестирование MedLectures Pro
+            </h3>
+            <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed max-w-md mx-auto">
+              Тестирование по данной теме включает аккредитационную базу вопросов и ситуационные клинические задачи с подробным разбором каждого ответа.
+            </p>
+            <div className="pt-3 flex flex-col sm:flex-row items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => setLectureStep(1)}
+                className="btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark border border-neutral-300 text-xs sm:text-sm font-medium px-5 py-2.5 min-h-[44px] cursor-pointer"
+              >
+                Вернуться к конспекту
+              </button>
+              <button
+                type="button"
+                onClick={() => openPaymentModal('year')}
+                className="btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm font-semibold px-6 py-2.5 min-h-[44px] shadow-sm flex items-center gap-2 cursor-pointer"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>Оформить тариф Pro</span>
+              </button>
+            </div>
+          </div>
+        ) : activeQuiz ? (
         <div className="space-y-4">
           {/* File Card at top of Step 2 (matching Page 5 mockup) */}
           {material && (
@@ -349,22 +420,28 @@ export const LectureScreen: React.FC = () => {
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setLectureStep(1)}
-                  className="btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark border border-neutral-200 text-xs py-2 px-3 min-h-[38px]"
+                  className="btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark border border-neutral-200 text-xs py-2 px-3 min-h-[38px] cursor-pointer"
                   title="Открыть конспект"
                 >
                   Читать
                 </button>
                 <button
                   type="button"
-                  onClick={() => openDownloadWarning({
-                    url: material.url || '',
-                    name: material.name,
-                    format: material.format,
-                    size: material.size,
-                    title: fullItemTitle
-                  })}
+                  onClick={() => {
+                    if (isProLocked) {
+                      openPaymentModal('year');
+                      return;
+                    }
+                    openDownloadWarning({
+                      url: material.url || '',
+                      name: material.name,
+                      format: material.format,
+                      size: material.size,
+                      title: fullItemTitle
+                    });
+                  }}
                   className="w-10 h-10 rounded-btn bg-orange hover:bg-orange-hover text-white flex items-center justify-center transition-colors shadow-sm shrink-0 cursor-pointer"
-                  title="Скачать файл конспекта"
+                  title={isProLocked ? "Скачивание файлов доступно в тарифе MedLectures Pro" : "Скачать файл конспекта"}
                 >
                   <Download className="w-4 h-4" />
                 </button>
@@ -681,7 +758,8 @@ export const LectureScreen: React.FC = () => {
               </div>
             </div>
           )}
-        </div>
+          </div>
+        ) : null
       )}
     </div>
   );

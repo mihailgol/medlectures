@@ -41,7 +41,8 @@ export const MaterialsScreen: React.FC = () => {
     profile, 
     openPaymentModal,
     openDownloadWarning,
-    isAdmin
+    isAdmin,
+    isStudentPreviewMode
   } = useApp();
 
   const [selectedDisciplineFilter, setSelectedDisciplineFilter] = useState<string>('all');
@@ -221,7 +222,7 @@ export const MaterialsScreen: React.FC = () => {
       {/* List of Material Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
         {filteredMaterials.map(item => {
-          const isLocked = !isAdmin && profile.subscriptionTier === 'free' && item.isProOnly;
+          const isLocked = (!isAdmin || isStudentPreviewMode) && profile.subscriptionTier === 'free' && item.isProOnly;
           const isExam = item.type === 'examSection' || item.type === 'disciplineExam';
 
           return (
@@ -273,9 +274,9 @@ export const MaterialsScreen: React.FC = () => {
                     type="button"
                     onClick={() => openPaymentModal('year')}
                     className="w-10 h-10 rounded-btn bg-neutral-100 hover:bg-orange hover:text-white text-neutral-700 flex items-center justify-center transition-colors shrink-0 border border-neutral-200 cursor-pointer"
-                    title="Доступно в тарифе Pro"
+                    title="Скачивание оригиналов файлов доступно в тарифе MedLectures Pro"
                   >
-                    <Lock className="w-4 h-4 text-orange" />
+                    <Download className="w-4 h-4" />
                   </button>
                 ) : (
                 <button
@@ -306,8 +307,8 @@ export const MaterialsScreen: React.FC = () => {
                 >
                   {isLocked ? (
                     <>
-                      <Sparkles className="w-3.5 h-3.5 text-orange" />
-                      <span>Открыть Pro материал</span>
+                      <span>{isExam ? 'К билету и конспекту' : 'Читать конспект'}</span>
+                      <span className="text-[10px] text-orange font-mono-med font-bold tracking-wider ml-1">· PRO</span>
                     </>
                   ) : (
                     <>

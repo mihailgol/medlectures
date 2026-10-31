@@ -45,6 +45,8 @@ interface AppContextType {
   // Admin Mode & Access Control
   isAdmin: boolean;
   setIsAdmin: (val: boolean) => void;
+  isStudentPreviewMode: boolean;
+  setIsStudentPreviewMode: (val: boolean) => void;
 
   // Payments & Subscription
   isPaymentModalOpen: boolean;
@@ -343,12 +345,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   });
 
+  // Student Preview Mode: enables administrator to inspect the portal exactly as a free student sees it
+  const [isStudentPreviewMode, setIsStudentPreviewMode] = useState<boolean>(false);
+
   const setIsAdmin = (val: boolean) => {
     setIsAdminState(val);
     try {
       if (!val) {
         sessionStorage.removeItem('med_admin_auth');
         sessionStorage.removeItem('med_admin_token');
+        setIsStudentPreviewMode(false);
       } else {
         sessionStorage.setItem('med_admin_auth', 'true');
       }
@@ -378,9 +384,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Current active user profile
   const rawProfile: UserProfile = accounts.find(a => a.id === activeUserId) || accounts.find(a => a.id === 'guest_device') || DEFAULT_GUEST_PROFILE;
 
-  // When admin is authenticated, automatically elevate active profile to full Pro with all lectures unlocked
+  // When admin is authenticated and not in student preview, automatically elevate active profile to full Pro with all lectures unlocked
   const profile: UserProfile = useMemo(() => {
-    if (isAdmin) {
+    if (isAdmin && !isStudentPreviewMode) {
       const allLectureIds = disciplines.flatMap(d => d.lectures.map(l => l.id));
       return {
         ...rawProfile,
@@ -390,7 +396,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
     }
     return rawProfile;
-  }, [rawProfile, isAdmin, disciplines]);
+  }, [rawProfile, isAdmin, isStudentPreviewMode, disciplines]);
 
   const setProfile = (updater: (prev: UserProfile) => UserProfile) => {
     setAccounts(prevAccounts => {
@@ -783,7 +789,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const isItemProLocked = (discipline: Discipline, lecture?: Lecture, examSection?: ExamSection): boolean => {
-    if (isAdmin || profile.subscriptionTier === 'premium') return false;
+    if ((isAdmin && !isStudentPreviewMode) || profile.subscriptionTier === 'premium') return false;
     if (lecture) {
       // 1st lecture in every discipline is free preview
       return lecture.order > 1;
@@ -1227,8 +1233,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const disc = disciplines.find(d => d.id === disciplineId);
     const lec = disc?.lectures.find(l => l.id === lectureId);
 
-    // If item is Pro locked for free user, prompt checkout modal
-    if (disc && lec && isItemProLocked(disc, lec)) {
+    // If student clicks directly on Step 2 (Test) and it's Pro locked, prompt Pro modal
+    if (initialStep === 2 && disc && lec && isItemProLocked(disc, lec)) {
       openPaymentModal('year');
       return;
     }
@@ -1246,7 +1252,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const disc = disciplines.find(d => d.id === disciplineId);
     const sec = disc?.examSections.find(s => s.id === sectionId);
 
-    if (disc && sec && isItemProLocked(disc, undefined, sec)) {
+    // If student clicks directly on Step 2 (Exam Test) and it's Pro locked, prompt Pro modal
+    if (initialStep === 2 && disc && sec && isItemProLocked(disc, undefined, sec)) {
       openPaymentModal('year');
       return;
     }
@@ -1459,7 +1466,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const isLectureUnlocked = (discipline: Discipline, lecture: Lecture): boolean => {
-    if (isAdmin) return true;
+    if (isAdmin && !isStudentPreviewMode) return true;
     // If free tier and lecture is Pro (order > 1)
     if (profile.subscriptionTier === 'free' && lecture.order > 1) {
       return false;
@@ -1478,7 +1485,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const isFinalCourseQuizUnlocked = (discipline: Discipline): boolean => {
-    if (isAdmin) return true;
+    if (isAdmin && !isStudentPreviewMode) return true;
     if (profile.subscriptionTier === 'free') return false;
     if (!profile.strictLocking) return true;
     return discipline.lectures.every(l => {
@@ -1488,7 +1495,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const isFinalExamQuizUnlocked = (discipline: Discipline): boolean => {
-    if (isAdmin) return true;
+    if (isAdmin && !isStudentPreviewMode) return true;
     if (profile.subscriptionTier === 'free') return false;
     if (!profile.strictLocking) return true;
     return discipline.examSections.every(s => {
@@ -1865,6 +1872,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         // Admin Mode & Access Control
         isAdmin,
         setIsAdmin,
+        isStudentPreviewMode,
+        setIsStudentPreviewMode,
 
         // Payments & Subscription
         isPaymentModalOpen,

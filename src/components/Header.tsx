@@ -9,7 +9,8 @@ import {
   Settings,
   FolderOpen,
   Sparkles,
-  Crown
+  Crown,
+  Eye
 } from 'lucide-react';
 
 export const Header: React.FC = () => {
@@ -22,7 +23,9 @@ export const Header: React.FC = () => {
     isAuthenticated,
     setProfileModalTab,
     activeDiscipline,
-    isAdmin
+    isAdmin,
+    isStudentPreviewMode,
+    setIsStudentPreviewMode
   } = useApp();
 
   const unreadCount = profile.notifications?.filter(n => !n.isRead).length ?? 0;
@@ -47,10 +50,29 @@ export const Header: React.FC = () => {
         <div className="flex items-center gap-2 sm:gap-3">
           {/* Subscription / Admin Status Pill */}
           {isAdmin ? (
-            <div className="inline-flex items-center gap-1.5 bg-orange/20 text-orange-200 border border-orange/40 rounded-pill px-2.5 sm:px-3 py-1 text-[10px] sm:text-[11px] font-mono-med font-bold uppercase tracking-wider">
-              <Crown className="w-3 h-3 text-orange" />
-              <span>Администратор</span>
-            </div>
+            isStudentPreviewMode ? (
+              <button
+                type="button"
+                onClick={() => setIsStudentPreviewMode(false)}
+                className="inline-flex items-center gap-1.5 bg-amber-500/25 text-amber-200 border border-amber-500/50 hover:bg-amber-500/35 rounded-pill px-2.5 sm:px-3 py-1 text-[10px] sm:text-[11px] font-mono-med font-bold uppercase tracking-wider cursor-pointer transition-colors shadow-xs"
+                title="Нажмите, чтобы вернуться в режим преподавателя"
+              >
+                <Eye className="w-3.5 h-3.5 text-amber-300" />
+                <span>Вид: Студент</span>
+                <span className="text-[9px] text-amber-300 underline font-normal lowercase ml-0.5">(выход)</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsStudentPreviewMode(true)}
+                className="inline-flex items-center gap-1.5 bg-orange/20 text-orange-200 border border-orange/40 hover:bg-orange/30 rounded-pill px-2.5 sm:px-3 py-1 text-[10px] sm:text-[11px] font-mono-med font-bold uppercase tracking-wider cursor-pointer transition-colors shadow-xs"
+                title="Нажмите, чтобы включить предпросмотр глазами студента"
+              >
+                <Crown className="w-3 h-3 text-orange" />
+                <span>Преподаватель</span>
+                <span className="text-[9px] text-orange-300/80 font-normal lowercase ml-0.5">(вид студента)</span>
+              </button>
+            )
           ) : isPremium ? (
             <div className="inline-flex items-center gap-1.5 bg-yellow-500/20 text-yellow-300 border border-yellow-500/40 rounded-pill px-2.5 sm:px-3 py-1 text-[10px] sm:text-[11px] font-mono-med font-bold uppercase tracking-wider">
               <Crown className="w-3 h-3 text-yellow-400" />
@@ -94,6 +116,25 @@ export const Header: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Admin Student Preview Banner */}
+      {isAdmin && isStudentPreviewMode && (
+        <div className="bg-amber-50 border border-amber-200/90 text-amber-950 px-4 py-2.5 rounded-pill flex flex-col sm:flex-row items-center justify-between text-xs gap-2 shadow-sm animate-in fade-in duration-200">
+          <div className="flex items-center gap-2">
+            <Eye className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>
+              <strong>Режим предпросмотра:</strong> Вы смотрите портал глазами студента (базовый тариф).
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsStudentPreviewMode(false)}
+            className="text-xs font-semibold text-amber-800 hover:text-amber-950 underline cursor-pointer shrink-0"
+          >
+            Вернуться в режим преподавателя →
+          </button>
+        </div>
+      )}
 
       {/* 2. Portal Brand Card with Serif Typography and Notification Badge */}
       <div className="bg-white rounded-[22px] sm:rounded-card p-3.5 sm:p-5 lg:p-6 flex items-center justify-between shadow-med-soft">

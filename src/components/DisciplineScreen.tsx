@@ -280,18 +280,20 @@ export const DisciplineScreen: React.FC = () => {
                   {isPro ? (
                     <div className="grid grid-cols-2 gap-2.5 pt-1 mt-auto">
                       <button
-                        onClick={() => openPaymentModal('year')}
-                        className="btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark border border-neutral-200 text-xs font-medium flex items-center justify-center gap-1.5"
+                        onClick={() => selectLecture(activeDiscipline.id, lecture.id, 1)}
+                        className="btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark border border-neutral-200 text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
+                        title="Читать полный конспект лекции"
                       >
-                        <Lock className="w-3.5 h-3.5 text-orange" />
+                        <FileText className="w-4 h-4 text-neutral-600" />
                         <span>Конспект</span>
                       </button>
                       <button
                         onClick={() => openPaymentModal('year')}
-                        className="btn-pill bg-orange hover:bg-orange-hover text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm"
+                        className="btn-pill bg-orange hover:bg-orange-hover text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                        title="Интерактивное тестирование доступно в тарифе MedLectures Pro"
                       >
                         <Sparkles className="w-3.5 h-3.5" />
-                        <span>Открыть Pro</span>
+                        <span>Тест Pro</span>
                       </button>
                     </div>
                   ) : (
@@ -552,18 +554,20 @@ export const DisciplineScreen: React.FC = () => {
                     {isProSec ? (
                       <>
                         <button
-                          onClick={() => openPaymentModal('year')}
-                          className="btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark border border-neutral-200 text-xs font-medium flex items-center justify-center gap-1.5"
+                          onClick={() => selectExamSection(activeDiscipline.id, section.id, 1)}
+                          className="btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark border border-neutral-200 text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
+                          title="Ознакомиться с вопросами и описанием билета"
                         >
-                          <Lock className="w-3.5 h-3.5 text-orange" />
-                          <span>Материал</span>
+                          <FileText className="w-4 h-4 text-neutral-600" />
+                          <span>Билет</span>
                         </button>
                         <button
                           onClick={() => openPaymentModal('year')}
-                          className="btn-pill bg-orange hover:bg-orange-hover text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm"
+                          className="btn-pill bg-orange hover:bg-orange-hover text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                          title="Экзаменационное тестирование доступно в тарифе MedLectures Pro"
                         >
                           <Sparkles className="w-3.5 h-3.5" />
-                          <span>Открыть Pro</span>
+                          <span>Тест Pro</span>
                         </button>
                       </>
                     ) : (

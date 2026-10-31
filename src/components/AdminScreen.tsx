@@ -59,7 +59,8 @@ export const AdminScreen: React.FC = () => {
     navigateTo,
     isCloudConnected,
     updateDisciplineExamMaterial,
-    setIsAdmin
+    setIsAdmin,
+    setIsStudentPreviewMode
   } = useApp();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -945,6 +946,19 @@ export const AdminScreen: React.FC = () => {
 
         {/* Action Toolbar */}
         <div className="flex items-center flex-wrap gap-2">
+          {/* Student Preview Mode Toggle */}
+          <button
+            onClick={() => {
+              setIsStudentPreviewMode(true);
+              navigateTo('home');
+            }}
+            className="btn-pill bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-mono-med flex items-center gap-1.5 py-2 px-3 min-h-[40px] border border-amber-300"
+            title="Открыть сайт в режиме студента"
+          >
+            <Eye className="w-3.5 h-3.5 text-amber-600" />
+            <span>Вид студента</span>
+          </button>
+
           {/* Hidden File Input */}
           <input
             type="file"
