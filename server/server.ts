@@ -1236,25 +1236,31 @@ app.post('/api/payments/create', paymentLimiter.middleware(), async (req: Reques
   const orderId = `med_${Date.now()}_${userId ? String(userId).replace(/[^a-zA-Z0-9_-]/g, '') : 'guest'}_${plan.id}`;
 
   // Support Robokassa direct checkout link if configured or requested
+  const targetGateway = req.body.gateway || ACTIVE_PAYMENT_GATEWAY;
   if (
-    req.body.gateway === 'robokassa' ||
-    ACTIVE_PAYMENT_GATEWAY === 'robokassa' ||
-    (ROBOKASSA_MERCHANT_LOGIN && ROBOKASSA_PASSWORD_1 && (!process.env.PRODAMUS_PAYFORM_URL || ACTIVE_PAYMENT_GATEWAY !== 'prodamus'))
+    targetGateway === 'robokassa' &&
+    ROBOKASSA_MERCHANT_LOGIN &&
+    ROBOKASSA_PASSWORD_1
   ) {
     const invId = Math.floor(Date.now() / 1000) % 1000000000;
+    const cleanPlanTitle = plan.title.replace(/[^a-zA-Zа-яА-Я0-9\s_-]/g, '').trim();
+    const shpParams: Record<string, string> = {
+      shp_plan: plan.id,
+      shp_user: userId ? String(userId).replace(/[^a-zA-Z0-9_-]/g, '') : 'guest_device'
+    };
+    if (email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim())) {
+      shpParams.shp_email = String(email).trim();
+    }
+
     const checkoutUrl = buildRobokassaUrl({
       merchantLogin: ROBOKASSA_MERCHANT_LOGIN,
       password1: ROBOKASSA_PASSWORD_1,
       cost: plan.price,
       invId,
-      description: `Тариф «${plan.title}» — MedLectures`,
+      description: `MedLectures ${cleanPlanTitle}`.slice(0, 100),
       email: email ? String(email).trim() : undefined,
       isTest: ROBOKASSA_IS_TEST,
-      shpParams: {
-        shp_email: email ? String(email).trim() : '',
-        shp_plan: plan.id,
-        shp_user: userId ? String(userId) : 'guest_device'
-      }
+      shpParams
     });
 
     res.json({

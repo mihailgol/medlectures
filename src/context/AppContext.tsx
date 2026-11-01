@@ -1054,10 +1054,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       try {
         const hashMatch = window.location.hash.match(/tgAuthResult=([^&]+)/);
         if (hashMatch && hashMatch[1]) {
-          const raw = atob(hashMatch[1]);
+          let b64 = hashMatch[1].replace(/-/g, '+').replace(/_/g, '/');
+          while (b64.length % 4) b64 += '=';
+          const binary = atob(b64);
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+          const raw = new TextDecoder('utf-8').decode(bytes);
           const user = JSON.parse(raw);
           if (user && user.id) {
-            window.location.hash = '';
+            const cleanUrl = window.location.origin + window.location.pathname + window.location.search;
+            window.history.replaceState({}, document.title, cleanUrl);
             loginWithTelegram(user);
           }
         }
