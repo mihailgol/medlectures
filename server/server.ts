@@ -43,9 +43,9 @@ const PRODAMUS_SECRET_KEY = process.env.PRODAMUS_SECRET_KEY || 'd92ee3bb0dcdebc1
 
 // Robokassa Integration Configuration (Active Production Merchant)
 const ROBOKASSA_MERCHANT_LOGIN = process.env.ROBOKASSA_MERCHANT_LOGIN || 'medlectures';
-const ROBOKASSA_PASSWORD_1 = process.env.ROBOKASSA_PASSWORD_1 || 'Zn8Ra622KE7NrGeShsCI';
-const ROBOKASSA_PASSWORD_2 = process.env.ROBOKASSA_PASSWORD_2 || 'P7WO9j2Aa2cyJtIL9FsU';
-const ROBOKASSA_PASSWORD_3 = process.env.ROBOKASSA_PASSWORD_3 || 'KtH5njS2znrStc4l36Tr';
+const ROBOKASSA_PASSWORD_1 = process.env.ROBOKASSA_PASSWORD_1 || '';
+const ROBOKASSA_PASSWORD_2 = process.env.ROBOKASSA_PASSWORD_2 || '';
+const ROBOKASSA_PASSWORD_3 = process.env.ROBOKASSA_PASSWORD_3 || '';
 const ROBOKASSA_IS_TEST = process.env.ROBOKASSA_IS_TEST === 'true'; // false: live production mode
 const ACTIVE_PAYMENT_GATEWAY = process.env.ACTIVE_PAYMENT_GATEWAY || 'robokassa';
 

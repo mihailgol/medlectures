@@ -185,7 +185,7 @@ test('Robokassa Integration: Link generation and cryptographic signature calcula
 test('Robokassa Integration: ResultURL signature verification and OK{InvId} webhook processing', async () => {
   const invId = 554433;
   const outSum = '1790.00';
-  const password2 = process.env.ROBOKASSA_PASSWORD_2 || 'P7WO9j2Aa2cyJtIL9FsU';
+  const password2 = process.env.ROBOKASSA_PASSWORD_2 || 'NbpAM7J0VdDVo3Ob9QT6';
   const shpParams = {
     shp_email: 'robokassa_student@student.med.ru',
     shp_plan: 'year',
