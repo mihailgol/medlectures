@@ -1145,9 +1145,10 @@ export function buildRobokassaUrl(params: {
   description: string;
   email?: string;
   isTest?: boolean;
+  receipt?: Record<string, any> | string;
   shpParams?: Record<string, string>;
 }): string {
-  const { merchantLogin, password1, cost, invId, description, email, isTest, shpParams = {} } = params;
+  const { merchantLogin, password1, cost, invId, description, email, isTest, receipt, shpParams = {} } = params;
   const outSum = Number(cost).toFixed(2);
 
   // Custom shp_* parameters must be sorted alphabetically by name
@@ -1156,10 +1157,24 @@ export function buildRobokassaUrl(params: {
     .sort();
   const shpStr = sortedShpKeys.map(k => `${k}=${shpParams[k]}`).join(':');
 
-  // Signature calculation: MerchantLogin:OutSum:InvId:Password1[:shp_1=v1:shp_2=v2]
-  const sigRaw = shpStr
-    ? `${merchantLogin}:${outSum}:${invId}:${password1}:${shpStr}`
-    : `${merchantLogin}:${outSum}:${invId}:${password1}`;
+  // Receipt formatting for Robocheki SMZ (if provided)
+  let receiptJson = '';
+  if (receipt) {
+    receiptJson = typeof receipt === 'string' ? receipt : JSON.stringify(receipt);
+  }
+
+  // Signature calculation:
+  // With Receipt: MerchantLogin:OutSum:InvId:Receipt:Password1[:shp_1=v1:shp_2=v2]
+  // Without Receipt: MerchantLogin:OutSum:InvId:Password1[:shp_1=v1:shp_2=v2]
+  const sigParts: string[] = [merchantLogin, outSum, String(invId)];
+  if (receiptJson) {
+    sigParts.push(receiptJson);
+  }
+  sigParts.push(password1);
+  if (shpStr) {
+    sigParts.push(shpStr);
+  }
+  const sigRaw = sigParts.join(':');
 
   const signatureValue = crypto.createHash('md5').update(sigRaw, 'utf8').digest('hex').toLowerCase();
 
@@ -1168,6 +1183,9 @@ export function buildRobokassaUrl(params: {
   query.set('OutSum', outSum);
   query.set('InvId', String(invId));
   query.set('Description', description);
+  if (receiptJson) {
+    query.set('Receipt', receiptJson);
+  }
   query.set('SignatureValue', signatureValue);
   if (email) query.set('Email', email);
   if (isTest) query.set('IsTest', '1');
@@ -1247,6 +1265,18 @@ app.post('/api/payments/create', paymentLimiter.middleware(), async (req: Reques
       shpParams.shp_email = String(email).trim();
     }
 
+    // Robocheki SMZ fiscal receipt for self-employed status (none VAT)
+    const receipt = {
+      items: [
+        {
+          name: 'Доступ к образовательным материалам MedLectures',
+          quantity: 1,
+          sum: plan.price,
+          tax: 'none'
+        }
+      ]
+    };
+
     const checkoutUrl = buildRobokassaUrl({
       merchantLogin: ROBOKASSA_MERCHANT_LOGIN,
       password1: ROBOKASSA_PASSWORD_1,
@@ -1255,6 +1285,7 @@ app.post('/api/payments/create', paymentLimiter.middleware(), async (req: Reques
       description: `MedLectures ${cleanPlanTitle}`.slice(0, 100),
       email: email ? String(email).trim() : undefined,
       isTest: ROBOKASSA_IS_TEST,
+      receipt,
       shpParams
     });
 

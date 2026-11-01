@@ -182,6 +182,51 @@ test('Robokassa Integration: Link generation and cryptographic signature calcula
   assert.equal(parsed.searchParams.get('SignatureValue'), expectedSig);
 });
 
+test('Robokassa Integration: Robocheki SMZ Receipt parameter and signature calculation', () => {
+  const receiptObj = {
+    items: [
+      {
+        name: 'Доступ к образовательным материалам MedLectures',
+        quantity: 1,
+        sum: 890,
+        tax: 'none'
+      }
+    ]
+  };
+  const receiptJson = JSON.stringify(receiptObj);
+
+  const url = buildRobokassaUrl({
+    merchantLogin: 'medlectures',
+    password1: 'pass1_secret',
+    cost: 890,
+    invId: 2001,
+    description: 'MedLectures Семестр',
+    email: 'smz_student@example.com',
+    receipt: receiptObj,
+    shpParams: {
+      shp_email: 'smz_student@example.com',
+      shp_plan: 'semester',
+      shp_user: 'usr_456'
+    }
+  });
+
+  assert.ok(url.startsWith('https://auth.robokassa.ru/Merchant/Index.aspx?'));
+  const parsed = new URL(url);
+  assert.equal(parsed.searchParams.get('MerchantLogin'), 'medlectures');
+  assert.equal(parsed.searchParams.get('OutSum'), '890.00');
+  assert.equal(parsed.searchParams.get('InvId'), '2001');
+  assert.equal(parsed.searchParams.get('Receipt'), receiptJson);
+
+  // Formula: md5(MerchantLogin:OutSum:InvId:Receipt:Password#1:shp_email=...:shp_plan=...:shp_user=...)
+  const expectedSig = crypto
+    .createHash('md5')
+    .update(`medlectures:890.00:2001:${receiptJson}:pass1_secret:shp_email=smz_student@example.com:shp_plan=semester:shp_user=usr_456`)
+    .digest('hex')
+    .toLowerCase();
+
+  assert.equal(parsed.searchParams.get('SignatureValue'), expectedSig);
+});
+
 test('Robokassa Integration: ResultURL signature verification and OK{InvId} webhook processing', async () => {
   const invId = 554433;
   const outSum = '1790.00';
