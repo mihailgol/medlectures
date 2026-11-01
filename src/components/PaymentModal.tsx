@@ -86,7 +86,7 @@ export const PaymentModal: React.FC = () => {
         return;
       }
     } catch (err) {
-      console.warn('Prodamus payment redirect failed, using fallback:', err);
+      console.warn('Payment redirect failed, using fallback:', err);
     }
 
     const txId = `TX-${Date.now().toString().slice(-6)}`;

@@ -1235,13 +1235,8 @@ app.post('/api/payments/create', paymentLimiter.middleware(), async (req: Reques
   const plan = paymentPlans.find(p => p.id === planId) || paymentPlans[1];
   const orderId = `med_${Date.now()}_${userId ? String(userId).replace(/[^a-zA-Z0-9_-]/g, '') : 'guest'}_${plan.id}`;
 
-  // Support Robokassa direct checkout link if configured or requested
-  const targetGateway = req.body.gateway || ACTIVE_PAYMENT_GATEWAY;
-  if (
-    targetGateway === 'robokassa' &&
-    ROBOKASSA_MERCHANT_LOGIN &&
-    ROBOKASSA_PASSWORD_1
-  ) {
+  // Robokassa is the sole official payment gateway for MedLectures
+  if (ROBOKASSA_MERCHANT_LOGIN && ROBOKASSA_PASSWORD_1) {
     const invId = Math.floor(Date.now() / 1000) % 1000000000;
     const cleanPlanTitle = plan.title.replace(/[^a-zA-Zа-яА-Я0-9\s_-]/g, '').trim();
     const shpParams: Record<string, string> = {
@@ -1273,76 +1268,8 @@ app.post('/api/payments/create', paymentLimiter.middleware(), async (req: Reques
     return;
   }
 
-  const customerExtra = JSON.stringify({
-    userId: userId || 'guest_device',
-    planId: plan.id,
-    email: email || '',
-    paymentMethod: paymentMethod || 'prodamus',
-    agreedOffer: Boolean(agreedOffer ?? true),
-    offerVersion: offerVersion || '29.10.2026',
-    agreedAt: new Date().toISOString()
-  });
-
-  const baseUrl = PRODAMUS_PAYFORM_URL.replace(/\/$/, '');
-
-  // Resolve dynamic origin for redirect return URLs (supports local dev & production)
-  const rawOrigin = req.headers.origin || req.headers.referer;
-  let clientOrigin = 'https://medlectures.ru';
-  if (rawOrigin) {
-    try {
-      const parsed = new URL(String(rawOrigin));
-      if (
-        allowedOrigins.includes(parsed.origin) ||
-        /^http:\/\/localhost:\d+$/.test(parsed.origin) ||
-        /^http:\/\/127\.0\.0\.1:\d+$/.test(parsed.origin)
-      ) {
-        clientOrigin = parsed.origin;
-      }
-    } catch {
-      // fallback
-    }
-  }
-
-  const queryParams = new URLSearchParams();
-  queryParams.set('do', 'link');
-  queryParams.set('order_id', orderId);
-  queryParams.set('products[0][name]', `Тариф «${plan.title}» — MedLectures`);
-  queryParams.set('products[0][price]', String(plan.price));
-  queryParams.set('products[0][quantity]', '1');
-  if (email) queryParams.set('customer_email', email);
-  queryParams.set('customer_extra', customerExtra);
-  queryParams.set('urlSuccess', `${clientOrigin}/?payment_status=success`);
-  queryParams.set('urlReturn', `${clientOrigin}/?payment_status=failed`);
-  queryParams.set('urlNotification', 'https://medlectures.ru/api/payments/webhook');
-
-  // Direct checkout URL fallback
-  const payParams = new URLSearchParams(queryParams);
-  payParams.set('do', 'pay');
-  const directCheckoutUrl = `${baseUrl}/?${payParams.toString()}`;
-
-  try {
-    const linkApiUrl = `${baseUrl}/?${queryParams.toString()}`;
-    const resp = await fetch(linkApiUrl, { method: 'GET' });
-    const text = (await resp.text()).trim();
-
-    if (resp.ok && text.startsWith('http')) {
-      res.json({
-        success: true,
-        paymentId: orderId,
-        amount: plan.price,
-        confirmationUrl: text
-      });
-      return;
-    }
-  } catch (err) {
-    console.warn('[Prodamus] Link creation request failed, using direct checkout URL fallback:', err);
-  }
-
-  res.json({
-    success: true,
-    paymentId: orderId,
-    amount: plan.price,
-    confirmationUrl: directCheckoutUrl
+  res.status(503).json({
+    error: 'Платёжный шлюз временно недоступен. Пожалуйста, обратитесь в поддержку.'
   });
 });
 
