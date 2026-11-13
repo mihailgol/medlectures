@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { paymentPlans } from '../data/initialData';
 import { PaymentPlanId } from '../types';
@@ -43,6 +43,16 @@ export const PaymentModal: React.FC = () => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [lastTxId, setLastTxId] = useState('');
+
+  // Close modal on Escape key
+  useEffect(() => {
+    if (!isPaymentModalOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closePaymentModal();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isPaymentModalOpen, closePaymentModal]);
 
   if (!isPaymentModalOpen) return null;
 
@@ -334,7 +344,7 @@ export const PaymentModal: React.FC = () => {
               </div>
               <div className="flex items-center gap-2 text-dark font-medium">
                 <Check className="w-3.5 h-3.5 text-green-600 shrink-0" />
-                <span>Скачивание оригиналов методических пособий и конспектов для автономного изучения</span>
+                <span>Чтение оригиналов методических пособий и PDF в защищенном онлайн-ридере</span>
               </div>
               <div className="flex items-center gap-2 text-dark font-medium">
                 <Check className="w-3.5 h-3.5 text-green-600 shrink-0" />
@@ -357,7 +367,8 @@ export const PaymentModal: React.FC = () => {
                     href="/oferta"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-orange hover:text-orange-hover underline font-medium"
+                    onClick={e => e.stopPropagation()}
+                    className="text-orange hover:text-orange-hover underline font-medium cursor-pointer"
                   >
                     публичной оферты
                   </a>{' '}
@@ -366,7 +377,8 @@ export const PaymentModal: React.FC = () => {
                     href="/refund"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-orange hover:text-orange-hover underline font-medium"
+                    onClick={e => e.stopPropagation()}
+                    className="text-orange hover:text-orange-hover underline font-medium cursor-pointer"
                   >
                     правил возврата
                   </a>

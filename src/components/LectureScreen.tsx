@@ -19,6 +19,117 @@ import { resolveAssetUrl } from '../utils/assetUrl';
 import { cleanFileName } from '../utils/cleanFileName';
 import { WatermarkOverlay } from './WatermarkOverlay';
 
+/**
+ * Publication-grade structured Markdown/note renderer for MedLectures.
+ * Correctly parses section headers, subheadings, ordered/numbered lists,
+ * bullet lists and formulas without converting body text into giant headers.
+ */
+function renderFormattedNote(rawContent: string): React.ReactNode {
+  const lines = rawContent.split('\n');
+  const elements: React.ReactNode[] = [];
+  let currentList: { type: 'ol' | 'ul'; items: string[] } | null = null;
+  let keyIdx = 0;
+
+  const flushList = () => {
+    if (!currentList) return;
+    if (currentList.type === 'ol') {
+      elements.push(
+        <ol key={`ol-${keyIdx++}`} className="space-y-2.5 my-3 pl-1 font-sans text-xs sm:text-sm md:text-base">
+          {currentList.items.map((item, idx) => (
+            <li key={idx} className="flex items-start gap-3 leading-relaxed text-neutral-800">
+              <span className="font-mono-med text-xs font-semibold text-orange bg-orange/10 px-2 py-0.5 rounded shrink-0 mt-0.5">
+                {idx + 1}
+              </span>
+              <span className="font-sans font-normal">{item}</span>
+            </li>
+          ))}
+        </ol>
+      );
+    } else {
+      elements.push(
+        <ul key={`ul-${keyIdx++}`} className="space-y-2.5 my-3 pl-1 font-sans text-xs sm:text-sm md:text-base">
+          {currentList.items.map((item, idx) => (
+            <li key={idx} className="flex items-start gap-3 leading-relaxed text-neutral-800">
+              <span className="w-1.5 h-1.5 rounded-full bg-orange shrink-0 mt-2" />
+              <span className="font-sans font-normal">{item}</span>
+            </li>
+          ))}
+        </ul>
+      );
+    }
+    currentList = null;
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const rawLine = lines[i];
+    const line = rawLine.trim();
+
+    if (!line) {
+      flushList();
+      continue;
+    }
+
+    // Header 2: ## Section Title
+    if (line.startsWith('## ')) {
+      flushList();
+      const title = line.replace(/^##\s+/, '');
+      elements.push(
+        <h3 key={`h2-${keyIdx++}`} className="font-serif-med text-base sm:text-lg md:text-xl font-bold text-dark pt-5 pb-1.5 border-b border-neutral-200/90 flex items-center gap-2">
+          <span>{title}</span>
+        </h3>
+      );
+      continue;
+    }
+
+    // Header 3: ### Sub-section / Formula block title
+    if (line.startsWith('### ')) {
+      flushList();
+      const title = line.replace(/^###\s+/, '');
+      elements.push(
+        <div key={`h3-${keyIdx++}`} className="pt-4 pb-1">
+          <span className="inline-block text-xs sm:text-sm font-semibold text-dark bg-neutral-100 border border-neutral-200/80 px-2.5 py-1 rounded-md">
+            {title}
+          </span>
+        </div>
+      );
+      continue;
+    }
+
+    // Ordered list item: 1. or 1)
+    const olMatch = line.match(/^(\d+)[\.\)]\s+(.*)/);
+    if (olMatch) {
+      if (!currentList || currentList.type !== 'ol') {
+        flushList();
+        currentList = { type: 'ol', items: [] };
+      }
+      currentList.items.push(olMatch[2]);
+      continue;
+    }
+
+    // Bullet list item: - or * or •
+    const ulMatch = line.match(/^[\-\n•]\s+(.*)/);
+    if (ulMatch) {
+      if (!currentList || currentList.type !== 'ul') {
+        flushList();
+        currentList = { type: 'ul', items: [] };
+      }
+      currentList.items.push(ulMatch[1]);
+      continue;
+    }
+
+    // Standard body paragraph
+    flushList();
+    elements.push(
+      <p key={`p-${keyIdx++}`} className="leading-relaxed text-xs sm:text-sm md:text-base text-neutral-800 my-2 font-normal">
+        {line}
+      </p>
+    );
+  }
+
+  flushList();
+  return elements;
+}
+
 export const LectureScreen: React.FC = () => {
   const { 
     activeDiscipline, 
@@ -57,6 +168,7 @@ export const LectureScreen: React.FC = () => {
     percentage: number;
     passed: boolean;
   } | null>(null);
+  const [evaluatedAnswers, setEvaluatedAnswers] = useState<Record<string, { isCorrect: boolean; correctOptionIds: string[]; explanation: string }>>({});
 
   // Auto-mark note viewed when user visits step 1
   useEffect(() => {
@@ -157,9 +269,37 @@ export const LectureScreen: React.FC = () => {
       });
 
       if (activeQuiz) {
-        const res = submitQuizResult(activeQuiz.id, score, questions.length, selectedAnswers);
-        setTestResult(res);
-        setIsSubmitted(true);
+        // Evaluate on server to support stripped payloads and prevent cheating
+        fetch('/api/quiz/evaluate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            disciplineId: activeDiscipline?.id,
+            quizId: activeQuiz.id,
+            answers: selectedAnswers
+          })
+        })
+          .then(r => r.json())
+          .then(data => {
+            if (data.success && Array.isArray(data.questions)) {
+              const mapped: Record<string, any> = {};
+              data.questions.forEach((q: any) => {
+                mapped[q.id] = q;
+              });
+              setEvaluatedAnswers(mapped);
+              const res = submitQuizResult(activeQuiz.id, data.score, data.maxScore, selectedAnswers);
+              setTestResult(res);
+              setIsSubmitted(true);
+            } else {
+              throw new Error('Evaluation failed');
+            }
+          })
+          .catch(() => {
+            // Local fallback
+            const res = submitQuizResult(activeQuiz.id, score, questions.length, selectedAnswers);
+            setTestResult(res);
+            setIsSubmitted(true);
+          });
       }
     }
   };
@@ -325,30 +465,8 @@ export const LectureScreen: React.FC = () => {
               </p>
 
               {material.fullContent && (
-                <div className="space-y-3 pt-2 text-neutral-700">
-                  {material.fullContent.split('\n\n').map((paragraph, pIdx) => {
-                    const trimmed = paragraph.trim();
-                    if (!trimmed) return null;
-                    if (trimmed.startsWith('## ')) {
-                      return (
-                        <h3 key={pIdx} className="font-serif-med text-base sm:text-lg md:text-xl font-bold text-dark pt-3 pb-1 border-b border-neutral-200/80">
-                          {trimmed.replace(/^##\s+/, '')}
-                        </h3>
-                      );
-                    }
-                    if (trimmed.startsWith('### ')) {
-                      return (
-                        <h4 key={pIdx} className="font-mono-med text-xs sm:text-sm font-bold uppercase tracking-wider text-orange pt-2">
-                          {trimmed.replace(/^###\s+/, '')}
-                        </h4>
-                      );
-                    }
-                    return (
-                      <p key={pIdx} className="whitespace-pre-line leading-relaxed text-xs sm:text-sm md:text-base">
-                        {trimmed}
-                      </p>
-                    );
-                  })}
+                <div className="space-y-2 pt-2 text-neutral-800">
+                  {renderFormattedNote(material.fullContent)}
                 </div>
               )}
             </div>
@@ -637,7 +755,9 @@ export const LectureScreen: React.FC = () => {
                         <div className="pl-6 sm:pl-7 space-y-1 font-mono-med text-[11px] sm:text-xs">
                           {q.options.map(opt => {
                             const isUserSelected = userAns.includes(opt.id);
-                            const isTargetCorrect = q.correctOptionIds.includes(opt.id);
+                            const evaluated = evaluatedAnswers[q.id];
+                            const correctList = evaluated?.correctOptionIds || q.correctOptionIds || [];
+                            const isTargetCorrect = correctList.includes(opt.id);
 
                             let badgeStyle = 'text-neutral-500';
                             let prefix = '• ';

@@ -13,6 +13,7 @@ import { DownloadWarningModal } from './components/DownloadWarningModal';
 import { PdfViewerModal } from './components/PdfViewerModal';
 import { ContentProtection } from './components/ContentProtection';
 import { Footer } from './components/Footer';
+import { NotFoundScreen } from './components/NotFoundScreen';
 import { DevInspector } from './components/inspector/DevInspector';
 
 export const AppContent: React.FC = () => {
@@ -36,6 +37,7 @@ export const AppContent: React.FC = () => {
           {currentView === 'lecture' && <LectureScreen />}
           {currentView === 'admin' && <AdminScreen />}
           {currentView === 'materials' && <MaterialsScreen />}
+          {currentView === 'notFound' && <NotFoundScreen />}
         </main>
       </div>
 

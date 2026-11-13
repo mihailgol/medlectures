@@ -102,6 +102,11 @@ test('VULN-01: Access Control - POST /api/disciplines requires valid admin authe
   const validData = await validRes.json();
   assert.equal(validData.success, true);
 
+  // Immediately restore full database so subsequent tests have full datasets
+  if (originalDbContent) {
+    fs.writeFileSync(DB_PATH, originalDbContent, 'utf-8');
+  }
+
   // Test 4: Backup endpoint requires valid admin authentication
   const anonBackupRes = await fetch(`${baseUrl}/api/admin/backup/full`);
   assert.equal(anonBackupRes.status, 401, 'Anonymous request to backup must return 401');
@@ -538,4 +543,82 @@ test('Payment Webhook: Duplicate event delivery rejected even after in-memory st
   assert.ok(user, 'User must exist');
   const matchingPayments = user.paymentHistory.filter(p => p.orderId === restartTestOrderId);
   assert.equal(matchingPayments.length, 1, 'Payment history must strictly contain 1 record for this orderId');
+});
+
+// ==============================================================================
+// 12. VULN-09: Sensitive Data Leak Prevention (GET /api/disciplines & Quiz API)
+// ==============================================================================
+test('VULN-09: Data Leak - /api/disciplines sanitizes locked notes and test answers for public, exposes full to admin', async () => {
+  // 1. Unauthenticated request to /api/disciplines
+  const anonRes = await fetch(`${baseUrl}/api/disciplines`);
+  assert.equal(anonRes.status, 200);
+  const anonData = await anonRes.json();
+  assert.ok(Array.isArray(anonData) && anonData.length > 0);
+
+  let leakedAnswersCount = 0;
+  let leakedLockedContentCount = 0;
+  let leakedExamUrlsCount = 0;
+
+  for (const disc of anonData) {
+    if (disc.examMaterial?.url) leakedExamUrlsCount++;
+    for (const lec of disc.lectures || []) {
+      if (lec.order > 1 && lec.material?.fullContent) leakedLockedContentCount++;
+      for (const q of lec.quiz?.questions || []) {
+        if (q.correctOptionIds && q.correctOptionIds.length > 0) leakedAnswersCount++;
+        if (q.explanation && q.explanation.length > 0) leakedAnswersCount++;
+      }
+    }
+    for (const sec of disc.examSections || []) {
+      if (sec.material?.fullContent) leakedLockedContentCount++;
+      for (const q of sec.quiz?.questions || []) {
+        if (q.correctOptionIds && q.correctOptionIds.length > 0) leakedAnswersCount++;
+      }
+    }
+    for (const q of disc.finalCourseTest?.questions || []) {
+      if (q.correctOptionIds && q.correctOptionIds.length > 0) leakedAnswersCount++;
+    }
+    for (const q of disc.finalExamTest?.questions || []) {
+      if (q.correctOptionIds && q.correctOptionIds.length > 0) leakedAnswersCount++;
+    }
+  }
+
+  assert.equal(leakedAnswersCount, 0, 'No correctOptionIds or explanations should leak to unauthenticated visitors');
+  assert.equal(leakedLockedContentCount, 0, 'No locked fullContent should leak to unauthenticated visitors');
+  assert.equal(leakedExamUrlsCount, 0, 'No exam material URLs should leak to unauthenticated visitors');
+
+  // 2. Authenticated Admin request gets complete unstripped data
+  const adminToken = generateAdminToken();
+  const adminRes = await fetch(`${baseUrl}/api/disciplines`, {
+    headers: { 'Authorization': `Bearer ${adminToken}` }
+  });
+  assert.equal(adminRes.status, 200);
+  const adminData = await adminRes.json();
+
+  let adminAnswersCount = 0;
+  for (const disc of adminData) {
+    for (const lec of disc.lectures || []) {
+      for (const q of lec.quiz?.questions || []) {
+        if (q.correctOptionIds && q.correctOptionIds.length > 0) adminAnswersCount++;
+      }
+    }
+  }
+  assert.ok(adminAnswersCount > 0, 'Admin must see full test questions and answers');
+
+  // 3. Server quiz evaluation endpoint correctly evaluates without exposing answers upfront
+  const evalRes = await fetch(`${baseUrl}/api/quiz/evaluate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      disciplineId: 'chem',
+      quizId: 'quiz-chem-l1',
+      answers: { 'q-chem-1': ['opt-1'] }
+    })
+  });
+  assert.equal(evalRes.status, 200);
+  const evalData = await evalRes.json();
+  assert.equal(evalData.success, true);
+  assert.ok(typeof evalData.score === 'number');
+  assert.ok(Array.isArray(evalData.questions));
+  assert.ok(evalData.questions.length > 0);
+  assert.ok(evalData.questions[0].correctOptionIds.length > 0);
 });

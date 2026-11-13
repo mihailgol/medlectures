@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Discipline, 
   UserProfile, 
@@ -43,7 +43,7 @@ interface AppContextType {
   accounts: UserProfile[];
   activeUserId: string;
   profile: UserProfile;
-  currentView: 'home' | 'discipline' | 'lecture' | 'admin' | 'materials';
+  currentView: 'home' | 'discipline' | 'lecture' | 'admin' | 'materials' | 'notFound';
   activeDiscipline: Discipline | null;
   activeLecture: Lecture | null;
   activeExamSection: ExamSection | null;
@@ -139,7 +139,8 @@ interface AppContextType {
   updateSiteSettings: (settings: Partial<SiteSettings>) => Promise<boolean>;
 
   // Navigation
-  navigateTo: (view: 'home' | 'discipline' | 'lecture' | 'admin' | 'materials') => void;
+  navigateTo: (view: 'home' | 'discipline' | 'lecture' | 'admin' | 'materials' | 'notFound') => void;
+  setCurrentView: (view: 'home' | 'discipline' | 'lecture' | 'admin' | 'materials' | 'notFound') => void;
   selectDiscipline: (disciplineId: string) => void;
   setDisciplineTab: (tab: 'lectures' | 'exam') => void;
   selectLecture: (disciplineId: string, lectureId: string, initialStep?: 1 | 2) => void;
@@ -431,7 +432,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   };
 
-  const [currentView, setCurrentView] = useState<'home' | 'discipline' | 'lecture' | 'admin' | 'materials'>(() => {
+  const [currentView, setCurrentViewState] = useState<'home' | 'discipline' | 'lecture' | 'admin' | 'materials' | 'notFound'>(() => {
     if (typeof window !== 'undefined') {
       const path = window.location.pathname.toLowerCase();
       const params = new URLSearchParams(window.location.search);
@@ -441,9 +442,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (path === '/materials' || params.get('view') === 'materials') {
         return 'materials';
       }
+      if (path === '/' || path === '' || path === '/oferta' || path === '/privacy' || path === '/refund' || path === '/contacts') {
+        return 'home';
+      }
+      if (path.startsWith('/discipline/')) {
+        return path.includes('/lecture/') || path.includes('/exam/') ? 'lecture' : 'discipline';
+      }
+      // Unknown routes show 404
+      return 'notFound';
     }
     return 'home';
   });
+
+  const setCurrentView = (view: 'home' | 'discipline' | 'lecture' | 'admin' | 'materials' | 'notFound') => {
+    setCurrentViewState(view);
+    if (typeof window !== 'undefined') {
+      if (view === 'home' && window.location.pathname !== '/') {
+        window.history.pushState(null, '', '/');
+      } else if (view === 'materials' && window.location.pathname !== '/materials') {
+        window.history.pushState(null, '', '/materials');
+      } else if (view === 'admin' && window.location.pathname !== '/admin') {
+        window.history.pushState(null, '', '/admin');
+      }
+    }
+  };
   const [selectedDisciplineId, setSelectedDisciplineId] = useState<string | null>(null);
   const [selectedLectureId, setSelectedLectureId] = useState<string | null>(null);
   const [selectedExamSectionId, setSelectedExamSectionId] = useState<string | null>(null);
@@ -460,8 +482,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     vk: { configured: false, appId: '' }
   });
 
-  // Fetch OAuth configuration status
+  // Fetch OAuth configuration status (deduplicated)
+  const oauthFetchedRef = useRef(false);
   useEffect(() => {
+    if (oauthFetchedRef.current) return;
+    oauthFetchedRef.current = true;
     fetch('/api/auth/oauth-config')
       .then(res => res.json())
       .then(data => {
@@ -586,10 +611,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [disciplines]);
 
-  // Cloud fetch from central backend database on mount & when returning to tab
+  // Cloud fetch from central backend database on mount & when returning to tab (deduplicated)
+  const lastDiscFetchRef = useRef<number>(0);
   useEffect(() => {
     const fetchLatestDisciplines = () => {
-      fetch('/api/disciplines')
+      const now = Date.now();
+      if (now - lastDiscFetchRef.current < 4000) return; // Prevent duplicate immediate fetches
+      lastDiscFetchRef.current = now;
+
+      const adminToken = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('med_admin_token') : null;
+      const studentToken = typeof localStorage !== 'undefined' ? localStorage.getItem('med_auth_token') : null;
+      const token = adminToken || studentToken;
+
+      fetch('/api/disciplines', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      })
         .then(res => {
           if (!res.ok) throw new Error('API unreachable');
           return res.json();
@@ -608,8 +644,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     fetchLatestDisciplines();
 
     const onFocus = () => {
-      // Re-fetch only if not an active admin editor to avoid losing local draft state
-      const adminToken = sessionStorage.getItem('med_admin_token');
+      const adminToken = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('med_admin_token') : null;
       if (!adminToken) {
         fetchLatestDisciplines();
       }
@@ -630,6 +665,74 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Payment modal state
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [selectedPaymentPlan, setSelectedPaymentPlan] = useState<PaymentPlanId | null>(null);
+
+  // Browser Back/Forward navigation and initial route resolution
+  useEffect(() => {
+    const handleLocationChange = () => {
+      if (typeof window === 'undefined') return;
+      const path = window.location.pathname;
+
+      if (path === '/' || path === '') {
+        setSelectedDisciplineId(null);
+        setSelectedLectureId(null);
+        setSelectedExamSectionId(null);
+        setCurrentViewState('home');
+      } else if (path === '/materials') {
+        setCurrentViewState('materials');
+      } else if (path === '/admin') {
+        setCurrentViewState('admin');
+      } else if (path.startsWith('/discipline/')) {
+        const parts = path.split('/').filter(Boolean); // ['discipline', ':discId', 'lecture'?, ':lecId'?]
+        const discId = parts[1];
+        if (discId) {
+          const disc = disciplines.find(d => d.id === discId || d.slug === discId);
+          if (disc) {
+            setSelectedDisciplineId(disc.id);
+            if (parts[2] === 'lecture' && parts[3]) {
+              const lec = disc.lectures.find(l => l.id === parts[3]);
+              if (lec) {
+                setSelectedLectureId(lec.id);
+                setSelectedExamSectionId(null);
+                setActiveQuizContext('lecture');
+                setCurrentViewState('lecture');
+              } else {
+                setCurrentViewState('notFound');
+              }
+            } else if (parts[2] === 'exam' && parts[3]) {
+              const sec = disc.examSections.find(s => s.id === parts[3]);
+              if (sec) {
+                setSelectedExamSectionId(sec.id);
+                setSelectedLectureId(null);
+                setActiveQuizContext('examSection');
+                setCurrentViewState('lecture');
+              } else {
+                setCurrentViewState('notFound');
+              }
+            } else {
+              setSelectedLectureId(null);
+              setSelectedExamSectionId(null);
+              setCurrentViewState('discipline');
+            }
+          } else if (disciplines.length > 0) {
+            setCurrentViewState('notFound');
+          }
+        } else {
+          setCurrentViewState('notFound');
+        }
+      } else if (path === '/oferta' || path === '/privacy' || path === '/refund' || path === '/contacts') {
+        setCurrentViewState('home');
+      } else {
+        setCurrentViewState('notFound');
+      }
+    };
+
+    window.addEventListener('popstate', handleLocationChange);
+    // Resolve initial deep-link once disciplines are loaded
+    if (disciplines.length > 0) {
+      handleLocationChange();
+    }
+    return () => window.removeEventListener('popstate', handleLocationChange);
+  }, [disciplines]);
 
   // Active quiz mode
   const [activeQuizContext, setActiveQuizContext] = useState<'lecture' | 'examSection' | 'finalCourse' | 'finalExam' | null>(null);
@@ -1232,7 +1335,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     watermarkEnabled: true
   });
 
+  const settingsFetchedRef = useRef(false);
   useEffect(() => {
+    if (settingsFetchedRef.current) return;
+    settingsFetchedRef.current = true;
     fetch('/api/settings')
       .then(res => res.json())
       .then(data => {
@@ -1281,7 +1387,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   // Navigation functions
-  const navigateTo = (view: 'home' | 'discipline' | 'lecture' | 'admin' | 'materials') => {
+  const navigateTo = (view: 'home' | 'discipline' | 'lecture' | 'admin' | 'materials' | 'notFound') => {
     if (view === 'discipline' && !selectedDisciplineId) {
       setSelectedDisciplineId(disciplines[0]?.id || 'chem');
     }
@@ -1325,7 +1431,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSelectedExamSectionId(null);
     setActiveQuizContext('lecture');
     setLectureStep(initialStep);
-    setCurrentView('lecture');
+    setCurrentViewState('lecture');
+    if (typeof window !== 'undefined') {
+      window.history.pushState(null, '', `/discipline/${disciplineId}/lecture/${lectureId}`);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -1344,7 +1453,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSelectedExamSectionId(sectionId);
     setActiveQuizContext('examSection');
     setLectureStep(initialStep);
-    setCurrentView('lecture');
+    setCurrentViewState('lecture');
+    if (typeof window !== 'undefined') {
+      window.history.pushState(null, '', `/discipline/${disciplineId}/exam/${sectionId}`);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -2007,6 +2119,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         // Navigation
         navigateTo,
+        setCurrentView,
         selectDiscipline,
         setDisciplineTab,
         selectLecture,

@@ -274,7 +274,7 @@ export const HomeScreen: React.FC = () => {
                     </li>
                     <li className="flex items-center gap-2">
                       <Check className="w-3.5 h-3.5 text-green-600 shrink-0" />
-                      <span>Скачивание конспектов</span>
+                      <span>Онлайн-чтение конспектов и PDF</span>
                     </li>
                   </ul>
                 </div>

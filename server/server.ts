@@ -533,12 +533,19 @@ export function protectPdfAccess(req: Request, res: Response, next: NextFunction
     const users = readUsers();
     const isValidUser = Boolean(token && users.some(u => u.token === token));
 
+    // Allow in-app reader access to free preview lecture (lecture 1) for unregistered guests
+    const isFreePreview = reqPath.includes('od_palpation_mechnikov');
+    const isDirectBrowserDownload = req.headers['sec-fetch-dest'] === 'document' || !req.headers['sec-fetch-dest'];
+
     if (!isAdmin && !isValidUser) {
-      res.status(403).json({
-        error: 'Прямое скачивание файлов ограничено. Учебные материалы доступны для изучения в онлайн-ридере MedLectures.',
-        code: 'DIRECT_DOWNLOAD_FORBIDDEN'
-      });
-      return;
+      // Direct unauthenticated navigation in address bar or download of any protected document is blocked
+      if (isDirectBrowserDownload || !isFreePreview) {
+        res.status(403).json({
+          error: 'Прямое скачивание файлов ограничено. Учебные материалы доступны для изучения в онлайн-ридере MedLectures.',
+          code: 'DIRECT_DOWNLOAD_FORBIDDEN'
+        });
+        return;
+      }
     }
 
     // Authenticated preview: enforce inline disposition & sandbox
@@ -619,10 +626,191 @@ app.post('/api/settings', express.json(), requireAdmin, (req: Request, res: Resp
   }
 });
 
-// 2. Get all disciplines (Public read access)
-app.get('/api/disciplines', (_req: Request, res: Response) => {
+// Sanitize disciplines payload for unauthorized / free-tier visitors:
+// 1. Hide correctOptionIds and explanations across all quizzes so tests cannot be scraped or cheated.
+// 2. Hide fullContent of locked lectures (order > 1) and locked exam materials.
+export function sanitizeDisciplinesForPublic(disciplines: any[]): any[] {
+  return disciplines.map(disc => {
+    const cleanDisc = { ...disc };
+
+    // Strip exam material direct URL for unauthorized visitors
+    if (cleanDisc.examMaterial) {
+      cleanDisc.examMaterial = {
+        ...cleanDisc.examMaterial,
+        url: '', // Hide raw direct download link
+        isLocked: true
+      };
+    }
+
+    // Sanitize lectures
+    if (Array.isArray(cleanDisc.lectures)) {
+      cleanDisc.lectures = cleanDisc.lectures.map((lec: any) => {
+        const cleanLec = { ...lec };
+        const isLocked = cleanLec.order > 1;
+
+        if (isLocked && cleanLec.material) {
+          cleanLec.material = {
+            ...cleanLec.material,
+            fullContent: '', // Locked content stripped from public response
+            url: '' // Hide raw direct download URL
+          };
+        }
+
+        // Strip correct answers from quiz
+        if (cleanLec.quiz && Array.isArray(cleanLec.quiz.questions)) {
+          cleanLec.quiz = {
+            ...cleanLec.quiz,
+            questions: cleanLec.quiz.questions.map((q: any) => ({
+              ...q,
+              correctOptionIds: [],
+              explanation: ''
+            }))
+          };
+        }
+
+        return cleanLec;
+      });
+    }
+
+    // Sanitize exam sections
+    if (Array.isArray(cleanDisc.examSections)) {
+      cleanDisc.examSections = cleanDisc.examSections.map((sec: any) => {
+        const cleanSec = { ...sec };
+        if (cleanSec.material) {
+          cleanSec.material = {
+            ...cleanSec.material,
+            fullContent: '',
+            url: ''
+          };
+        }
+        if (cleanSec.quiz && Array.isArray(cleanSec.quiz.questions)) {
+          cleanSec.quiz = {
+            ...cleanSec.quiz,
+            questions: cleanSec.quiz.questions.map((q: any) => ({
+              ...q,
+              correctOptionIds: [],
+              explanation: ''
+            }))
+          };
+        }
+        return cleanSec;
+      });
+    }
+
+    // Sanitize final tests
+    if (cleanDisc.finalCourseTest && Array.isArray(cleanDisc.finalCourseTest.questions)) {
+      cleanDisc.finalCourseTest = {
+        ...cleanDisc.finalCourseTest,
+        questions: cleanDisc.finalCourseTest.questions.map((q: any) => ({
+          ...q,
+          correctOptionIds: [],
+          explanation: ''
+        }))
+      };
+    }
+    if (cleanDisc.finalExamTest && Array.isArray(cleanDisc.finalExamTest.questions)) {
+      cleanDisc.finalExamTest = {
+        ...cleanDisc.finalExamTest,
+        questions: cleanDisc.finalExamTest.questions.map((q: any) => ({
+          ...q,
+          correctOptionIds: [],
+          explanation: ''
+        }))
+      };
+    }
+
+    return cleanDisc;
+  });
+}
+
+// 2. Get all disciplines (Public read sanitized, Pro/Admin full access)
+app.get('/api/disciplines', (req: Request, res: Response) => {
   const db = readDatabase();
-  res.json(db);
+  const authHeader = req.headers.authorization || '';
+  const queryToken = typeof req.query.token === 'string' ? req.query.token : '';
+  const token = (authHeader.replace(/^Bearer\s+/i, '') || queryToken).trim();
+
+  const isAdmin = isValidAdminToken(token);
+  const users = readUsers();
+  const user = token ? users.find(u => u.token === token) : null;
+  const isPro = Boolean(isAdmin || (user && (user.subscriptionTier === 'premium' || user.isPro || user.subscription?.tier === 'pro')));
+
+  if (isPro) {
+    res.json(db);
+  } else {
+    res.json(sanitizeDisciplinesForPublic(db));
+  }
+});
+
+// 2.1 Server-side quiz evaluation (Secure grading without leaking correctOptionIds upfront)
+app.post('/api/quiz/evaluate', express.json(), (req: Request, res: Response) => {
+  const { disciplineId, quizId, answers } = req.body;
+  if (!disciplineId || !quizId || !answers || typeof answers !== 'object') {
+    res.status(400).json({ error: 'Параметры disciplineId, quizId и answers обязательны.' });
+    return;
+  }
+
+  const db = readDatabase();
+  const disc = db.find((d: any) => d.id === disciplineId);
+  if (!disc) {
+    res.status(404).json({ error: 'Дисциплина не найдена.' });
+    return;
+  }
+
+  // Find target quiz across lectures, exam sections, or final tests
+  let targetQuiz: any = null;
+  for (const lec of disc.lectures || []) {
+    if (lec.quiz?.id === quizId) {
+      targetQuiz = lec.quiz;
+      break;
+    }
+  }
+  if (!targetQuiz) {
+    for (const sec of disc.examSections || []) {
+      if (sec.quiz?.id === quizId) {
+        targetQuiz = sec.quiz;
+        break;
+      }
+    }
+  }
+  if (!targetQuiz) {
+    if (disc.finalCourseTest?.id === quizId) targetQuiz = disc.finalCourseTest;
+    if (disc.finalExamTest?.id === quizId) targetQuiz = disc.finalExamTest;
+  }
+
+  if (!targetQuiz || !Array.isArray(targetQuiz.questions)) {
+    res.status(404).json({ error: 'Тест не найден.' });
+    return;
+  }
+
+  let correctCount = 0;
+  const gradedQuestions = targetQuiz.questions.map((q: any) => {
+    const userAns: string[] = Array.isArray(answers[q.id]) ? answers[q.id] : [];
+    const correctAns: string[] = Array.isArray(q.correctOptionIds) ? q.correctOptionIds : [];
+    const isCorrect = userAns.length === correctAns.length && userAns.every((id: string) => correctAns.includes(id));
+    if (isCorrect) correctCount++;
+
+    return {
+      id: q.id,
+      isCorrect,
+      correctOptionIds: q.correctOptionIds,
+      explanation: q.explanation || ''
+    };
+  });
+
+  const total = targetQuiz.questions.length;
+  const percentage = total > 0 ? Math.round((correctCount / total) * 100) : 0;
+  const passingScore = targetQuiz.passingScorePercent || 70;
+  const passed = percentage >= passingScore;
+
+  res.json({
+    success: true,
+    score: correctCount,
+    maxScore: total,
+    percentage,
+    passed,
+    questions: gradedQuestions
+  });
 });
 
 // 3. Save / Update disciplines (Restricted: Admin Only with Schema Validation)
