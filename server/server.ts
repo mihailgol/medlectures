@@ -697,27 +697,25 @@ export function sanitizeDisciplinesForPublic(disciplines: any[]): any[] {
       });
     }
 
-    // Sanitize final tests
-    if (cleanDisc.finalCourseTest && Array.isArray(cleanDisc.finalCourseTest.questions)) {
-      cleanDisc.finalCourseTest = {
-        ...cleanDisc.finalCourseTest,
-        questions: cleanDisc.finalCourseTest.questions.map((q: any) => ({
-          ...q,
-          correctOptionIds: [],
-          explanation: ''
-        }))
-      };
-    }
-    if (cleanDisc.finalExamTest && Array.isArray(cleanDisc.finalExamTest.questions)) {
-      cleanDisc.finalExamTest = {
-        ...cleanDisc.finalExamTest,
-        questions: cleanDisc.finalExamTest.questions.map((q: any) => ({
-          ...q,
-          correctOptionIds: [],
-          explanation: ''
-        }))
-      };
-    }
+    // Sanitize final tests and quizzes
+    const sanitizeQuizQuestions = (quizObj: any) => {
+      if (quizObj && Array.isArray(quizObj.questions)) {
+        return {
+          ...quizObj,
+          questions: quizObj.questions.map((q: any) => ({
+            ...q,
+            correctOptionIds: [],
+            explanation: ''
+          }))
+        };
+      }
+      return quizObj;
+    };
+
+    if (cleanDisc.finalCourseQuiz) cleanDisc.finalCourseQuiz = sanitizeQuizQuestions(cleanDisc.finalCourseQuiz);
+    if (cleanDisc.finalCourseTest) cleanDisc.finalCourseTest = sanitizeQuizQuestions(cleanDisc.finalCourseTest);
+    if (cleanDisc.finalExamQuiz) cleanDisc.finalExamQuiz = sanitizeQuizQuestions(cleanDisc.finalExamQuiz);
+    if (cleanDisc.finalExamTest) cleanDisc.finalExamTest = sanitizeQuizQuestions(cleanDisc.finalExamTest);
 
     return cleanDisc;
   });
@@ -774,7 +772,9 @@ app.post('/api/quiz/evaluate', express.json(), (req: Request, res: Response) => 
     }
   }
   if (!targetQuiz) {
+    if (disc.finalCourseQuiz?.id === quizId) targetQuiz = disc.finalCourseQuiz;
     if (disc.finalCourseTest?.id === quizId) targetQuiz = disc.finalCourseTest;
+    if (disc.finalExamQuiz?.id === quizId) targetQuiz = disc.finalExamQuiz;
     if (disc.finalExamTest?.id === quizId) targetQuiz = disc.finalExamTest;
   }
 
