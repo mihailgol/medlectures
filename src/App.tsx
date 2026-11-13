@@ -10,11 +10,13 @@ import { ProfileModal } from './components/ProfileModal';
 import { PaymentModal } from './components/PaymentModal';
 import { LegalModal } from './components/LegalModal';
 import { DownloadWarningModal } from './components/DownloadWarningModal';
+import { PdfViewerModal } from './components/PdfViewerModal';
+import { ContentProtection } from './components/ContentProtection';
 import { Footer } from './components/Footer';
 import { DevInspector } from './components/inspector/DevInspector';
 
 export const AppContent: React.FC = () => {
-  const { currentView } = useApp();
+  const { currentView, activePdf, closePdfViewer } = useApp();
   const [legalModalOpen, setLegalModalOpen] = useState(false);
   const [legalTab, setLegalTab] = useState<'terms' | 'privacy' | 'refund'>('terms');
 
@@ -55,6 +57,22 @@ export const AppContent: React.FC = () => {
 
       {/* Material Download Copyright Warning Modal */}
       <DownloadWarningModal />
+
+      {/* PDF.js Online Reader Modal */}
+      {activePdf && (
+        <PdfViewerModal
+          isOpen={Boolean(activePdf)}
+          onClose={closePdfViewer}
+          url={activePdf.url}
+          title={activePdf.title}
+          fileName={activePdf.fileName}
+          fileSize={activePdf.fileSize}
+          isProLocked={activePdf.isProLocked}
+        />
+      )}
+
+      {/* Content Protection: Hotkeys, Blur on Blur, Watermark, PrintScreen interception */}
+      <ContentProtection />
 
       {/* Localhost UI Inspector (MedSim style) */}
       <DevInspector />

@@ -25,6 +25,19 @@ export interface DownloadWarningTarget {
   title?: string;
 }
 
+export interface ActivePdfTarget {
+  url: string;
+  title: string;
+  fileName?: string;
+  fileSize?: string;
+  isProLocked?: boolean;
+}
+
+export interface SiteSettings {
+  allowDownloads: boolean;
+  watermarkEnabled: boolean;
+}
+
 interface AppContextType {
   disciplines: Discipline[];
   accounts: UserProfile[];
@@ -115,6 +128,15 @@ interface AppContextType {
   openDownloadWarning: (file: DownloadWarningTarget) => void;
   closeDownloadWarning: () => void;
   confirmDownload: () => void;
+
+  // PDF.js Online Reader
+  activePdf: ActivePdfTarget | null;
+  openPdfViewer: (target: ActivePdfTarget) => void;
+  closePdfViewer: () => void;
+
+  // Platform Settings
+  siteSettings: SiteSettings;
+  updateSiteSettings: (settings: Partial<SiteSettings>) => Promise<boolean>;
 
   // Navigation
   navigateTo: (view: 'home' | 'discipline' | 'lecture' | 'admin' | 'materials') => void;
@@ -797,7 +819,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (examSection) {
       return true; // Exam sections require Pro in free tier
     }
-    return true;
+    return false;
   };
 
   // Accounts management
@@ -1179,18 +1201,71 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const confirmDownload = () => {
-    if (!downloadWarningFile) return;
-    const downloadUrl = resolveAssetUrl(downloadWarningFile.url);
-    const downloadName = cleanFileName(downloadWarningFile.name) || 'Учебный_материал.pdf';
-    const link = document.createElement('a');
-    link.href = downloadUrl;
-    link.download = downloadName;
-    link.target = '_blank';
-    link.rel = 'noreferrer';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    // Рубеж 1: Прямое сохранение файлов отключено («Только онлайн-чтение»).
+    // Закрываем предупреждение и открываем материал в интерактивном PDF-ридере.
+    const file = downloadWarningFile;
     setDownloadWarningFile(null);
+    if (file?.url) {
+      openPdfViewer({
+        url: file.url,
+        title: file.title || file.name,
+        fileName: file.name,
+        fileSize: file.size
+      });
+    }
+  };
+
+  // PDF.js Online Reader State
+  const [activePdf, setActivePdf] = useState<ActivePdfTarget | null>(null);
+
+  const openPdfViewer = (target: ActivePdfTarget) => {
+    setActivePdf(target);
+  };
+
+  const closePdfViewer = () => {
+    setActivePdf(null);
+  };
+
+  // Platform Settings State
+  const [siteSettings, setSiteSettings] = useState<SiteSettings>({
+    allowDownloads: false,
+    watermarkEnabled: true
+  });
+
+  useEffect(() => {
+    fetch('/api/settings')
+      .then(res => res.json())
+      .then(data => {
+        if (data && typeof data.allowDownloads === 'boolean') {
+          setSiteSettings(data);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const updateSiteSettings = async (settings: Partial<SiteSettings>): Promise<boolean> => {
+    try {
+      const adminTok = localStorage.getItem('med_admin_token') || authToken || '';
+      const res = await fetch('/api/settings', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${adminTok}`
+        },
+        body: JSON.stringify(settings)
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.settings) {
+          setSiteSettings(data.settings);
+          return true;
+        }
+      }
+      return false;
+    } catch (e) {
+      console.error('Failed to update site settings:', e);
+      return false;
+    }
   };
 
   // Global hotkey: Ctrl + Shift + A / Cmd + Shift + A to open admin
@@ -1920,6 +1995,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         openDownloadWarning,
         closeDownloadWarning,
         confirmDownload,
+
+        // PDF.js Online Reader
+        activePdf,
+        openPdfViewer,
+        closePdfViewer,
+
+        // Platform Settings
+        siteSettings,
+        updateSiteSettings,
 
         // Navigation
         navigateTo,

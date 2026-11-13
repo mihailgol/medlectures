@@ -101,6 +101,17 @@ test('VULN-01: Access Control - POST /api/disciplines requires valid admin authe
   assert.equal(validRes.status, 200, 'Valid admin token must be accepted');
   const validData = await validRes.json();
   assert.equal(validData.success, true);
+
+  // Test 4: Backup endpoint requires valid admin authentication
+  const anonBackupRes = await fetch(`${baseUrl}/api/admin/backup/full`);
+  assert.equal(anonBackupRes.status, 401, 'Anonymous request to backup must return 401');
+
+  const validBackupRes = await fetch(`${baseUrl}/api/admin/backup/full`, {
+    headers: { 'Authorization': `Bearer ${validToken}` }
+  });
+  assert.equal(validBackupRes.status, 200, 'Admin request to backup must return 200');
+  assert.ok(validBackupRes.headers.get('content-type')?.includes('gzip'), 'Backup must be gzipped stream');
+  assert.ok(validBackupRes.headers.get('content-disposition')?.includes('.tar.gz'), 'Filename must be tar.gz');
 });
 
 // 2. VULN-04: Cryptographic Password Hashing & Timing Resistance

@@ -3,20 +3,21 @@ import { useApp } from '../context/AppContext';
 import { 
   ChevronLeft, 
   FileText, 
-  Download, 
   Check,
   CheckCircle2, 
   XCircle, 
   ArrowRight, 
   RefreshCw, 
-  ExternalLink,
   Award,
   BookOpen,
-  Sparkles
+  Sparkles,
+  Shield,
+  ShieldCheck
 } from 'lucide-react';
 import { Question } from '../types';
 import { resolveAssetUrl } from '../utils/assetUrl';
 import { cleanFileName } from '../utils/cleanFileName';
+import { WatermarkOverlay } from './WatermarkOverlay';
 
 export const LectureScreen: React.FC = () => {
   const { 
@@ -37,9 +38,9 @@ export const LectureScreen: React.FC = () => {
     getNextLecture,
     startFinalCourseTest,
     startFinalExamTest,
-    openDownloadWarning,
     isItemProLocked,
-    openPaymentModal
+    openPaymentModal,
+    openPdfViewer
   } = useApp();
 
   const isProLocked = Boolean(
@@ -238,9 +239,9 @@ export const LectureScreen: React.FC = () => {
               </div>
               <div className="flex-1 text-xs sm:text-sm text-neutral-700 leading-relaxed">
                 <span className="font-semibold text-dark block mb-1">
-                  Учебный материал открыт для свободного изучения
+                  Учебный материал открыт для свободного онлайн-изучения
                 </span>
-                Интерактивное тестирование, проверка клинических ошибок и скачивание оригиналов методических пособий в PDF входят в подписку <strong>MedLectures Pro</strong>.
+                Интерактивное тестирование, проверка клинических ошибок и аккредитационная база вопросов входят в подписку <strong>MedLectures Pro</strong>.
               </div>
               <button
                 type="button"
@@ -253,14 +254,14 @@ export const LectureScreen: React.FC = () => {
           )}
 
           {/* File Card (Page 5 mockup style) */}
-          <div className="bg-white rounded-card p-4 sm:p-6 flex items-center justify-between shadow-med-soft border border-neutral-100/60">
+          <div className="bg-white rounded-card p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-med-soft border border-neutral-100/60">
             <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
               <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-btn bg-dark flex items-center justify-center text-orange shrink-0 shadow-sm">
                 <FileText className="w-6 h-6 sm:w-7 sm:h-7 text-orange" />
               </div>
               <div className="min-w-0">
                 <h3 className="font-semibold text-sm sm:text-base md:text-lg text-dark truncate">
-                  Конспект лекции
+                  {material.name ? cleanFileName(material.name) : 'Конспект лекции'}
                 </h3>
                 <div className="font-mono-med text-[11px] sm:text-xs text-neutral-400 uppercase tracking-wider mt-0.5">
                   ФАЙЛ · {material.format}, {material.size}
@@ -268,52 +269,57 @@ export const LectureScreen: React.FC = () => {
               </div>
             </div>
 
-            {/* Download Button (with legal copyright warning) */}
-            <button
-              type="button"
-              onClick={() => {
-                if (isProLocked) {
-                  openPaymentModal('year');
-                  return;
-                }
-                openDownloadWarning({
-                  url: material.url || '',
-                  name: material.name,
-                  format: material.format,
-                  size: material.size,
-                  title: fullItemTitle
-                });
-              }}
-              className="w-11 h-11 sm:w-12 sm:h-12 rounded-btn bg-orange hover:bg-orange-hover text-white flex items-center justify-center transition-colors shadow-sm shrink-0 cursor-pointer"
-              title={isProLocked ? "Скачивание файлов доступно в тарифе MedLectures Pro" : "Скачать файл конспекта"}
-            >
-              <Download className="w-5 h-5" />
-            </button>
+            <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+              {material.url && (
+                <button
+                  type="button"
+                  onClick={() => openPdfViewer({
+                    url: material.url!,
+                    title: `${titlePrefix} · ${titleSuffix || 'Конспект'}`,
+                    fileName: material.name,
+                    fileSize: material.size,
+                    isProLocked
+                  })}
+                  className="btn-pill bg-dark hover:bg-neutral-800 text-white text-xs sm:text-sm font-semibold py-2 sm:py-2.5 px-3.5 sm:px-4 flex items-center gap-2 cursor-pointer shadow-sm transition-colors"
+                  title="Открыть оригинальный конспект в интерактивном PDF-ридере"
+                >
+                  <BookOpen className="w-4 h-4 text-orange" />
+                  <span>Читать PDF онлайн</span>
+                </button>
+              )}
+
+              {/* Protection Badge: Online-only viewing */}
+              <div className="flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-full bg-neutral-100 border border-neutral-200 text-neutral-600 font-mono-med text-xs shrink-0 shadow-2xs">
+                <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600 shrink-0" />
+                <span className="hidden sm:inline">Только онлайн-чтение</span>
+                <span className="sm:hidden">Онлайн-ридер</span>
+              </div>
+            </div>
           </div>
 
-          {/* Embedded Structured Reading View */}
-          <div className="bg-white rounded-card p-5 sm:p-8 lg:p-10 shadow-med-soft border border-neutral-100/60 space-y-5 sm:space-y-6">
-            <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
+          {/* Embedded Structured Reading View with Dynamic Watermark & Protection */}
+          <div 
+            onContextMenu={e => e.preventDefault()}
+            className="relative overflow-hidden protected-learning-content bg-white rounded-card p-5 sm:p-8 lg:p-10 shadow-med-soft border border-neutral-100/60 space-y-5 sm:space-y-6"
+          >
+            {/* Dynamic Watermark Overlay */}
+            <WatermarkOverlay />
+
+            <div className="relative z-10 flex items-center justify-between border-b border-neutral-100 pb-3">
               <div className="flex items-center gap-2">
                 <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 text-orange" />
                 <span className="font-mono-med text-xs sm:text-sm font-bold uppercase tracking-wider text-dark">
                   Учебный материал
                 </span>
               </div>
-              {material.url && (
-                <a
-                  href={resolveAssetUrl(material.url)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-xs sm:text-sm text-orange hover:underline inline-flex items-center gap-1 font-medium"
-                >
-                  <span>Оригинал документа</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              )}
+              <div className="flex items-center gap-1.5 text-xs font-mono-med text-neutral-500">
+                <Shield className="w-3.5 h-3.5 text-emerald-600" />
+                <span className="hidden sm:inline">Защищённый ридер MedLectures</span>
+                <span className="sm:hidden">Защищённый ридер</span>
+              </div>
             </div>
 
-            <div className="text-xs sm:text-sm md:text-base text-neutral-700 leading-relaxed space-y-4">
+            <div className="relative z-10 text-xs sm:text-sm md:text-base text-neutral-700 leading-relaxed space-y-4">
               <p className="font-medium text-dark bg-neutral-50 p-4 sm:p-5 rounded-item border border-neutral-100">
                 {material.summary}
               </p>
@@ -420,41 +426,28 @@ export const LectureScreen: React.FC = () => {
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setLectureStep(1)}
-                  className="btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark border border-neutral-200 text-xs py-2 px-3 min-h-[38px] cursor-pointer"
+                  className="btn-pill bg-neutral-100 hover:bg-dark hover:text-white text-dark border border-neutral-200 text-xs py-2 px-3.5 min-h-[38px] cursor-pointer flex items-center gap-1.5 transition-colors"
                   title="Открыть конспект"
                 >
-                  Читать
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (isProLocked) {
-                      openPaymentModal('year');
-                      return;
-                    }
-                    openDownloadWarning({
-                      url: material.url || '',
-                      name: material.name,
-                      format: material.format,
-                      size: material.size,
-                      title: fullItemTitle
-                    });
-                  }}
-                  className="w-10 h-10 rounded-btn bg-orange hover:bg-orange-hover text-white flex items-center justify-center transition-colors shadow-sm shrink-0 cursor-pointer"
-                  title={isProLocked ? "Скачивание файлов доступно в тарифе MedLectures Pro" : "Скачать файл конспекта"}
-                >
-                  <Download className="w-4 h-4" />
+                  <BookOpen className="w-3.5 h-3.5 text-orange" />
+                  <span>Конспект</span>
                 </button>
               </div>
             </div>
           )}
 
           {!isSubmitted ? (
-            /* Active Test Card (28px radius, dark #1B1B1B) */
+            /* Active Test Card (28px radius, dark #1B1B1B) with Dynamic Watermark & Copy Protection */
             <>
-              <div className="bg-dark text-white rounded-hero p-5 sm:p-7 md:p-8 shadow-med-soft space-y-5 sm:space-y-6">
+              <div 
+                onContextMenu={e => e.preventDefault()}
+                className="relative overflow-hidden protected-learning-content bg-dark text-white rounded-hero p-5 sm:p-7 md:p-8 shadow-med-soft space-y-5 sm:space-y-6"
+              >
+                {/* Dynamic Watermark for dark quiz background */}
+                <WatermarkOverlay dark={true} opacity={0.075} />
+
                 {/* Header row */}
-                <div className="flex items-center justify-between font-mono-med text-[11px] sm:text-xs">
+                <div className="relative z-10 flex items-center justify-between font-mono-med text-[11px] sm:text-xs">
                   <span className="text-orange font-bold uppercase tracking-wider">
                     {activeQuiz.title}
                   </span>
@@ -464,7 +457,7 @@ export const LectureScreen: React.FC = () => {
                 </div>
 
                 {/* Progress bar */}
-                <div className="w-full h-1.5 sm:h-2 bg-[#2C2C2C] rounded-full overflow-hidden">
+                <div className="relative z-10 w-full h-1.5 sm:h-2 bg-[#2C2C2C] rounded-full overflow-hidden">
                   <div
                     className="h-full bg-orange transition-all duration-300 rounded-full"
                     style={{
@@ -475,7 +468,7 @@ export const LectureScreen: React.FC = () => {
 
                 {/* Question text */}
                 {currentQuestion && (
-                  <div className="space-y-4 sm:space-y-5">
+                  <div className="relative z-10 space-y-4 sm:space-y-5">
                     <h2 className="text-sm sm:text-base md:text-lg font-bold leading-relaxed text-white">
                       {currentQuestion.text}
                     </h2>
@@ -573,14 +566,20 @@ export const LectureScreen: React.FC = () => {
               </div>
             </>
           ) : (
-            /* Test Result Card (Page 5 mockup style) */
+            /* Test Result Card (Page 5 mockup style) with Dynamic Watermark & Protection */
             <div className="space-y-4">
-              <div className="bg-white rounded-card p-5 sm:p-7 md:p-8 shadow-med-soft border border-neutral-100/60 space-y-4 sm:space-y-6">
-                <div className="font-mono-med text-[10px] sm:text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
+              <div 
+                onContextMenu={e => e.preventDefault()}
+                className="relative overflow-hidden protected-learning-content bg-white rounded-card p-5 sm:p-7 md:p-8 shadow-med-soft border border-neutral-100/60 space-y-4 sm:space-y-6"
+              >
+                {/* Dynamic Watermark Overlay */}
+                <WatermarkOverlay />
+
+                <div className="relative z-10 font-mono-med text-[10px] sm:text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
                   После теста
                 </div>
 
-                <div className="flex items-center gap-4 sm:gap-5">
+                <div className="relative z-10 flex items-center gap-4 sm:gap-5">
                   <div
                     className={`w-14 h-14 sm:w-16 sm:h-16 rounded-btn flex items-center justify-center shrink-0 ${
                       testResult?.passed ? 'bg-orange text-white' : 'bg-neutral-800 text-white'
@@ -599,12 +598,12 @@ export const LectureScreen: React.FC = () => {
                   </div>
                 </div>
 
-                <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed bg-neutral-50 p-3.5 sm:p-4 rounded-item">
+                <p className="relative z-10 text-xs sm:text-sm text-neutral-600 leading-relaxed bg-neutral-50 p-3.5 sm:p-4 rounded-item">
                   Результат и разбор ошибок сохранены в вашем профиле.
                 </p>
 
                 {/* Review Questions Breakdown with option details */}
-                <div className="space-y-3 pt-2">
+                <div className="relative z-10 space-y-3 pt-2">
                   <h4 className="font-mono-med text-xs sm:text-sm font-bold uppercase tracking-wider text-dark">
                     Разбор вопросов по эталонам:
                   </h4>

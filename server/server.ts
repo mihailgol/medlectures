@@ -4,6 +4,7 @@ import multer from 'multer';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
 import { initialDisciplines, initialAccounts, paymentPlans } from '../src/data/initialData.js';
 
@@ -68,6 +69,7 @@ const UPLOADS_DIR = path.join(__dirname, 'uploads');
 const DB_FILE = path.join(DATA_DIR, 'database.json');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const CONSENTS_FILE = path.join(DATA_DIR, 'consents.json');
+const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
 const DIST_DIR = path.join(__dirname, '..', 'dist');
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 
@@ -76,6 +78,40 @@ if (!fs.existsSync(DATA_DIR)) {
 }
 if (!fs.existsSync(UPLOADS_DIR)) {
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+}
+
+export interface SiteSettings {
+  allowDownloads: boolean;
+  watermarkEnabled: boolean;
+}
+
+const defaultSiteSettings: SiteSettings = {
+  allowDownloads: false,
+  watermarkEnabled: true
+};
+
+export function readSettings(): SiteSettings {
+  try {
+    if (!fs.existsSync(SETTINGS_FILE)) {
+      fs.writeFileSync(SETTINGS_FILE, JSON.stringify(defaultSiteSettings, null, 2), 'utf-8');
+      return defaultSiteSettings;
+    }
+    const raw = fs.readFileSync(SETTINGS_FILE, 'utf-8');
+    return { ...defaultSiteSettings, ...JSON.parse(raw) };
+  } catch (err) {
+    console.error('Error reading settings file, using fallback:', err);
+    return defaultSiteSettings;
+  }
+}
+
+export function writeSettings(settings: SiteSettings): boolean {
+  try {
+    fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2), 'utf-8');
+    return true;
+  } catch (err) {
+    console.error('Error saving settings:', err);
+    return false;
+  }
 }
 
 // Initialize database with initialDisciplines if not exists
@@ -397,7 +433,7 @@ export function verifyMagicBytes(filePath: string, ext: string): boolean {
 
 const upload = multer({
   storage,
-  limits: { fileSize: 250 * 1024 * 1024 }, // 250 MB limit
+  limits: { fileSize: 300 * 1024 * 1024 }, // 300 MB limit
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
     if (!ALLOWED_EXTENSIONS.has(ext)) {
@@ -475,10 +511,67 @@ app.use(
   })
 );
 
-// Static uploads serving with hardened sandbox headers
+// Protected Materials & Uploads (Tier 5): Require authentication for direct educational document access (.pdf, .docx, .zip, .html notes)
+const MATERIALS_DIR = path.join(PUBLIC_DIR, 'materials');
+
+export function protectPdfAccess(req: Request, res: Response, next: NextFunction) {
+  const reqPath = (req.path || '').toLowerCase();
+  const isProtectedDoc = /\.(pdf|docx?|doc|zip|html)$/i.test(reqPath);
+
+  if (isProtectedDoc) {
+    // Exempt public legal compliance documents (e.g. public offer)
+    if (reqPath.includes('public_offer')) {
+      return next();
+    }
+
+    const authHeader = req.headers.authorization || '';
+    const queryToken = typeof req.query.token === 'string' ? req.query.token : '';
+    const token = (authHeader.replace(/^Bearer\s+/i, '') || queryToken).trim();
+
+    // Check if token matches valid admin token or registered student session
+    const isAdmin = isValidAdminToken(token);
+    const users = readUsers();
+    const isValidUser = Boolean(token && users.some(u => u.token === token));
+
+    if (!isAdmin && !isValidUser) {
+      res.status(403).json({
+        error: 'Прямое скачивание файлов ограничено. Учебные материалы доступны для изучения в онлайн-ридере MedLectures.',
+        code: 'DIRECT_DOWNLOAD_FORBIDDEN'
+      });
+      return;
+    }
+
+    // Authenticated preview: enforce inline disposition & sandbox
+    const ext = path.extname(reqPath) || '.pdf';
+    res.setHeader('Content-Disposition', `inline; filename="medlectures-protected${ext}"`);
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+  }
+  next();
+}
+
+// Static uploads serving with hardened sandbox headers and auth check
 app.use(
   '/uploads',
+  protectPdfAccess,
   express.static(UPLOADS_DIR, {
+    setHeaders: (res, filePath) => {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      const ext = path.extname(filePath).toLowerCase();
+      if (ext === '.pdf') {
+        res.setHeader('Content-Type', 'application/pdf');
+      }
+      res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+    }
+  })
+);
+
+// Static materials serving with hardened sandbox headers and auth check
+app.use(
+  '/materials',
+  protectPdfAccess,
+  express.static(MATERIALS_DIR, {
     setHeaders: (res, filePath) => {
       res.setHeader('X-Content-Type-Options', 'nosniff');
       const ext = path.extname(filePath).toLowerCase();
@@ -503,6 +596,27 @@ app.get('/api/health', (_req: Request, res: Response) => {
     usersCount: users.length,
     totalLectures: db.reduce((acc, d) => acc + (d.lectures?.length || 0), 0)
   });
+});
+
+// 1.1 Platform Settings (Public read, Admin update)
+app.get('/api/settings', (_req: Request, res: Response) => {
+  const settings = readSettings();
+  res.json(settings);
+});
+
+app.post('/api/settings', express.json(), requireAdmin, (req: Request, res: Response) => {
+  const current = readSettings();
+  const updated: SiteSettings = {
+    ...current,
+    allowDownloads: typeof req.body.allowDownloads === 'boolean' ? req.body.allowDownloads : current.allowDownloads,
+    watermarkEnabled: typeof req.body.watermarkEnabled === 'boolean' ? req.body.watermarkEnabled : current.watermarkEnabled
+  };
+  const success = writeSettings(updated);
+  if (success) {
+    res.json({ success: true, settings: updated });
+  } else {
+    res.status(500).json({ error: 'Не удалось сохранить настройки платформы.' });
+  }
 });
 
 // 2. Get all disciplines (Public read access)
@@ -643,6 +757,28 @@ app.get('/api/admin/verify', (req: Request, res: Response) => {
   } else {
     res.status(401).json({ valid: false, error: 'Токен недействителен или истёк.' });
   }
+});
+
+// Full archive backup (Data + Uploads) - Admin Only
+app.get('/api/admin/backup/full', requireAdmin, (_req: Request, res: Response) => {
+  const dateStr = new Date().toISOString().slice(0, 10);
+  const archiveName = `medlectures-full-backup-${dateStr}.tar.gz`;
+
+  res.setHeader('Content-Type', 'application/gzip');
+  res.setHeader('Content-Disposition', `attachment; filename="${archiveName}"`);
+
+  // Target data and uploads directories inside server/
+  const tarProc = spawn('tar', ['-czf', '-', '-C', __dirname, 'data', 'uploads']);
+  tarProc.stdout.pipe(res);
+  tarProc.stderr.on('data', (err) => {
+    console.error('[Backup Error]', err.toString());
+  });
+  tarProc.on('error', (err) => {
+    console.error('[Backup Spawn Error]', err);
+    if (!res.headersSent) {
+      res.status(500).json({ error: 'Не удалось сформировать архив.' });
+    }
+  });
 });
 
 // 6. User Authentication: Register (Salted Scrypt + Rate Limited)

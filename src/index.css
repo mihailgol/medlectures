@@ -56,3 +56,25 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #A8A49D;
 }
+
+/* Рубеж 3: Защита от копирования текста, выделения и контекстного меню */
+.protected-learning-content,
+.protected-content {
+  -webkit-user-select: none !important;
+  -moz-user-select: none !important;
+  -ms-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none !important;
+}
+
+/* Рубеж 3: Защита от печати (Ctrl+P / Cmd+P выдаёт пустую страницу) */
+@media print {
+  html, body {
+    display: none !important;
+    visibility: hidden !important;
+    height: 0 !important;
+    width: 0 !important;
+    overflow: hidden !important;
+  }
+}
+

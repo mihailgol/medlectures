@@ -9,12 +9,13 @@ import {
   Award,
   Sparkles,
   Upload,
-  Download,
+  BookOpen,
   AlertCircle
 } from 'lucide-react';
 import { Lecture, ExamSection } from '../types';
 import { cleanFileName } from '../utils/cleanFileName';
 import { pluralize } from '../utils/pluralize';
+import { WatermarkOverlay } from './WatermarkOverlay';
 
 export const DisciplineScreen: React.FC = () => {
   const [showAllLectures, setShowAllLectures] = useState(false);
@@ -43,14 +44,14 @@ export const DisciplineScreen: React.FC = () => {
     startFinalCourseTest, 
     startFinalExamTest,
     profile,
-    openDownloadWarning,
     isLectureUnlocked,
     isLectureQuizUnlocked,
     isFinalCourseQuizUnlocked,
     isFinalExamQuizUnlocked,
     isItemProLocked,
     openPaymentModal,
-    setIsAdmin
+    setIsAdmin,
+    openPdfViewer
   } = useApp();
 
   if (!activeDiscipline) {
@@ -430,9 +431,15 @@ export const DisciplineScreen: React.FC = () => {
             </p>
           </div>
 
-          {/* 1. Official Exam Material & Direct File Upload */}
-          <div className="bg-gradient-to-br from-neutral-900 via-neutral-900 to-[#1f1f1f] text-white rounded-card p-5 sm:p-6 shadow-med-soft border border-neutral-700/60 space-y-4">
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          {/* 1. Official Exam Material & Direct File Upload (with Dynamic Watermark & Protection) */}
+          <div 
+            onContextMenu={e => e.preventDefault()}
+            className="relative overflow-hidden protected-learning-content bg-gradient-to-br from-neutral-900 via-neutral-900 to-[#1f1f1f] text-white rounded-card p-5 sm:p-6 shadow-med-soft border border-neutral-700/60 space-y-4"
+          >
+            {/* Dynamic Watermark for dark exam header */}
+            <WatermarkOverlay dark={true} opacity={0.065} />
+
+            <div className="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2">
                   <span className="font-mono-med text-[10px] sm:text-[11px] font-bold text-orange uppercase tracking-wider bg-orange/20 px-2.5 py-0.5 rounded-pill border border-orange/30">
@@ -464,20 +471,24 @@ export const DisciplineScreen: React.FC = () => {
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => openDownloadWarning({
-                    url: activeDiscipline.examMaterial?.url || '/materials/OD_palpation_mechnikov.pdf',
-                    name: activeDiscipline.examMaterial?.name || 'Экзаменационные_билеты.pdf',
-                    format: activeDiscipline.examMaterial?.format || 'PDF',
-                    size: activeDiscipline.examMaterial?.size || '1.8 МБ',
-                    title: `Экзаменационные материалы · ${activeDiscipline.title}`
-                  })}
+                  onClick={() => {
+                    if (activeDiscipline.examMaterial?.url) {
+                      openPdfViewer({
+                        url: activeDiscipline.examMaterial.url,
+                        title: `Экзаменационные билеты: ${activeDiscipline.title}`,
+                        fileName: activeDiscipline.examMaterial.name,
+                        fileSize: activeDiscipline.examMaterial.size,
+                        isProLocked: isItemProLocked(activeDiscipline)
+                      });
+                    } else if (activeDiscipline.examSections.length > 0) {
+                      selectExamSection(activeDiscipline.id, activeDiscipline.examSections[0].id, 1);
+                    }
+                  }}
                   className="btn-pill bg-white hover:bg-neutral-100 text-dark font-semibold text-xs sm:text-sm py-2.5 px-4 flex items-center gap-2 shadow-sm cursor-pointer"
-                  title="Скачать или открыть файл экзамена"
+                  title="Читать экзаменационные билеты онлайн в защищенном ридере"
                 >
-                  <Download className="w-4 h-4 text-orange" />
-                  <span>
-                    {activeDiscipline.examMaterial ? 'Скачать билеты' : 'Скачать методичку (PDF)'}
-                  </span>
+                  <BookOpen className="w-4 h-4 text-orange" />
+                  <span>Читать билеты онлайн</span>
                 </button>
 
                 <button
@@ -527,7 +538,7 @@ export const DisciplineScreen: React.FC = () => {
               return (
                 <div
                   key={section.id}
-                  className="bg-white rounded-card p-4 sm:p-5 shadow-med-soft space-y-3.5 border border-neutral-100/60 flex flex-col justify-between hover:shadow-medium hover:-translate-y-0.5 transition-all duration-200"
+                  className="protected-learning-content bg-white rounded-card p-4 sm:p-5 shadow-med-soft space-y-3.5 border border-neutral-100/60 flex flex-col justify-between hover:shadow-medium hover:-translate-y-0.5 transition-all duration-200"
                 >
                   <div className="flex items-center gap-3">
                     <div className="w-8 h-8 rounded-btn bg-dark flex items-center justify-center font-mono-med text-xs font-bold text-orange shrink-0">

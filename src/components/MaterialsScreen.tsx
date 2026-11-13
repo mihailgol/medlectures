@@ -3,7 +3,7 @@ import { useApp } from '../context/AppContext';
 import { 
   FolderOpen, 
   Search, 
-  Download, 
+  BookOpen, 
   FileText, 
   ArrowRight, 
   Lock, 
@@ -40,9 +40,9 @@ export const MaterialsScreen: React.FC = () => {
     navigateTo, 
     profile, 
     openPaymentModal,
-    openDownloadWarning,
     isAdmin,
-    isStudentPreviewMode
+    isStudentPreviewMode,
+    openPdfViewer
   } = useApp();
 
   const [selectedDisciplineFilter, setSelectedDisciplineFilter] = useState<string>('all');
@@ -90,7 +90,7 @@ export const MaterialsScreen: React.FC = () => {
         title: `Экзаменационные вопросы: ${d.title}`,
         type: 'disciplineExam',
         material: d.examMaterial,
-        isProOnly: true
+        isProOnly: false
       });
     }
 
@@ -121,6 +121,21 @@ export const MaterialsScreen: React.FC = () => {
       selectDiscipline(item.disciplineId);
       setDisciplineTab('exam');
       navigateTo('discipline');
+    }
+  };
+
+  const handleReadOnline = (item: MaterialItem) => {
+    const isLocked = (!isAdmin || isStudentPreviewMode) && profile.subscriptionTier === 'free' && item.isProOnly;
+    if (item.material.url) {
+      openPdfViewer({
+        url: item.material.url,
+        title: item.title,
+        fileName: item.material.name,
+        fileSize: item.material.size,
+        isProLocked: isLocked
+      });
+    } else {
+      handleOpenMaterial(item);
     }
   };
 
@@ -268,39 +283,34 @@ export const MaterialsScreen: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Download Button */}
-                {isLocked ? (
-                  <button
-                    type="button"
-                    onClick={() => openPaymentModal('year')}
-                    className="w-10 h-10 rounded-btn bg-neutral-100 hover:bg-orange hover:text-white text-neutral-700 flex items-center justify-center transition-colors shrink-0 border border-neutral-200 cursor-pointer"
-                    title="Скачивание оригиналов файлов доступно в тарифе MedLectures Pro"
-                  >
-                    <Download className="w-4 h-4" />
-                  </button>
-                ) : (
+                {/* Online Reader Quick Action */}
                 <button
                   type="button"
-                  onClick={() => openDownloadWarning({
-                    url: item.material.url || '',
-                    name: item.material.name,
-                    format: item.material.format,
-                    size: item.material.size,
-                    title: item.title
-                  })}
-                  className="w-10 h-10 rounded-btn bg-neutral-100 hover:bg-orange hover:text-white text-neutral-700 flex items-center justify-center transition-colors shrink-0 border border-neutral-200 cursor-pointer"
-                  title="Скачать материал"
+                  onClick={() => handleReadOnline(item)}
+                  className="w-10 h-10 rounded-btn bg-neutral-100 hover:bg-dark hover:text-white text-neutral-700 flex items-center justify-center transition-colors shrink-0 border border-neutral-200 cursor-pointer"
+                  title="Читать онлайн в защищённом ридере MedLectures"
                 >
-                  <Download className="w-4 h-4" />
+                  <BookOpen className="w-4 h-4 text-orange" />
                 </button>
-                )}
               </div>
 
               <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed bg-neutral-50 p-3 rounded-item line-clamp-2">
                 {item.material.summary}
               </p>
 
-              <div className="flex items-center justify-end gap-2 pt-1 mt-auto">
+              <div className="flex items-center justify-end gap-2 pt-1 mt-auto flex-wrap">
+                {item.material.url && (
+                  <button
+                    type="button"
+                    onClick={() => handleReadOnline(item)}
+                    className="btn-pill bg-white hover:bg-neutral-100 text-dark border border-neutral-300 text-xs sm:text-sm font-medium py-2.5 px-3.5 sm:px-4 min-h-[44px] flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
+                    title="Открыть в PDF-ридере онлайн"
+                  >
+                    <BookOpen className="w-3.5 h-3.5 text-orange" />
+                    <span>Читать PDF</span>
+                  </button>
+                )}
+
                 <button
                   onClick={() => handleOpenMaterial(item)}
                   className="btn-pill bg-dark hover:bg-neutral-800 text-white text-xs sm:text-sm font-medium py-2.5 px-4 sm:px-5 min-h-[44px] flex items-center gap-1.5 cursor-pointer"

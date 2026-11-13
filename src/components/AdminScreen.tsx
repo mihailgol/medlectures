@@ -30,7 +30,9 @@ import {
   Edit2,
   X,
   ListOrdered,
-  ExternalLink
+  ExternalLink,
+  Archive,
+  RotateCw
 } from 'lucide-react';
 import { Discipline, Lecture, ExamSection, Question } from '../types';
 import { cleanFileName } from '../utils/cleanFileName';
@@ -60,7 +62,9 @@ export const AdminScreen: React.FC = () => {
     isCloudConnected,
     updateDisciplineExamMaterial,
     setIsAdmin,
-    setIsStudentPreviewMode
+    setIsStudentPreviewMode,
+    siteSettings,
+    updateSiteSettings
   } = useApp();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -71,6 +75,64 @@ export const AdminScreen: React.FC = () => {
   const [disciplineExamUploadError, setDisciplineExamUploadError] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [showSyncGuide, setShowSyncGuide] = useState(false);
+
+  // Platform settings and Upload progress
+  const [isSavingSettings, setIsSavingSettings] = useState(false);
+  const [settingsSaved, setSettingsSaved] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{ percent: number; loadedMB: string; totalMB: string } | null>(null);
+
+  const uploadFileWithProgress = (
+    file: File,
+    adminToken: string | null,
+    onProgress?: (percent: number, loaded: number, total: number) => void
+  ): Promise<any> => {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/upload');
+      if (adminToken) {
+        xhr.setRequestHeader('Authorization', `Bearer ${adminToken}`);
+      }
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) {
+          const percent = Math.min(99, Math.round((event.loaded / event.total) * 100));
+          setUploadProgress({
+            percent,
+            loadedMB: (event.loaded / (1024 * 1024)).toFixed(1),
+            totalMB: (event.total / (1024 * 1024)).toFixed(1)
+          });
+          if (onProgress) onProgress(percent, event.loaded, event.total);
+        }
+      };
+      xhr.onload = () => {
+        setUploadProgress(null);
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            resolve(JSON.parse(xhr.responseText));
+          } catch {
+            reject(new Error('Некорректный ответ сервера'));
+          }
+        } else {
+          try {
+            const err = JSON.parse(xhr.responseText);
+            reject(new Error(err.error || `Ошибка сервера: ${xhr.status}`));
+          } catch {
+            reject(new Error(`Ошибка сервера: ${xhr.status}`));
+          }
+        }
+      };
+      xhr.onerror = () => {
+        setUploadProgress(null);
+        reject(new Error('Сетевая ошибка при загрузке файла. Проверьте подключение.'));
+      };
+      xhr.ontimeout = () => {
+        setUploadProgress(null);
+        reject(new Error('Превышен таймаут загрузки файла.'));
+      };
+      const formData = new FormData();
+      formData.append('file', file);
+      xhr.send(formData);
+    });
+  };
 
   // Admin Master-Password Authentication Gate
   const [isAdminUnlocked, setIsAdminUnlocked] = useState<boolean>(() => {
@@ -163,22 +225,9 @@ export const AdminScreen: React.FC = () => {
     setDisciplineExamUploadSuccess(null);
 
     const adminToken = sessionStorage.getItem('med_admin_token');
-    const formData = new FormData();
-    formData.append('file', file);
 
     try {
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        headers: adminToken ? { Authorization: `Bearer ${adminToken}` } : {},
-        body: formData
-      });
-
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || `Ошибка сервера: ${res.status}`);
-      }
-
-      const data = await res.json();
+      const data = await uploadFileWithProgress(file, adminToken);
       updateDisciplineExamMaterial(activeDiscipline.id, {
         name: data.name || file.name,
         url: data.url,
@@ -364,27 +413,10 @@ export const AdminScreen: React.FC = () => {
     if (!file) return;
 
     setIsUploading(true);
-    const formData = new FormData();
-    formData.append('file', file);
-
     const adminToken = sessionStorage.getItem('med_admin_token');
-    const headers: Record<string, string> = {};
-    if (adminToken) {
-      headers['Authorization'] = `Bearer ${adminToken}`;
-    }
 
     try {
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        headers,
-        body: formData
-      });
-
-      if (!res.ok) {
-        throw new Error('Upload server returned status ' + res.status);
-      }
-
-      const data = await res.json();
+      const data = await uploadFileWithProgress(file, adminToken);
       setUploadedFileUrl(data.url);
       setUploadedFileName(data.name);
       setUploadedFileSize(data.size);
@@ -457,27 +489,10 @@ export const AdminScreen: React.FC = () => {
     if (!file) return;
 
     setIsExamUploading(true);
-    const formData = new FormData();
-    formData.append('file', file);
-
     const adminToken = sessionStorage.getItem('med_admin_token');
-    const headers: Record<string, string> = {};
-    if (adminToken) {
-      headers['Authorization'] = `Bearer ${adminToken}`;
-    }
 
     try {
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        headers,
-        body: formData
-      });
-
-      if (!res.ok) {
-        throw new Error('Upload server returned status ' + res.status);
-      }
-
-      const data = await res.json();
+      const data = await uploadFileWithProgress(file, adminToken);
       setExamUploadedFileUrl(data.url);
       setExamUploadedFileName(data.name);
       setExamUploadedFileSize(data.size);
@@ -660,27 +675,10 @@ export const AdminScreen: React.FC = () => {
     if (!file) return;
 
     setIsEditExamUploading(true);
-    const formData = new FormData();
-    formData.append('file', file);
-
     const adminToken = sessionStorage.getItem('med_admin_token');
-    const headers: Record<string, string> = {};
-    if (adminToken) {
-      headers['Authorization'] = `Bearer ${adminToken}`;
-    }
 
     try {
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        headers,
-        body: formData
-      });
-
-      if (!res.ok) {
-        throw new Error('Upload error: status ' + res.status);
-      }
-
-      const data = await res.json();
+      const data = await uploadFileWithProgress(file, adminToken);
       setEditExamUploadedFileUrl(data.url);
       setEditExamUploadedFileName(data.name);
       setEditExamUploadedFileSize(data.size);
@@ -734,27 +732,10 @@ export const AdminScreen: React.FC = () => {
     if (!file) return;
 
     setIsUploading(true);
-    const formData = new FormData();
-    formData.append('file', file);
-
     const adminToken = sessionStorage.getItem('med_admin_token');
-    const headers: Record<string, string> = {};
-    if (adminToken) {
-      headers['Authorization'] = `Bearer ${adminToken}`;
-    }
 
     try {
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        headers,
-        body: formData
-      });
-
-      if (!res.ok) {
-        throw new Error('Upload error: ' + res.status);
-      }
-
-      const data = await res.json();
+      const data = await uploadFileWithProgress(file, adminToken);
       setEditUploadedFileUrl(data.url);
       setEditUploadedFileName(data.name);
       setEditUploadedFileSize(data.size);
@@ -821,6 +802,34 @@ export const AdminScreen: React.FC = () => {
     };
     reader.readAsText(file);
     e.target.value = '';
+  };
+
+  const [isExportingFullBackup, setIsExportingFullBackup] = useState(false);
+
+  const handleExportFullBackup = async () => {
+    setIsExportingFullBackup(true);
+    const adminToken = sessionStorage.getItem('med_admin_token');
+    try {
+      const res = await fetch('/api/admin/backup/full', {
+        headers: adminToken ? { Authorization: `Bearer ${adminToken}` } : {}
+      });
+      if (!res.ok) {
+        throw new Error('Не удалось сформировать архив бэкапа.');
+      }
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `medlectures-full-backup-${new Date().toISOString().slice(0, 10)}.tar.gz`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err: any) {
+      alert(err.message || 'Ошибка скачивания архива.');
+    } finally {
+      setIsExportingFullBackup(false);
+    }
   };
 
   const handleCopyInitialData = () => {
@@ -996,6 +1005,16 @@ export const AdminScreen: React.FC = () => {
           </button>
 
           <button
+            onClick={handleExportFullBackup}
+            disabled={isExportingFullBackup}
+            className="btn-pill bg-white hover:bg-neutral-100 text-dark text-xs font-mono-med flex items-center gap-1.5 py-2 px-3 min-h-[40px] border border-neutral-300 shadow-sm disabled:opacity-50"
+            title="Скачать полный архив сервера: все лекции, тесты, пользователи и загруженные PDF-файлы"
+          >
+            <Archive className="w-3.5 h-3.5 text-purple-600" />
+            <span>{isExportingFullBackup ? 'Архивация...' : 'Полный архив (БД + файлы)'}</span>
+          </button>
+
+          <button
             onClick={handleCopyInitialData}
             className="btn-pill bg-dark hover:bg-neutral-800 text-white text-xs font-mono-med flex items-center gap-1.5 py-2 px-3 min-h-[40px]"
             title="Скопировать JSON в буфер для src/data/initialData.ts"
@@ -1035,6 +1054,81 @@ export const AdminScreen: React.FC = () => {
             <span>Выйти</span>
           </button>
         </div>
+      </div>
+
+      {/* Platform Settings: Downloads & Content Protection */}
+      <div className="bg-white rounded-card p-5 sm:p-6 shadow-med-soft border border-neutral-100/60 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="font-mono-med text-[10px] text-orange uppercase font-bold tracking-wider bg-orange/10 px-2 py-0.5 rounded-pill border border-orange/20">
+                Защита контента
+              </span>
+              <span className="text-xs text-neutral-400 font-mono-med">PDF & Материалы курса</span>
+            </div>
+            <h3 className="font-serif-med text-base sm:text-lg font-bold text-dark">
+              Настройки доступа и защиты учебных файлов
+            </h3>
+            <p className="text-xs text-neutral-600 max-w-2xl leading-relaxed">
+              Управляйте политикой скачивания оригиналов лекций и экзаменационных билетов. При отключенном скачивании файлы доступны исключительно через встроенный просмотрщик PDF.js с персональным водяным знаком.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={async () => {
+              setIsSavingSettings(true);
+              setSettingsSaved(false);
+              const ok = await updateSiteSettings({ allowDownloads: !siteSettings?.allowDownloads });
+              setIsSavingSettings(false);
+              if (ok) {
+                setSettingsSaved(true);
+                setTimeout(() => setSettingsSaved(false), 4000);
+              }
+            }}
+            disabled={isSavingSettings}
+            className={`btn-pill text-xs font-semibold px-4 py-2.5 flex items-center gap-2 transition-all cursor-pointer self-start sm:self-auto shrink-0 shadow-sm ${
+              siteSettings?.allowDownloads
+                ? 'bg-red-50 text-red-700 border border-red-200 hover:bg-red-100'
+                : 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
+            }`}
+          >
+            <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>
+              {siteSettings?.allowDownloads 
+                ? 'Скачивание РАЗРЕШЕНО (Нажмите, чтобы запретить)' 
+                : 'Только онлайн-чтение (Скачивание ЗАПРЕЩЕНО)'}
+            </span>
+          </button>
+        </div>
+
+        {settingsSaved && (
+          <div className="bg-emerald-50 text-emerald-800 text-xs px-3.5 py-2.5 rounded-btn font-mono-med flex items-center gap-2 border border-emerald-200">
+            <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>Настройки защиты успешно сохранены на сервере!</span>
+          </div>
+        )}
+
+        {/* Global Upload Progress Bar */}
+        {uploadProgress && (
+          <div className="bg-orange/10 border border-orange/30 p-3.5 rounded-btn space-y-2 font-mono-med text-xs">
+            <div className="flex items-center justify-between text-dark font-semibold">
+              <span className="flex items-center gap-2 text-orange">
+                <RotateCw className="w-3.5 h-3.5 animate-spin" />
+                Загрузка файла на сервер: {uploadProgress.percent}%
+              </span>
+              <span className="text-neutral-500">
+                {uploadProgress.loadedMB} МБ из {uploadProgress.totalMB} МБ
+              </span>
+            </div>
+            <div className="w-full bg-neutral-200 h-2 rounded-full overflow-hidden">
+              <div 
+                className="bg-orange h-full transition-all duration-150"
+                style={{ width: `${uploadProgress.percent}%` }}
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Sync Guide Banner */}
@@ -1090,7 +1184,7 @@ export const AdminScreen: React.FC = () => {
                 <span>Резервная копия (бэкап)</span>
               </div>
               <p className="text-neutral-600 leading-relaxed">
-                Кнопки <em>«Экспорт JSON»</em> и <em>«Импорт JSON»</em> нужны для скачивания резервной копии базы данных на ваш компьютер или восстановления контента при необходимости.
+                Кнопка <em>«Полный архив (БД + файлы)»</em> скачивает архив .tar.gz со всеми курсами, тестами, зарегистрированными пользователями и всеми загруженными PDF-файлами. Кнопки <em>«Экспорт JSON»</em> и <em>«Импорт JSON»</em> служат для быстрого сохранения и восстановления курсов в браузере.
               </p>
             </div>
           </div>
