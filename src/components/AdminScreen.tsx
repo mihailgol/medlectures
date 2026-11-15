@@ -32,11 +32,13 @@ import {
   ListOrdered,
   ExternalLink,
   Archive,
-  RotateCw
+  RotateCw,
+  BarChart3
 } from 'lucide-react';
 import { Discipline, Lecture, ExamSection, Question } from '../types';
 import { cleanFileName } from '../utils/cleanFileName';
 import { resolveAssetUrl } from '../utils/assetUrl';
+import { AdminAnalyticsDashboard } from './AdminAnalyticsDashboard';
 
 export const AdminScreen: React.FC = () => {
   const { 
@@ -77,6 +79,7 @@ export const AdminScreen: React.FC = () => {
   const [showSyncGuide, setShowSyncGuide] = useState(false);
 
   // Platform settings and Upload progress
+  const [adminTab, setAdminTab] = useState<'analytics' | 'courses' | 'settings'>('analytics');
   const [isSavingSettings, setIsSavingSettings] = useState(false);
   const [settingsSaved, setSettingsSaved] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<{ percent: number; loadedMB: string; totalMB: string } | null>(null);
@@ -1056,6 +1059,60 @@ export const AdminScreen: React.FC = () => {
         </div>
       </div>
 
+      {/* Admin Navigation Tabs */}
+      <div className="flex items-center gap-1.5 sm:gap-2 p-1.5 bg-neutral-100/90 rounded-card border border-neutral-200/80 overflow-x-auto">
+        <button
+          type="button"
+          onClick={() => setAdminTab('analytics')}
+          className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-btn text-xs sm:text-sm font-mono-med font-bold transition-all shrink-0 ${
+            adminTab === 'analytics'
+              ? 'bg-dark text-white shadow-sm'
+              : 'text-neutral-600 hover:text-dark hover:bg-white/60'
+          }`}
+        >
+          <BarChart3 className="w-4 h-4 text-orange" />
+          <span>Дашборд аналитики</span>
+          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse ml-0.5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setAdminTab('courses')}
+          className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-btn text-xs sm:text-sm font-mono-med font-bold transition-all shrink-0 ${
+            adminTab === 'courses'
+              ? 'bg-dark text-white shadow-sm'
+              : 'text-neutral-600 hover:text-dark hover:bg-white/60'
+          }`}
+        >
+          <BookOpen className="w-4 h-4 text-blue-500" />
+          <span>Курсы и материалы</span>
+          <span className="px-1.5 py-0.2 rounded-full bg-neutral-200 text-neutral-800 text-[10px] font-bold">
+            {disciplines.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setAdminTab('settings')}
+          className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-btn text-xs sm:text-sm font-mono-med font-bold transition-all shrink-0 ${
+            adminTab === 'settings'
+              ? 'bg-dark text-white shadow-sm'
+              : 'text-neutral-600 hover:text-dark hover:bg-white/60'
+          }`}
+        >
+          <ShieldCheck className="w-4 h-4 text-emerald-600" />
+          <span>Защита и бэкапы</span>
+        </button>
+      </div>
+
+      {/* View 1: Analytics Dashboard */}
+      {adminTab === 'analytics' && (
+        <AdminAnalyticsDashboard />
+      )}
+
+      {/* View 2: Platform Settings & Backups */}
+      {adminTab === 'settings' && (
+        <>
       {/* Platform Settings: Downloads & Content Protection */}
       <div className="bg-white rounded-card p-5 sm:p-6 shadow-med-soft border border-neutral-100/60 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1190,7 +1247,12 @@ export const AdminScreen: React.FC = () => {
           </div>
         </div>
       )}
+        </>
+      )}
 
+      {/* View 3: Courses, Lectures & Exam Management */}
+      {adminTab === 'courses' && (
+        <>
       {/* Select Discipline Card */}
       <div className="bg-white rounded-card p-4 sm:p-6 shadow-med-soft border border-neutral-100/60 space-y-3 sm:space-y-4">
         <div className="flex items-center justify-between">
@@ -1590,6 +1652,8 @@ export const AdminScreen: React.FC = () => {
             </button>
           </div>
         </div>
+      )}
+        </>
       )}
 
       {/* Modal: Add Discipline */}

@@ -1,4 +1,4 @@
-import React, { useState, lazy, Suspense } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { useApp } from './context/AppContext';
 import { Header } from './components/Header';
 import { HomeScreen } from './components/HomeScreen';
@@ -19,9 +19,24 @@ const MaterialsScreen = lazy(() => import('./components/MaterialsScreen').then(m
 const PdfViewerModal = lazy(() => import('./components/PdfViewerModal').then(m => ({ default: m.PdfViewerModal })));
 
 export const AppContent: React.FC = () => {
-  const { currentView, activePdf, closePdfViewer } = useApp();
+  const { currentView, activePdf, closePdfViewer, profile } = useApp();
   const [legalModalOpen, setLegalModalOpen] = useState(false);
   const [legalTab, setLegalTab] = useState<'terms' | 'privacy' | 'refund'>('terms');
+
+  useEffect(() => {
+    try {
+      fetch('/api/analytics/ping', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          path: window.location.pathname || `/${currentView}`,
+          userId: profile?.id
+        })
+      }).catch(() => {});
+    } catch {
+      // Ignore background analytics ping errors
+    }
+  }, [currentView, profile?.id]);
 
   const handleOpenLegal = (tab: 'terms' | 'privacy' | 'refund') => {
     setLegalTab(tab);
