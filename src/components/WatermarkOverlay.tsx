@@ -1,14 +1,17 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 
 interface WatermarkOverlayProps {
   className?: string;
   opacity?: number;
   dark?: boolean;
+  alwaysVisible?: boolean;
 }
 
 /**
  * Рубеж 2 — Динамические персональные водяные знаки (Dynamic Watermark)
+ * Появляется при попытке захвата экрана (PrintScreen, горячие клавиши скриншотов, потеря фокуса/Snipping Tool)
+ * и при попытке печати, не загромождая конспект при обычном чтении.
  * Неудаляемый фоновый паттерн с идентификатором студента, email, ID аккаунта и доменом medlectures.ru.
  * Pointer-events: none, user-select: none.
  * Поддерживает адаптацию под светлые и темные фоны (dark={true}).
@@ -16,14 +19,67 @@ interface WatermarkOverlayProps {
 export const WatermarkOverlay: React.FC<WatermarkOverlayProps> = ({ 
   className = '',
   opacity,
-  dark = false
+  dark = false,
+  alwaysVisible = false
 }) => {
   const { profile } = useApp();
-
-  const effectiveOpacity = opacity !== undefined ? opacity : (dark ? 0.08 : 0.055);
-  const fillColor = dark ? '#FFFFFF' : '#1B1B1B';
+  const [isCaptureActive, setIsCaptureActive] = useState(false);
 
   const isGuest = !profile || profile.id === 'guest_device';
+
+  useEffect(() => {
+    // Detect screenshot shortcuts & window focus changes (Snipping tool / OS screenshot capture)
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key === 'PrintScreen' || 
+        e.code === 'PrintScreen' || 
+        e.keyCode === 44 ||
+        // Windows Win+Shift+S or macOS Cmd+Shift+3/4/5
+        (e.shiftKey && (e.metaKey || e.ctrlKey))
+      ) {
+        setIsCaptureActive(true);
+        setTimeout(() => setIsCaptureActive(false), 3000);
+      }
+    };
+
+    const handleBlur = () => {
+      // Window blurred during screenshot tool invocation
+      setIsCaptureActive(true);
+    };
+
+    const handleFocus = () => {
+      setIsCaptureActive(false);
+    };
+
+    window.addEventListener('keydown', handleKeyDown, true);
+    window.addEventListener('keyup', handleKeyDown, true);
+    window.addEventListener('blur', handleBlur);
+    window.addEventListener('focus', handleFocus);
+    window.addEventListener('beforeprint', handleBlur);
+    window.addEventListener('afterprint', handleFocus);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown, true);
+      window.removeEventListener('keyup', handleKeyDown, true);
+      window.removeEventListener('blur', handleBlur);
+      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('beforeprint', handleBlur);
+      window.removeEventListener('afterprint', handleFocus);
+    };
+  }, []);
+
+  // During normal peaceful reading:
+  // - For guests: NEVER show the watermark (zero visual clutter)
+  // - For authenticated users: only show if capture is attempted or explicitly requested
+  const shouldShow = alwaysVisible || (isCaptureActive && !isGuest);
+
+  if (!shouldShow) {
+    return null;
+  }
+
+  const effectiveOpacity = opacity !== undefined ? opacity : (dark ? 0.15 : 0.12);
+  const fillColor = dark ? '#FFFFFF' : '#1B1B1B';
+
   const watermarkText = isGuest
     ? `Гостевой доступ · medlectures.ru · ID: ${profile?.id || 'guest_device'}`
     : `${profile.name || 'Студент'} · ${profile.email || 'medlectures.ru'} · ID: ${profile.id} · medlectures.ru · Личный доступ`;
@@ -45,7 +101,7 @@ export const WatermarkOverlay: React.FC<WatermarkOverlayProps> = ({
 
   return (
     <div
-      className={`pointer-events-none select-none absolute inset-0 z-20 overflow-hidden ${className}`}
+      className={`pointer-events-none select-none absolute inset-0 z-20 overflow-hidden transition-opacity duration-200 animate-fade-in ${className}`}
       style={{
         backgroundImage: `url("${dataUri}")`,
         backgroundRepeat: 'repeat',
