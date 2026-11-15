@@ -394,13 +394,29 @@ export const LectureScreen: React.FC = () => {
           )}
 
           {/* File Card (Page 5 mockup style) */}
-          <div className="bg-white rounded-card p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-med-soft border border-neutral-100/60">
+          <div 
+            onClick={() => {
+              if (material.url) {
+                openPdfViewer({
+                  url: material.url,
+                  title: `${titlePrefix} · ${titleSuffix || 'Конспект'}`,
+                  fileName: material.name,
+                  fileSize: material.size,
+                  isProLocked
+                });
+              }
+            }}
+            className={`bg-white rounded-card p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-med-soft border border-neutral-100/60 transition-all ${
+              material.url ? 'cursor-pointer hover:border-orange/50 hover:shadow-medium group' : ''
+            }`}
+            title={material.url ? 'Нажмите, чтобы открыть в интерактивном PDF-ридере' : undefined}
+          >
             <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
-              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-btn bg-dark flex items-center justify-center text-orange shrink-0 shadow-sm">
+              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-btn bg-dark flex items-center justify-center text-orange shrink-0 shadow-sm group-hover:scale-105 transition-transform">
                 <FileText className="w-6 h-6 sm:w-7 sm:h-7 text-orange" />
               </div>
               <div className="min-w-0">
-                <h3 className="font-semibold text-sm sm:text-base md:text-lg text-dark truncate">
+                <h3 className="font-semibold text-sm sm:text-base md:text-lg text-dark truncate group-hover:text-orange transition-colors">
                   {material.name ? cleanFileName(material.name) : 'Конспект лекции'}
                 </h3>
                 <div className="font-mono-med text-[11px] sm:text-xs text-neutral-400 uppercase tracking-wider mt-0.5">
@@ -410,22 +426,29 @@ export const LectureScreen: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
-              {material.url && (
+              {material.url ? (
                 <button
                   type="button"
-                  onClick={() => openPdfViewer({
-                    url: material.url!,
-                    title: `${titlePrefix} · ${titleSuffix || 'Конспект'}`,
-                    fileName: material.name,
-                    fileSize: material.size,
-                    isProLocked
-                  })}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openPdfViewer({
+                      url: material.url!,
+                      title: `${titlePrefix} · ${titleSuffix || 'Конспект'}`,
+                      fileName: material.name,
+                      fileSize: material.size,
+                      isProLocked
+                    });
+                  }}
                   className="btn-pill bg-dark hover:bg-neutral-800 text-white text-xs sm:text-sm font-semibold py-2 sm:py-2.5 px-3.5 sm:px-4 flex items-center gap-2 cursor-pointer shadow-sm transition-colors"
                   title="Открыть оригинальный конспект в интерактивном PDF-ридере"
                 >
                   <BookOpen className="w-4 h-4 text-orange" />
                   <span>Читать PDF онлайн</span>
                 </button>
+              ) : (
+                <div className="px-3 py-1.5 rounded-full bg-neutral-100 text-neutral-500 font-mono-med text-xs">
+                  Файл загружается
+                </div>
               )}
 
               {/* Protection Badge: Online-only viewing */}
@@ -463,6 +486,51 @@ export const LectureScreen: React.FC = () => {
               <p className="font-medium text-dark bg-neutral-50 p-4 sm:p-5 rounded-item border border-neutral-100">
                 {material.summary}
               </p>
+
+              {material.url && (
+                <div 
+                  onClick={() => openPdfViewer({
+                    url: material.url!,
+                    title: `${titlePrefix} · ${titleSuffix || 'Конспект'}`,
+                    fileName: material.name,
+                    fileSize: material.size,
+                    isProLocked
+                  })}
+                  className="bg-gradient-to-r from-neutral-900 to-dark text-white rounded-btn p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md border border-neutral-700/50 cursor-pointer hover:border-orange/60 transition-all group"
+                  title="Нажмите, чтобы открыть документ в полноэкранном ридере"
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="w-10 h-10 rounded-full bg-orange/20 text-orange flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                      <BookOpen className="w-5 h-5 text-orange" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-semibold text-sm sm:text-base text-white truncate group-hover:text-orange transition-colors">
+                        {material.name ? cleanFileName(material.name) : 'Оригинальный конспект лекции'}
+                      </div>
+                      <div className="font-mono-med text-xs text-neutral-400 mt-0.5">
+                        {material.format || 'PDF'} · {material.size} · Постраничное чтение, оглавление и поиск
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openPdfViewer({
+                        url: material.url!,
+                        title: `${titlePrefix} · ${titleSuffix || 'Конспект'}`,
+                        fileName: material.name,
+                        fileSize: material.size,
+                        isProLocked
+                      });
+                    }}
+                    className="btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm font-semibold py-2.5 px-4 flex items-center justify-center gap-2 shadow-sm shrink-0 cursor-pointer"
+                  >
+                    <BookOpen className="w-4 h-4" />
+                    <span>Открыть ридер</span>
+                  </button>
+                </div>
+              )}
 
               {material.fullContent && (
                 <div className="space-y-2 pt-2 text-neutral-800">

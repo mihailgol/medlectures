@@ -19,7 +19,6 @@ import { WatermarkOverlay } from './WatermarkOverlay';
 
 export const DisciplineScreen: React.FC = () => {
   const [showAllLectures, setShowAllLectures] = useState(false);
-  const [showAllExamSections, setShowAllExamSections] = useState(false);
 
   // Exam file direct upload state
   const examFileInputRef = useRef<HTMLInputElement>(null);
@@ -472,16 +471,17 @@ export const DisciplineScreen: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    if (activeDiscipline.examMaterial?.url) {
+                    const targetUrl = activeDiscipline.examMaterial?.url || (activeDiscipline.examSections.length > 0 ? activeDiscipline.examSections[0].material?.url : null);
+                    if (targetUrl) {
                       openPdfViewer({
-                        url: activeDiscipline.examMaterial.url,
+                        url: targetUrl,
                         title: `Экзаменационные билеты: ${activeDiscipline.title}`,
-                        fileName: activeDiscipline.examMaterial.name,
-                        fileSize: activeDiscipline.examMaterial.size,
+                        fileName: activeDiscipline.examMaterial?.name || 'Экзаменационные билеты.pdf',
+                        fileSize: activeDiscipline.examMaterial?.size || 'PDF',
                         isProLocked: isItemProLocked(activeDiscipline)
                       });
-                    } else if (activeDiscipline.examSections.length > 0) {
-                      selectExamSection(activeDiscipline.id, activeDiscipline.examSections[0].id, 1);
+                    } else {
+                      triggerExamUpload();
                     }
                   }}
                   className="btn-pill bg-white hover:bg-neutral-100 text-dark font-semibold text-xs sm:text-sm py-2.5 px-4 flex items-center gap-2 shadow-sm cursor-pointer"
@@ -528,9 +528,68 @@ export const DisciplineScreen: React.FC = () => {
             )}
           </div>
 
+          {/* Dedicated Exam File Card (Direct Reader Launch) */}
+          {activeDiscipline.examMaterial && activeDiscipline.examMaterial.url && (
+            <div
+              onClick={() => {
+                openPdfViewer({
+                  url: activeDiscipline.examMaterial!.url!,
+                  title: `Экзаменационные билеты: ${activeDiscipline.title}`,
+                  fileName: activeDiscipline.examMaterial!.name,
+                  fileSize: activeDiscipline.examMaterial!.size,
+                  isProLocked: isItemProLocked(activeDiscipline)
+                });
+              }}
+              className="bg-white rounded-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 shadow-med-soft border border-neutral-100/60 cursor-pointer hover:border-orange/50 hover:shadow-medium transition-all group"
+              title="Открыть официальный экзаменационный сборник в онлайн-ридере"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-12 h-12 rounded-btn bg-dark flex items-center justify-center text-orange shrink-0 group-hover:scale-105 transition-transform shadow-sm">
+                  <FileText className="w-6 h-6 text-orange" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="font-semibold text-sm sm:text-base text-dark truncate group-hover:text-orange transition-colors">
+                    {cleanFileName(activeDiscipline.examMaterial.name)}
+                  </h4>
+                  <div className="font-mono-med text-xs text-neutral-400 mt-0.5">
+                    ОФИЦИАЛЬНЫЙ СБОРНИК · {activeDiscipline.examMaterial.format || 'PDF'}, {activeDiscipline.examMaterial.size}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openPdfViewer({
+                      url: activeDiscipline.examMaterial!.url!,
+                      title: `Экзаменационные билеты: ${activeDiscipline.title}`,
+                      fileName: activeDiscipline.examMaterial!.name,
+                      fileSize: activeDiscipline.examMaterial!.size,
+                      isProLocked: isItemProLocked(activeDiscipline)
+                    });
+                  }}
+                  className="btn-pill bg-dark hover:bg-neutral-800 text-white text-xs sm:text-sm font-semibold py-2.5 px-4 flex items-center gap-2 cursor-pointer shadow-sm transition-colors"
+                >
+                  <BookOpen className="w-4 h-4 text-orange" />
+                  <span>Открыть экзаменационный файл</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Section Divider & Header */}
+          {activeDiscipline.examSections.length > 0 && (
+            <div className="pt-2">
+              <h4 className="font-semibold text-sm sm:text-base text-dark">
+                Темы и разделы экзамена ({activeDiscipline.examSections.length})
+              </h4>
+            </div>
+          )}
+
           {/* Exam Sections List (1 col on mobile, 2 cols on tablet/desktop) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
-            {activeDiscipline.examSections.slice(0, showAllExamSections ? undefined : 1).map((section) => {
+            {activeDiscipline.examSections.map((section) => {
               const isProSec = isItemProLocked(activeDiscipline, undefined, section);
               const quizResult = profile.completedQuizzes[section.quiz.id];
               const isPassed = quizResult && quizResult.passed;
@@ -565,12 +624,24 @@ export const DisciplineScreen: React.FC = () => {
                     {isProSec ? (
                       <>
                         <button
-                          onClick={() => selectExamSection(activeDiscipline.id, section.id, 1)}
+                          onClick={() => {
+                            if (section.material?.url) {
+                              openPdfViewer({
+                                url: section.material.url,
+                                title: `${activeDiscipline.title} · Раздел ${section.order}`,
+                                fileName: section.material.name,
+                                fileSize: section.material.size,
+                                isProLocked: true
+                              });
+                            } else {
+                              selectExamSection(activeDiscipline.id, section.id, 1);
+                            }
+                          }}
                           className="btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark border border-neutral-200 text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
-                          title="Ознакомиться с вопросами и описанием билета"
+                          title="Ознакомиться с материалами раздела"
                         >
-                          <FileText className="w-4 h-4 text-neutral-600" />
-                          <span>Билет</span>
+                          <BookOpen className="w-4 h-4 text-orange" />
+                          <span>Материал</span>
                         </button>
                         <button
                           onClick={() => openPaymentModal('year')}
@@ -584,10 +655,22 @@ export const DisciplineScreen: React.FC = () => {
                     ) : (
                       <>
                         <button
-                          onClick={() => selectExamSection(activeDiscipline.id, section.id, 1)}
-                          className="btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark border border-neutral-200 text-xs font-medium flex items-center justify-center gap-2"
+                          onClick={() => {
+                            if (section.material?.url) {
+                              openPdfViewer({
+                                url: section.material.url,
+                                title: `${activeDiscipline.title} · Раздел ${section.order}`,
+                                fileName: section.material.name,
+                                fileSize: section.material.size,
+                                isProLocked: false
+                              });
+                            } else {
+                              selectExamSection(activeDiscipline.id, section.id, 1);
+                            }
+                          }}
+                          className="btn-pill bg-neutral-100 hover:bg-neutral-200 text-dark border border-neutral-200 text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
                         >
-                          <FileText className="w-4 h-4 text-neutral-600" />
+                          <BookOpen className="w-4 h-4 text-orange" />
                           <span>Материал</span>
                         </button>
 
@@ -615,18 +698,6 @@ export const DisciplineScreen: React.FC = () => {
               );
             })}
           </div>
-
-          {/* Expander button: ЕЩЁ [N] РАЗДЕЛОВ */}
-          {activeDiscipline.examSections.length > 1 && (
-            <div className="pt-2 flex justify-center">
-              <button
-                onClick={() => setShowAllExamSections(!showAllExamSections)}
-                className="w-full sm:max-w-md bg-transparent hover:bg-neutral-200/50 text-dark border border-dashed border-neutral-400/80 rounded-pill py-3 text-xs sm:text-sm font-mono-med font-medium tracking-wider uppercase transition-colors min-h-[44px] flex items-center justify-center shadow-sm cursor-pointer"
-              >
-                {showAllExamSections ? 'Свернуть разделы' : `Ещё ${pluralize(activeDiscipline.examSections.length - 1, 'раздел', 'раздела', 'разделов')}`}
-              </button>
-            </div>
-          )}
 
           {/* Final Exam Test Card (28px radius, dark #1B1B1B) */}
           <div className="bg-dark text-white rounded-hero p-5 sm:p-7 lg:p-8 shadow-med-soft space-y-3 sm:space-y-4 mt-4">

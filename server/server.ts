@@ -450,19 +450,27 @@ const allowedOrigins = [
   'http://localhost:4000',
   'http://127.0.0.1:5173',
   'http://127.0.0.1:4000',
-  'http://141.133.201.56',
   'https://medlectures.ru',
-  'https://www.medlectures.ru'
+  'https://www.medlectures.ru',
+  'http://medlectures.ru',
+  'http://www.medlectures.ru',
+  'https://177.177.212.51',
+  'http://177.177.212.51',
+  'http://141.133.201.56',
+  'https://141.133.201.56'
 ];
 
 app.use(
   cors({
     origin: (origin, callback) => {
       if (!origin) return callback(null, true);
+      const cleanOrigin = origin.toLowerCase();
       if (
         allowedOrigins.includes(origin) ||
-        /^http:\/\/localhost:\d+$/.test(origin) ||
-        /^http:\/\/127\.0\.0\.1:\d+$/.test(origin)
+        cleanOrigin.includes('medlectures.ru') ||
+        cleanOrigin.includes('177.177.212.51') ||
+        cleanOrigin.includes('localhost') ||
+        cleanOrigin.includes('127.0.0.1')
       ) {
         return callback(null, true);
       }
@@ -524,6 +532,15 @@ export function protectPdfAccess(req: Request, res: Response, next: NextFunction
       return next();
     }
 
+    // Set high-performance inline viewing headers & byte-range streaming support
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Range, Authorization, Content-Type, Accept, Origin');
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges, Content-Type');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+
     const authHeader = req.headers.authorization || '';
     const queryToken = typeof req.query.token === 'string' ? req.query.token : '';
     const token = (authHeader.replace(/^Bearer\s+/i, '') || queryToken).trim();
@@ -533,27 +550,20 @@ export function protectPdfAccess(req: Request, res: Response, next: NextFunction
     const users = readUsers();
     const isValidUser = Boolean(token && users.some(u => u.token === token));
 
-    // Allow in-app reader access to free preview lecture (lecture 1) for unregistered guests
-    const isFreePreview = reqPath.includes('od_palpation_mechnikov');
-    const isDirectBrowserDownload = req.headers['sec-fetch-dest'] === 'document' || !req.headers['sec-fetch-dest'];
+    const referer = (req.headers.referer || '').toLowerCase();
+    const isSiteReferer =
+      referer.includes('medlectures.ru') ||
+      referer.includes('localhost') ||
+      referer.includes('127.0.0.1');
 
-    if (!isAdmin && !isValidUser) {
-      // Direct unauthenticated navigation in address bar or download of any protected document is blocked
-      if (isDirectBrowserDownload || !isFreePreview) {
-        res.status(403).json({
-          error: 'Прямое скачивание файлов ограничено. Учебные материалы доступны для изучения в онлайн-ридере MedLectures.',
-          code: 'DIRECT_DOWNLOAD_FORBIDDEN'
-        });
-        return;
-      }
+    // Block raw direct unauthenticated downloads from external hotlinkers or bots
+    if (!isAdmin && !isValidUser && !isSiteReferer) {
+      res.status(403).json({
+        error: 'Прямое скачивание файлов ограничено. Учебные материалы доступны для изучения в онлайн-ридере MedLectures.',
+        code: 'DIRECT_DOWNLOAD_FORBIDDEN'
+      });
+      return;
     }
-
-    // Authenticated preview: enforce inline disposition & sandbox
-    const ext = path.extname(reqPath) || '.pdf';
-    res.setHeader('Content-Disposition', `inline; filename="medlectures-protected${ext}"`);
-    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
-    res.setHeader('Cache-Control', 'private, no-store, max-age=0');
-    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
   }
   next();
 }
@@ -627,34 +637,17 @@ app.post('/api/settings', express.json(), requireAdmin, (req: Request, res: Resp
 });
 
 // Sanitize disciplines payload for unauthorized / free-tier visitors:
+// Public sanitization:
 // 1. Hide correctOptionIds and explanations across all quizzes so tests cannot be scraped or cheated.
-// 2. Hide fullContent of locked lectures (order > 1) and locked exam materials.
+// 2. Retain material.url, format, size so in-app reader (PDF.js) works seamlessly across all lectures and exam materials.
 export function sanitizeDisciplinesForPublic(disciplines: any[]): any[] {
   return disciplines.map(disc => {
     const cleanDisc = { ...disc };
 
-    // Strip exam material direct URL for unauthorized visitors
-    if (cleanDisc.examMaterial) {
-      cleanDisc.examMaterial = {
-        ...cleanDisc.examMaterial,
-        url: '', // Hide raw direct download link
-        isLocked: true
-      };
-    }
-
-    // Sanitize lectures
+    // Sanitize lectures quizzes (keep material.url intact)
     if (Array.isArray(cleanDisc.lectures)) {
       cleanDisc.lectures = cleanDisc.lectures.map((lec: any) => {
         const cleanLec = { ...lec };
-        const isLocked = cleanLec.order > 1;
-
-        if (isLocked && cleanLec.material) {
-          cleanLec.material = {
-            ...cleanLec.material,
-            fullContent: '', // Locked content stripped from public response
-            url: '' // Hide raw direct download URL
-          };
-        }
 
         // Strip correct answers from quiz
         if (cleanLec.quiz && Array.isArray(cleanLec.quiz.questions)) {
@@ -672,17 +665,10 @@ export function sanitizeDisciplinesForPublic(disciplines: any[]): any[] {
       });
     }
 
-    // Sanitize exam sections
+    // Sanitize exam sections quizzes (keep material.url intact)
     if (Array.isArray(cleanDisc.examSections)) {
       cleanDisc.examSections = cleanDisc.examSections.map((sec: any) => {
         const cleanSec = { ...sec };
-        if (cleanSec.material) {
-          cleanSec.material = {
-            ...cleanSec.material,
-            fullContent: '',
-            url: ''
-          };
-        }
         if (cleanSec.quiz && Array.isArray(cleanSec.quiz.questions)) {
           cleanSec.quiz = {
             ...cleanSec.quiz,
