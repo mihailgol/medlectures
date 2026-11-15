@@ -95,18 +95,13 @@ export const PaymentModal: React.FC = () => {
         window.location.href = data.confirmationUrl;
         return;
       }
+      setEmailError(data.error || 'Ошибка инициализации платежа. Пожалуйста, попробуйте позже.');
     } catch (err) {
-      console.warn('Payment redirect failed, using fallback:', err);
-    }
-
-    const txId = `TX-${Date.now().toString().slice(-6)}`;
-    setLastTxId(txId);
-
-    setTimeout(() => {
-      upgradeActiveUserToPremium(selectedPlanId, paymentMethod);
+      console.error('Payment request failed:', err);
+      setEmailError('Не удалось соединиться с платёжным сервером. Проверьте интернет-соединение.');
+    } finally {
       setIsProcessing(false);
-      setIsSuccess(true);
-    }, 1100);
+    }
   };
 
   const handleFinish = () => {
@@ -115,7 +110,14 @@ export const PaymentModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/65 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
+    <div 
+      className="fixed inset-0 bg-black/65 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          closePaymentModal();
+        }
+      }}
+    >
       <div className="bg-white rounded-[24px] sm:rounded-card w-full max-w-lg sm:max-w-xl md:max-w-2xl shadow-float border border-neutral-200 overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
         
         {/* Header */}

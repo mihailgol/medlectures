@@ -642,24 +642,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     fetchLatestDisciplines();
-
-    const onFocus = () => {
-      const adminToken = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('med_admin_token') : null;
-      if (!adminToken) {
-        fetchLatestDisciplines();
-      }
-    };
-
-    window.addEventListener('focus', onFocus);
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') onFocus();
-    };
-    document.addEventListener('visibilitychange', onVisibilityChange);
-
-    return () => {
-      window.removeEventListener('focus', onFocus);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    };
   }, []);
 
   // Payment modal state
@@ -1408,6 +1390,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setActiveQuizContext(null);
     setDisciplineTabState('lectures');
     setCurrentView('discipline');
+    if (typeof window !== 'undefined') {
+      const targetPath = `/discipline/${disciplineId}`;
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState(null, '', targetPath);
+      }
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 

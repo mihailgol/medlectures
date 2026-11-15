@@ -1,20 +1,22 @@
-import React, { useState } from 'react';
+import React, { useState, lazy, Suspense } from 'react';
 import { useApp } from './context/AppContext';
 import { Header } from './components/Header';
 import { HomeScreen } from './components/HomeScreen';
 import { DisciplineScreen } from './components/DisciplineScreen';
 import { LectureScreen } from './components/LectureScreen';
-import { AdminScreen } from './components/AdminScreen';
-import { MaterialsScreen } from './components/MaterialsScreen';
 import { ProfileModal } from './components/ProfileModal';
 import { PaymentModal } from './components/PaymentModal';
 import { LegalModal } from './components/LegalModal';
 import { DownloadWarningModal } from './components/DownloadWarningModal';
-import { PdfViewerModal } from './components/PdfViewerModal';
 import { ContentProtection } from './components/ContentProtection';
 import { Footer } from './components/Footer';
 import { NotFoundScreen } from './components/NotFoundScreen';
 import { DevInspector } from './components/inspector/DevInspector';
+
+// Lazy-loaded code-split components
+const AdminScreen = lazy(() => import('./components/AdminScreen').then(m => ({ default: m.AdminScreen })));
+const MaterialsScreen = lazy(() => import('./components/MaterialsScreen').then(m => ({ default: m.MaterialsScreen })));
+const PdfViewerModal = lazy(() => import('./components/PdfViewerModal').then(m => ({ default: m.PdfViewerModal })));
 
 export const AppContent: React.FC = () => {
   const { currentView, activePdf, closePdfViewer } = useApp();
@@ -35,8 +37,10 @@ export const AppContent: React.FC = () => {
           {currentView === 'home' && <HomeScreen />}
           {currentView === 'discipline' && <DisciplineScreen />}
           {currentView === 'lecture' && <LectureScreen />}
-          {currentView === 'admin' && <AdminScreen />}
-          {currentView === 'materials' && <MaterialsScreen />}
+          <Suspense fallback={<div className="p-8 text-center text-neutral-400 font-mono-med text-sm">Загрузка...</div>}>
+            {currentView === 'admin' && <AdminScreen />}
+            {currentView === 'materials' && <MaterialsScreen />}
+          </Suspense>
           {currentView === 'notFound' && <NotFoundScreen />}
         </main>
       </div>
@@ -62,15 +66,17 @@ export const AppContent: React.FC = () => {
 
       {/* PDF.js Online Reader Modal */}
       {activePdf && (
-        <PdfViewerModal
-          isOpen={Boolean(activePdf)}
-          onClose={closePdfViewer}
-          url={activePdf.url}
-          title={activePdf.title}
-          fileName={activePdf.fileName}
-          fileSize={activePdf.fileSize}
-          isProLocked={activePdf.isProLocked}
-        />
+        <Suspense fallback={null}>
+          <PdfViewerModal
+            isOpen={Boolean(activePdf)}
+            onClose={closePdfViewer}
+            url={activePdf.url}
+            title={activePdf.title}
+            fileName={activePdf.fileName}
+            fileSize={activePdf.fileSize}
+            isProLocked={activePdf.isProLocked}
+          />
+        </Suspense>
       )}
 
       {/* Content Protection: Hotkeys, Blur on Blur, Watermark, PrintScreen interception */}

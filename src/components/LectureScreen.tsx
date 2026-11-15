@@ -177,13 +177,66 @@ export const LectureScreen: React.FC = () => {
     }
   }, [activeLecture, lectureStep]);
 
-  // Reset quiz state when active quiz changes
+  // Load saved in-progress quiz state or reset on active quiz change
   useEffect(() => {
+    if (!activeQuiz?.id) {
+      setCurrentQuestionIndex(0);
+      setSelectedAnswers({});
+      setIsSubmitted(false);
+      setTestResult(null);
+      return;
+    }
+
+    try {
+      const saved = sessionStorage.getItem(`quiz_progress_${activeQuiz.id}`);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          const savedIdx = typeof parsed.currentQuestionIndex === 'number' ? parsed.currentQuestionIndex : 0;
+          const maxIdx = Math.max(0, (activeQuiz.questions?.length || 1) - 1);
+          setCurrentQuestionIndex(Math.min(savedIdx, maxIdx));
+          setSelectedAnswers(parsed.selectedAnswers && typeof parsed.selectedAnswers === 'object' ? parsed.selectedAnswers : {});
+          setIsSubmitted(false);
+          setTestResult(null);
+          return;
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to restore quiz progress:', e);
+    }
+
     setCurrentQuestionIndex(0);
     setSelectedAnswers({});
     setIsSubmitted(false);
     setTestResult(null);
   }, [activeQuiz?.id]);
+
+  // Persist in-progress quiz answers and question index to sessionStorage
+  useEffect(() => {
+    if (!activeQuiz?.id || isSubmitted) return;
+    try {
+      if (Object.keys(selectedAnswers).length > 0 || currentQuestionIndex > 0) {
+        sessionStorage.setItem(
+          `quiz_progress_${activeQuiz.id}`,
+          JSON.stringify({
+            currentQuestionIndex,
+            selectedAnswers
+          })
+        );
+      }
+    } catch (e) {
+      console.warn('Failed to persist quiz progress:', e);
+    }
+  }, [activeQuiz?.id, currentQuestionIndex, selectedAnswers, isSubmitted]);
+
+  const clearQuizProgress = (quizId?: string) => {
+    if (!quizId) return;
+    try {
+      sessionStorage.removeItem(`quiz_progress_${quizId}`);
+    } catch (e) {
+      console.warn('Failed to clear quiz progress:', e);
+    }
+  };
 
   if (!activeDiscipline) {
     return (
@@ -290,6 +343,7 @@ export const LectureScreen: React.FC = () => {
               const res = submitQuizResult(activeQuiz.id, data.score, data.maxScore, selectedAnswers);
               setTestResult(res);
               setIsSubmitted(true);
+              clearQuizProgress(activeQuiz.id);
             } else {
               throw new Error('Evaluation failed');
             }
@@ -299,12 +353,16 @@ export const LectureScreen: React.FC = () => {
             const res = submitQuizResult(activeQuiz.id, score, questions.length, selectedAnswers);
             setTestResult(res);
             setIsSubmitted(true);
+            clearQuizProgress(activeQuiz.id);
           });
       }
     }
   };
 
   const restartTest = () => {
+    if (activeQuiz?.id) {
+      clearQuizProgress(activeQuiz.id);
+    }
     setCurrentQuestionIndex(0);
     setSelectedAnswers({});
     setIsSubmitted(false);
