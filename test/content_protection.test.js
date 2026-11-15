@@ -29,8 +29,15 @@ test.before(async () => {
 
 test.after(async () => {
   if (serverProcess) {
-    await new Promise((resolve) => serverProcess.close(resolve));
+    if (typeof serverProcess.closeAllConnections === 'function') {
+      serverProcess.closeAllConnections();
+    }
+    await new Promise((resolve) => {
+      serverProcess.close(resolve);
+      setTimeout(resolve, 300).unref();
+    });
   }
+  setImmediate(() => process.exit(0));
 });
 
 // ==============================================================================

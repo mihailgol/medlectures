@@ -14,6 +14,7 @@ const __dirname = path.dirname(__filename);
 // Attempt to load .env file if available natively or parse
 const envPath = path.join(__dirname, '..', '.env');
 if (fs.existsSync(envPath)) {
+  const existingNodeEnv = process.env.NODE_ENV;
   try {
     if (typeof (process as any).loadEnvFile === 'function') {
       (process as any).loadEnvFile(envPath);
@@ -28,6 +29,9 @@ if (fs.existsSync(envPath)) {
     }
   } catch (err) {
     console.warn('[Env] Failed to auto-load .env file:', err);
+  }
+  if (existingNodeEnv) {
+    process.env.NODE_ENV = existingNodeEnv;
   }
 }
 
@@ -251,8 +255,11 @@ export function verifyTelegramAuth(data: Record<string, any>, botToken: string):
     .join('\n');
 
   const secretKey = crypto.createHash('sha256').update(botToken).digest();
-  const hmac = crypto.createHmac('sha256', secretKey).update(checkString).digest('hex');
-  return hmac.toLowerCase() === String(hash).toLowerCase();
+  const hmac = crypto.createHmac('sha256', secretKey).update(checkString).digest('hex').toLowerCase();
+  const expectedBuf = Buffer.from(hmac, 'utf8');
+  const actualBuf = Buffer.from(String(hash).toLowerCase(), 'utf8');
+  if (expectedBuf.length !== actualBuf.length) return false;
+  return crypto.timingSafeEqual(expectedBuf, actualBuf);
 }
 
 // --- Sliding Window In-Memory Rate Limiter ---
@@ -455,9 +462,7 @@ const allowedOrigins = [
   'http://medlectures.ru',
   'http://www.medlectures.ru',
   'https://177.177.212.51',
-  'http://177.177.212.51',
-  'http://141.133.201.56',
-  'https://141.133.201.56'
+  'http://177.177.212.51'
 ];
 
 app.use(
@@ -474,7 +479,7 @@ app.use(
       ) {
         return callback(null, true);
       }
-      return callback(new Error('Запрос заблокирован политикой CORS.'));
+      return callback(null, false);
     },
     credentials: true
   })
@@ -639,17 +644,26 @@ app.post('/api/settings', express.json(), requireAdmin, (req: Request, res: Resp
 // Sanitize disciplines payload for unauthorized / free-tier visitors:
 // Public sanitization:
 // 1. Hide correctOptionIds and explanations across all quizzes so tests cannot be scraped or cheated.
-// 2. Retain material.url, format, size so in-app reader (PDF.js) works seamlessly across all lectures and exam materials.
+// 2. Strip locked lecture note text (fullContent for order > 1 and exam sections).
+// 3. Retain material.url, format, size so in-app reader (PDF.js) works seamlessly across all lectures and exam materials.
 export function sanitizeDisciplinesForPublic(disciplines: any[]): any[] {
   return disciplines.map(disc => {
     const cleanDisc = { ...disc };
 
-    // Sanitize lectures quizzes (keep material.url intact)
+    // Sanitize lectures quizzes & strip locked fullContent (order > 1)
     if (Array.isArray(cleanDisc.lectures)) {
       cleanDisc.lectures = cleanDisc.lectures.map((lec: any) => {
         const cleanLec = { ...lec };
 
-        // Strip correct answers from quiz
+        // Strip fullContent for locked/paid lectures (order > 1)
+        if (cleanLec.order > 1 && cleanLec.material) {
+          cleanLec.material = {
+            ...cleanLec.material,
+            fullContent: ''
+          };
+        }
+
+        // Strip correct answers and explanations from quiz
         if (cleanLec.quiz && Array.isArray(cleanLec.quiz.questions)) {
           cleanLec.quiz = {
             ...cleanLec.quiz,
@@ -665,10 +679,16 @@ export function sanitizeDisciplinesForPublic(disciplines: any[]): any[] {
       });
     }
 
-    // Sanitize exam sections quizzes (keep material.url intact)
+    // Sanitize exam sections (strip fullContent and quiz answers)
     if (Array.isArray(cleanDisc.examSections)) {
       cleanDisc.examSections = cleanDisc.examSections.map((sec: any) => {
         const cleanSec = { ...sec };
+        if (cleanSec.material) {
+          cleanSec.material = {
+            ...cleanSec.material,
+            fullContent: ''
+          };
+        }
         if (cleanSec.quiz && Array.isArray(cleanSec.quiz.questions)) {
           cleanSec.quiz = {
             ...cleanSec.quiz,
@@ -734,6 +754,15 @@ app.post('/api/quiz/evaluate', express.json(), (req: Request, res: Response) => 
     return;
   }
 
+  const authHeader = req.headers.authorization || '';
+  const queryToken = typeof req.query.token === 'string' ? req.query.token : '';
+  const token = (authHeader.replace(/^Bearer\s+/i, '') || queryToken).trim();
+
+  const isAdmin = isValidAdminToken(token);
+  const users = readUsers();
+  const user = token ? users.find(u => u.token === token) : null;
+  const isPro = Boolean(isAdmin || (user && (user.subscriptionTier === 'premium' || user.isPro || user.subscription?.tier === 'pro')));
+
   const db = readDatabase();
   const disc = db.find((d: any) => d.id === disciplineId);
   if (!disc) {
@@ -779,7 +808,7 @@ app.post('/api/quiz/evaluate', express.json(), (req: Request, res: Response) => 
     return {
       id: q.id,
       isCorrect,
-      correctOptionIds: q.correctOptionIds,
+      correctOptionIds: q.correctOptionIds || [],
       explanation: q.explanation || ''
     };
   });
@@ -789,13 +818,41 @@ app.post('/api/quiz/evaluate', express.json(), (req: Request, res: Response) => 
   const passingScore = targetQuiz.passingScorePercent || 70;
   const passed = percentage >= passingScore;
 
+  // Record quiz completion securely on server for logged-in user if passed
+  if (user && passed) {
+    if (!user.completedQuizzes || typeof user.completedQuizzes !== 'object') {
+      user.completedQuizzes = {};
+    }
+    user.completedQuizzes[quizId] = {
+      passed: true,
+      score: correctCount,
+      maxScore: total,
+      percentage,
+      completedAt: new Date().toISOString()
+    };
+    writeUsers(users);
+  }
+
+  // Security Hardening: If student failed and is NOT pro/admin, DO NOT leak answer keys and explanations!
+  const sanitizedQuestions = gradedQuestions.map((g: any) => {
+    if (passed || isPro) {
+      return g;
+    }
+    return {
+      id: g.id,
+      isCorrect: g.isCorrect,
+      correctOptionIds: [],
+      explanation: ''
+    };
+  });
+
   res.json({
     success: true,
     score: correctCount,
     maxScore: total,
     percentage,
     passed,
-    questions: gradedQuestions
+    questions: sanitizedQuestions
   });
 });
 
@@ -1063,7 +1120,11 @@ app.post('/api/auth/forgot-password', authLimiter.middleware(), (req: Request, r
   const user = users.find(u => u.email && u.email.toLowerCase() === cleanEmail);
 
   if (!user) {
-    res.status(404).json({ error: 'Пользователь с таким email не найден.' });
+    // User enumeration defense: return identical response regardless of whether email exists
+    res.json({
+      success: true,
+      message: 'Если указанный email зарегистрирован, проверочный код сформирован.'
+    });
     return;
   }
 
@@ -1073,11 +1134,17 @@ app.post('/api/auth/forgot-password', authLimiter.middleware(), (req: Request, r
   passwordResetCodes.set(cleanEmail, { code, expiresAt, attempts: 0 });
   console.log(`[Auth] Password reset code for ${cleanEmail}: ${code}`);
 
-  res.json({
+  const responseData: Record<string, any> = {
     success: true,
-    message: `Код подтверждения сформирован для ${cleanEmail}`,
-    demoCode: code
-  });
+    message: 'Если указанный email зарегистрирован, проверочный код сформирован.'
+  };
+
+  // Only include demoCode outside production for automated test suites and local dev; never leak in production
+  if (process.env.NODE_ENV !== 'production') {
+    responseData.demoCode = code;
+  }
+
+  res.json(responseData);
 });
 
 // 7c. Password Recovery: Submit Code and Set New Password
@@ -1369,11 +1436,23 @@ app.post('/api/auth/sync', (req: Request, res: Response) => {
   }
 
   if (completedQuizzes && typeof completedQuizzes === 'object' && !Array.isArray(completedQuizzes)) {
-    const cleanQuizzes: Record<string, any> = {};
+    const existing = (user.completedQuizzes && typeof user.completedQuizzes === 'object') ? user.completedQuizzes : {};
+    const cleanQuizzes: Record<string, any> = { ...existing };
     const entries = Object.entries(completedQuizzes).slice(0, 500);
     for (const [k, v] of entries) {
       if (typeof k === 'string' && typeof v === 'object' && v !== null) {
-        cleanQuizzes[k] = v;
+        const score = typeof (v as any).score === 'number' && Number.isFinite((v as any).score) ? Math.max(0, Math.floor((v as any).score)) : 0;
+        const maxScore = typeof (v as any).maxScore === 'number' && Number.isFinite((v as any).maxScore) ? Math.max(0, Math.floor((v as any).maxScore)) : 0;
+        const passed = Boolean((v as any).passed);
+        if (!cleanQuizzes[k] || (passed && !cleanQuizzes[k].passed)) {
+          cleanQuizzes[k] = {
+            passed,
+            score,
+            maxScore,
+            percentage: maxScore > 0 ? Math.round((score / maxScore) * 100) : 0,
+            completedAt: typeof (v as any).completedAt === 'string' ? (v as any).completedAt : new Date().toISOString()
+          };
+        }
       }
     }
     user.completedQuizzes = cleanQuizzes;
@@ -1977,7 +2056,10 @@ if (fs.existsSync(DIST_DIR)) {
 // Export app for test suite
 export { app };
 
-if (process.env.NODE_ENV !== 'test') {
+const isRunningAsMain = process.argv[1] && (process.argv[1].endsWith('server.ts') || process.argv[1].endsWith('server.js'));
+const isTestEnv = process.env.NODE_ENV === 'test' || process.argv.some(arg => arg.includes('test'));
+
+if (isRunningAsMain && !isTestEnv) {
   app.listen(PORT, () => {
     console.log(`[MedLectures Backend] Server running on http://localhost:${PORT}`);
     console.log(`[MedLectures Backend] Database file: ${DB_FILE}`);

@@ -49,8 +49,10 @@
                   "text": "Лактатная буферная система"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "Гемоглобиновый буфер составляет около 75% всей буферной емкости цельной крови благодаря высокому содержанию остатков гистидина и переходам гемоглобин-оксигемоглобин."
             },
             {
               "id": "q-chem-2",
@@ -74,8 +76,10 @@
                   "text": "1 : 20"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "По уравнению Гендерсона-Гассельбаха при pH = 7.4 и pKa = 6.1 lg([HCO3-]/[H2CO3]) = 1.3, что соответствует соотношению 20:1."
             },
             {
               "id": "q-chem-3",
@@ -99,8 +103,12 @@
                   "text": "Истерическая гипервентиляция легких"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1",
+                "opt-2",
+                "opt-3"
+              ],
+              "explanation": "Кетоацидоз, лактатацидоз и потеря щелочного кишечного сока с диареей — классические причины метаболического ацидоза. Гипервентиляция приводит к дыхательному алкалозу."
             }
           ]
         }
@@ -146,8 +154,10 @@
                   "text": "Налоксон"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "Дефероксамин образует устойчивый нетоксичный комплекс ферриоксамин с ионами трехвалентного железа, выводящийся с мочой."
             },
             {
               "id": "q-chem-5",
@@ -171,8 +181,10 @@
                   "text": "Тридентатный"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "ЭДТА4- является классическим гексадентатным лигандом, замыкающим вокруг катиона металла 5 устойчивых гетероциклов."
             }
           ]
         }
@@ -219,8 +231,10 @@
                   "text": "Дыхательный ацидоз"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "Снижение pCO2 в результате гипервентиляции приводит к сдвигу равновесия бикарбонатного буфера влево и развитию дыхательного алкалоза."
             }
           ]
         }
@@ -265,8 +279,10 @@
                   "text": "50–70 мосм/л"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "Нормальная осмолярность плазмы составляет 285–295 мосм/л, обеспечивается преимущественно катионами Na+ и анионами Cl- и HCO3-."
             }
           ]
         }
@@ -299,8 +315,10 @@
               "text": "5.0% раствор NaCl"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-1"
+          ],
+          "explanation": "Изотонический 0.9% раствор NaCl (физиологический раствор) обладает осмолярностью около 308 мосм/л, равной осмолярности плазмы."
         },
         {
           "id": "q-chem-fc-2",
@@ -324,8 +342,12 @@
               "text": "Свинец (Pb)"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-1",
+            "opt-2",
+            "opt-3"
+          ],
+          "explanation": "Цитозольная СОД1 содержит Cu и Zn, а митохондриальная СОД2 содержит Mn. Свинец является токсичным ингибитором."
         }
       ]
     },
@@ -356,8 +378,10 @@
               "text": "Оксигемоглобин (HbO2)"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-1"
+          ],
+          "explanation": "Сродство гемоглобина к угарному газу в 200–250 раз превышает сродство к кислороду, образуя прочный комплекс карбоксигемоглобин (HbCO)."
         }
       ]
     }
@@ -412,8 +436,10 @@
                   "text": "-plasty"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "Suffix \"-ostomy\" refers to surgical creation of a stoma (opening), whereas \"-otomy\" is merely cutting into tissue, and \"-ectomy\" is total removal."
             },
             {
               "id": "q-eng-2",
@@ -437,8 +463,10 @@
                   "text": "Rapid heart rate"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "Dyspnea (dys- + -pnea) translates to difficult or labored breathing / shortness of breath."
             },
             {
               "id": "q-eng-3",
@@ -462,8 +490,12 @@
                   "text": "STAT means non-urgent elective procedure"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1",
+                "opt-2",
+                "opt-3"
+              ],
+              "explanation": "PO, PRN, and NPO are standard Latin-derived clinical orders. STAT means immediately / urgent (from Latin \"statim\")."
             }
           ]
         }
@@ -509,8 +541,10 @@
                   "text": "Quickness of diagnosis"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "Quality describes how the symptom feels to the patient (sharp, dull, stabbing, squeezing)."
             },
             {
               "id": "q-eng-5",
@@ -534,8 +568,10 @@
                   "text": "P (Plan)"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "Vital signs, physical exam findings, and diagnostic reports belong in the Objective section."
             }
           ]
         }
@@ -582,8 +618,10 @@
                   "text": "Gastroenteritis"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "Substernal pressure radiating to the left shoulder, jaw, with diaphoresis is the hallmark presentation of acute myocardial infarction."
             }
           ]
         }
@@ -628,8 +666,10 @@
                   "text": "Oblique plane"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "The coronal (frontal) plane divides the body into ventral/anterior and dorsal/posterior parts."
             }
           ]
         }
@@ -662,8 +702,10 @@
               "text": "Cholangitis"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-1"
+          ],
+          "explanation": "Cholecystectomy (cholecyst/o = gallbladder + -ectomy = excision) is the surgical removal of the gallbladder."
         }
       ]
     },
@@ -694,8 +736,10 @@
               "text": "Dysuria"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-1"
+          ],
+          "explanation": "Dysphagia means swallowing difficulty (phag/o = swallow/eat). Dysphasia relates to speech impairment."
         }
       ]
     }
@@ -750,8 +794,10 @@
                   "text": "47,XXX"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "Синдром Шерешевского-Тернера — единственная жизнеспособная моносомия у человека с кариотипом 45,X0."
             },
             {
               "id": "q-bio-2",
@@ -775,8 +821,10 @@
                   "text": "Группа E"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "Группа G включает самые мелкие акроцентрические аутосомы 21 и 22, а также Y-хромосому."
             },
             {
               "id": "q-bio-3",
@@ -800,8 +848,12 @@
                   "text": "Крыловидные складки кожи на шее и первичная аменорея"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1",
+                "opt-2",
+                "opt-3"
+              ],
+              "explanation": "Крыловидные складки и аменорея — черты синдрома Тернера. Для синдрома Клайнфельтера типичны гинекомастия, бесплодие и высокий рост."
             }
           ]
         }
@@ -847,8 +899,10 @@
                   "text": "Кошка"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "Окончательным хозяином паразита называется организм, в котором происходит половой процесс (спорогония). У плазмодия это самка комара Anopheles."
             },
             {
               "id": "q-bio-5",
@@ -872,8 +926,10 @@
                   "text": "Спороциста"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "Человек заражается фасциолезом при заглатывании адолескариев с некипяченой водой или щавелем/зеленью из заболоченных мест."
             }
           ]
         }
@@ -920,8 +976,10 @@
                   "text": "Y-сцепленный (голандрический)"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "Гены факторов свертывания VIII (гемофилия А) и зрительных пигментов локализованы в X-хромосоме и наследуются рецессивно."
             }
           ]
         }
@@ -966,8 +1024,10 @@
                   "text": "Комары Culex"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "Переносчиками простейших рода Leishmania служат мелкие кровососущие двукрылые насекомые — москиты (Phlebotomus)."
             }
           ]
         }
@@ -1000,8 +1060,10 @@
               "text": "2 аутосомы"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-1"
+          ],
+          "explanation": "В кариотипе человека из 46 хромосом 44 являются аутосомами и 2 — половыми хромосомами (XX или XY)."
         }
       ]
     },
@@ -1032,8 +1094,10 @@
               "text": "Энтеробиоз"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-1"
+          ],
+          "explanation": "При тениозе половозрелая особь паразитирует в кишечнике (человек — дефинитивный хозяин), а при аутоинвазии онкосферами развиваются цистицерки в мозге и мышцах (промежуточный хозяин)."
         }
       ]
     }
@@ -15937,8 +16001,10 @@
               "text": "3 в правом и 2 в левом"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-1"
+          ],
+          "explanation": "В правом легком насчитывается 10 сегментов (3 в верхней доле, 2 в средней, 5 в нижней), в левом — 9-10 сегментов."
         }
       ]
     },
@@ -15969,8 +16035,10 @@
               "text": "Овальное окно"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-1"
+          ],
+          "explanation": "Выносящий тракт левого желудочка открывается в восходящую аорту через аортальный клапан с 3 полулунными заслонками."
         }
       ]
     },
@@ -18918,8 +18986,10 @@
                   "text": "Хондроциты"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "Остеокласты — многоядерные гигантские клетки гематогенного макрофагального происхождения, секретирующие H+ и коллагеназу для растворения кости."
             }
           ]
         }
@@ -18964,8 +19034,10 @@
                   "text": "Олигодендроглиоциты"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "Астроциты охватывают базальную мембрану эндотелия капилляров ножками, индуцируя образование плотных контактов и поддерживая ГЭБ."
             }
           ]
         }
@@ -18998,8 +19070,10 @@
               "text": "Адипоциты"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-1"
+          ],
+          "explanation": "Плазмоциты — конечный этап антигензависимой дифференцировки B-лимфоцитов, специализированные на гиперпродукции иммуноглобулинов."
         }
       ]
     },
@@ -19030,8 +19104,10 @@
               "text": "Переходный эпителий"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-1"
+          ],
+          "explanation": "Дыхательные пути выстланы однослойным многорядным мерцательным эпителием, реснички которого осуществляют мукоцилиарный клиренс."
         }
       ]
     }
@@ -19086,8 +19162,10 @@
                   "text": "Черная марка"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "Тахипноэ свыше 30 в минуту является абсолютным критерием отнесения пострадавшего к красной категории неотложной помощи."
             },
             {
               "id": "q-bzhd-2",
@@ -19111,8 +19189,10 @@
                   "text": "Отказ от гипсовых повязок"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "Пирогов доказал, что «война — это травматическая эпидемия», и решающее значение имеет строгая медицинская сортировка."
             }
           ]
         }
@@ -19158,8 +19238,10 @@
                   "text": "Флумазенил"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "Атропин блокирует перевозбужденные М-холинорецепторы, устраняя бронхоспазм, гиперсаливацию и брадикардию."
             },
             {
               "id": "q-bzhd-4",
@@ -19183,8 +19265,10 @@
                   "text": "Стимуляция лейкопоэза"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "Калия йодид насыщает щитовидную железу стабильным йодом, предотвращая захват изотопов йода-131."
             }
           ]
         }
@@ -19231,8 +19315,10 @@
                   "text": "50 компрессий : 5 вдохов"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "Международный стандарт реанимации взрослых одним или двумя спасателями — 30 компрессий к 2 вдохам."
             }
           ]
         }
@@ -19277,8 +19363,10 @@
                   "text": "100 – 200 Гр"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "Костномозговая форма развивается в диапазоне доз от 1 до 10 Гр, делится на 4 степени тяжести."
             }
           ]
         }
@@ -19311,8 +19399,10 @@
               "text": "До 6 часов"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-1"
+          ],
+          "explanation": "В теплое время года жгут накладывается максимум на 60 минут (зимой — до 30 минут) во избежание турникетного шока и некроза."
         }
       ]
     },
@@ -19343,8 +19433,10 @@
               "text": "IV группа (черная)"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-1"
+          ],
+          "explanation": "Продолжающееся артериальное кровотечение представляет непосредственную угрозу жизни и требует немедленного гемостаза."
         }
       ]
     }
@@ -19399,8 +19491,10 @@
                   "text": "Вход ионов Cl- в цитоплазму"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "Фаза деполяризации ПД обусловлена открытием быстрых потенциал-зависимых Na+-каналов и быстрым лавинообразным входящим током Na+ в клетку."
             },
             {
               "id": "q-physio-2",
@@ -19424,8 +19518,10 @@
                   "text": "Равновесное состояние ионных каналов"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "В фазу абсолютной рефрактерности потенциал-зависимые натриевые каналы инактивированы, поэтому даже сверхпороговый стимул не способен вызвать новый ПД."
             },
             {
               "id": "q-physio-3",
@@ -19449,8 +19545,12 @@
                   "text": "Непрерывное деполяризование каждого микрометра мембраны"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1",
+                "opt-2",
+                "opt-3"
+              ],
+              "explanation": "Миелин служит превосходным диэлектриком, а плотность Na-каналов в перехватах Ранвье в сотни раз выше, чем в межузловых сегментах, что обеспечивает быстрое сальтаторное проведение."
             }
           ]
         }
@@ -19496,8 +19596,10 @@
                   "text": "Ток фосфатных ионов"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "В пейсмекерных клетках СА-узла запуск МДД обусловлен открытием HCN-каналов при гиперполяризации мембраны и током If."
             }
           ]
         }
@@ -19544,8 +19646,10 @@
                   "text": "Серотонин"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "В спинном мозге ключевой тормозной медиатор вставочных нейронов (включая клетки Реншоу) — глицин."
             }
           ]
         }
@@ -19590,8 +19694,10 @@
                   "text": "Гемоглобин необратимо разрушается"
                 }
               ],
-              "correctOptionIds": [],
-              "explanation": ""
+              "correctOptionIds": [
+                "opt-1"
+              ],
+              "explanation": "Эффект Бора: накопление CO2, H+ и повышение температуры в работающих мышцах снижают сродство Hb к O2, способствуя оксигенации тканей."
             }
           ]
         }
@@ -19624,8 +19730,10 @@
               "text": "Эритропоэтин"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-1"
+          ],
+          "explanation": "Юкстагломерулярные клетки синтезируют фермент ренин, расщепляющий ангиотензиноген в ангиотензин I."
         }
       ]
     },
@@ -19656,8 +19764,10 @@
               "text": "Увеличивает частоту сердечных сокращений в 2 раза"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-1"
+          ],
+          "explanation": "Задержка импульса в АВ-узле (0.04-0.08 с) дает предсердиям время полностью перекачать кровь в желудочки до начала их систолы."
         }
       ]
     }
@@ -29893,8 +30003,10 @@
               "text": "ЛХАТ"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-b"
+          ],
+          "explanation": "Ингибируется избытком ХС и статинами."
         },
         {
           "id": "q-bc-fc-2",
@@ -29918,8 +30030,10 @@
               "text": "Ингибитор ПК-С"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-a"
+          ],
+          "explanation": "Ca²⁺-АТФазы возвращают Ca²⁺ в везикулы и прекращают сигнал."
         },
         {
           "id": "q-bc-fc-3",
@@ -29943,8 +30057,10 @@
               "text": "Белок (протеинархия)"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-d"
+          ],
+          "explanation": "При туберкулёзном менингите глюкоза падает."
         },
         {
           "id": "q-bc-fc-4",
@@ -29968,8 +30084,10 @@
               "text": "ТДФ (витамин B₁)"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-d"
+          ],
+          "explanation": "Транскетолаза и трансальдолаза — ферменты неокислительной стадии."
         },
         {
           "id": "q-bc-fc-5",
@@ -29993,8 +30111,10 @@
               "text": "Cu²⁺"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-d"
+          ],
+          "explanation": "За счёт лактим-лактамной таутомерии пептидные связи реагируют с Cu²⁺; реакцию используют для определения общего белка."
         },
         {
           "id": "q-bc-fc-6",
@@ -30018,8 +30138,10 @@
               "text": "Делает реакцию необратимой"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-c"
+          ],
+          "explanation": "Ферменты ускоряют и прямую, и обратную реакцию в равной степени и снижают энергию активации."
         },
         {
           "id": "q-bc-fc-7",
@@ -30043,8 +30165,10 @@
               "text": "3,3–5,5 ммоль/л"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-d"
+          ],
+          "explanation": "9–11 ммоль/л — почечный порог."
         },
         {
           "id": "q-bc-fc-8",
@@ -30068,8 +30192,10 @@
               "text": "B₁₂"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-a"
+          ],
+          "explanation": "Также нужен Zn²⁺."
         },
         {
           "id": "q-bc-fc-9",
@@ -30093,8 +30219,10 @@
               "text": "Кофермент входит в состав апофермента"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-b"
+          ],
+          "explanation": "Кофактор — неорганический (ионы металлов); кофермент — органический, непрочно связан; простетическая группа — органическая, прочно."
         },
         {
           "id": "q-bc-fc-10",
@@ -30118,8 +30246,10 @@
               "text": "Тормозятся оба фермента"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-b"
+          ],
+          "explanation": "Это реципрокная регуляция; инсулин действует через протеинфосфатазу."
         },
         {
           "id": "q-bc-fc-11",
@@ -30143,8 +30273,10 @@
               "text": "Ингибирование первого фермента пути конечным продуктом"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-d"
+          ],
+          "explanation": "Принцип отрицательной обратной связи: гем тормозит аминолевулинатсинтазу."
         },
         {
           "id": "q-bc-fc-12",
@@ -30168,8 +30300,10 @@
               "text": "Максимум поглощения комплекса с CO при 450 нм"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-d"
+          ],
+          "explanation": "λmax = 450 нм."
         },
         {
           "id": "q-bc-fc-13",
@@ -30193,8 +30327,10 @@
               "text": "Низкой плотностью частиц"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-a"
+          ],
+          "explanation": "C → U даёт стоп-кодон UAA; нет участка связывания с рецептором."
         },
         {
           "id": "q-bc-fc-14",
@@ -30218,8 +30354,10 @@
               "text": "Токсификацией ксенобиотика"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-a"
+          ],
+          "explanation": "Индукция P-450 ускоряет метаболизм варфарина."
         },
         {
           "id": "q-bc-fc-15",
@@ -30243,8 +30381,10 @@
               "text": "Хром"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-b"
+          ],
+          "explanation": "Антиоксидантная и антиперекисная защита."
         },
         {
           "id": "q-bc-fc-16",
@@ -30268,8 +30408,10 @@
               "text": "1–100 нм"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-d"
+          ],
+          "explanation": "Размеры белков соизмеримы с коллоидными частицами (1–100 нм), поэтому растворы белков сочетают свойства истинных и коллоидных растворов."
         },
         {
           "id": "q-bc-fc-17",
@@ -30293,8 +30435,10 @@
               "text": "TnT и TnI"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-d"
+          ],
+          "explanation": "Также определяют КФК."
         },
         {
           "id": "q-bc-fc-18",
@@ -30318,8 +30462,10 @@
               "text": "Разрывают пептидные связи"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-c"
+          ],
+          "explanation": "Hg²⁺, Pb²⁺, Cd²⁺ связывают –SH группы."
         },
         {
           "id": "q-bc-fc-19",
@@ -30343,8 +30489,10 @@
               "text": "5"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-c"
+          ],
+          "explanation": "Гликолиз, окислительное декарбоксилирование ПВК, ЦТК, ЦПЭ."
         },
         {
           "id": "q-bc-fc-20",
@@ -30368,8 +30516,10 @@
               "text": "Выведение яда с желчью"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-c"
+          ],
+          "explanation": "Например морфин → норморфин, токсичность выше в 6 раз."
         },
         {
           "id": "q-bc-fc-21",
@@ -30393,8 +30543,10 @@
               "text": "Не усваивается"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-b"
+          ],
+          "explanation": "Негемовое — на 1–7 %."
         },
         {
           "id": "q-bc-fc-22",
@@ -30418,8 +30570,10 @@
               "text": "Малонат"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-d"
+          ],
+          "explanation": "Малонат — структурный аналог сукцината; ингибирование снимается повышением концентрации сукцината."
         },
         {
           "id": "q-bc-fc-23",
@@ -30443,8 +30597,10 @@
               "text": "Амитал"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-a"
+          ],
+          "explanation": "Наиболее опасное действие: блок переноса e⁻ на O₂, гипоксия."
         },
         {
           "id": "q-bc-fc-24",
@@ -30468,8 +30624,10 @@
               "text": "ЛППП"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-c"
+          ],
+          "explanation": "ЛПВП уходят дальше всех (больше белка, меньше размер)."
         },
         {
           "id": "q-bc-fc-25",
@@ -30493,8 +30651,10 @@
               "text": "Пируват → лактат"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-a"
+          ],
+          "explanation": "Фосфофруктокиназа (Mg²⁺) — регуляторная реакция 1-го этапа."
         },
         {
           "id": "q-bc-fc-26",
@@ -30518,8 +30678,10 @@
               "text": "СТГ"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-c"
+          ],
+          "explanation": "Инсулин активирует фосфодиэстеразу и фосфатазу."
         },
         {
           "id": "q-bc-fc-27",
@@ -30543,8 +30705,10 @@
               "text": "Нуклеиновые кислоты"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-c"
+          ],
+          "explanation": "Минералы и коферменты — равнозначные структурно-функциональные компоненты."
         },
         {
           "id": "q-bc-fc-28",
@@ -30568,8 +30732,10 @@
               "text": "В виде гидрид-иона Н⁻ (2ē и Н⁺)"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-d"
+          ],
+          "explanation": "НАД(Ф)⁺ → НАД(Ф)Н + Н⁺; флавины переносят 2Н."
         },
         {
           "id": "q-bc-fc-29",
@@ -30593,8 +30759,10 @@
               "text": "Гуанилатциклазу"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-a"
+          ],
+          "explanation": "ПКА фосфорилирует клеточные белки; фосфодиэстераза разрушает цАМФ."
         },
         {
           "id": "q-bc-fc-30",
@@ -30618,8 +30786,10 @@
               "text": "10 %"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-a"
+          ],
+          "explanation": "99 % — в кости и зубах."
         }
       ]
     },
@@ -30650,8 +30820,10 @@
               "text": "Сдвиг рамки при вставке трёх нуклеотидов"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-a"
+          ],
+          "explanation": "Нонсенс-мутация обрывает синтез белка раньше времени."
         },
         {
           "id": "q-bc-fe-2",
@@ -30675,8 +30847,10 @@
               "text": "Фрагменты мРНК"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-b"
+          ],
+          "explanation": "Отстающая цепь синтезируется прерывисто, потому что полимераза идёт только в направлении 5′→3′."
         },
         {
           "id": "q-bc-fe-3",
@@ -30700,8 +30874,10 @@
               "text": "O₂•⁻ → H₂O₂"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-c"
+          ],
+          "explanation": "Каталаза — гемсодержащий фермент пероксисом."
         },
         {
           "id": "q-bc-fe-4",
@@ -30725,8 +30901,10 @@
               "text": "АЛТ и АСТ"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-d"
+          ],
+          "explanation": "Цитолиз — это повреждение гепатоцитов; признак — выход АЛТ и АСТ в кровь."
         },
         {
           "id": "q-bc-fe-5",
@@ -30750,8 +30928,10 @@
               "text": "CO₂ увеличивает сродство гемоглобина к O₂"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-a"
+          ],
+          "explanation": "В тканях кислая среда способствует высвобождению кислорода."
         },
         {
           "id": "q-bc-fe-6",
@@ -30775,8 +30955,10 @@
               "text": "Короткий пептид"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-b"
+          ],
+          "explanation": "Т₄ и Т₃ синтезируются на тиреоглобулине; при дефиците гормонов развиваются гипотиреоз и микседема."
         },
         {
           "id": "q-bc-fe-7",
@@ -30800,8 +30982,10 @@
               "text": "Свободно через пору"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-c"
+          ],
+          "explanation": "В цитозоле цитратлиаза расщепляет цитрат на ацетил-КоА и оксалоацетат."
         },
         {
           "id": "q-bc-fe-8",
@@ -30825,8 +31009,10 @@
               "text": "Никотиновой кислоты (ниацина, PP)"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-d"
+          ],
+          "explanation": "Из ниацина синтезируются НАД⁺ и НАДФ⁺; без него страдают ткани с высоким обменом: кожа, ЖКТ, нервная система."
         },
         {
           "id": "q-bc-fe-9",
@@ -30850,8 +31036,10 @@
               "text": "Гемолитическая"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-a"
+          ],
+          "explanation": "Прямой билирубин в моче и отсутствие стеркобилина в кале."
         },
         {
           "id": "q-bc-fe-10",
@@ -30875,8 +31063,10 @@
               "text": "Тиаминпирофосфат"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-b"
+          ],
+          "explanation": "Аминотрансферазы переносят аминогруппу через промежуточное образование пиридоксаминфосфата."
         },
         {
           "id": "q-bc-fe-11",
@@ -30900,8 +31090,10 @@
               "text": "40–50 г/л"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-c"
+          ],
+          "explanation": "Общий белок сыворотки в норме около 65–85 г/л; значительную часть составляет альбумин."
         },
         {
           "id": "q-bc-fe-12",
@@ -30925,8 +31117,10 @@
               "text": "После лизина и аргинина"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-d"
+          ],
+          "explanation": "Трипсин расщепляет связи, образованные карбоксильными группами основных аминокислот Lys и Arg."
         },
         {
           "id": "q-bc-fe-13",
@@ -30950,8 +31144,10 @@
               "text": "Гуанилатциклазу"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-a"
+          ],
+          "explanation": "ПКА фосфорилирует клеточные белки; фосфодиэстераза разрушает цАМФ."
         },
         {
           "id": "q-bc-fe-14",
@@ -30975,8 +31171,10 @@
               "text": "GGG"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-b"
+          ],
+          "explanation": "UAA, UAG и UGA — стоп-кодоны."
         },
         {
           "id": "q-bc-fe-15",
@@ -31000,8 +31198,10 @@
               "text": "Ca²⁺ и ФАД"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-c"
+          ],
+          "explanation": "IP₃ высвобождает Ca²⁺ из ЭПР, а ДАГ активирует протеинкиназу C."
         },
         {
           "id": "q-bc-fe-16",
@@ -31025,8 +31225,10 @@
               "text": "Тирозинкиназный"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-d"
+          ],
+          "explanation": "Активация рецептора приводит к транслокации ГЛЮТ-4 в мембрану мышечных и жировых клеток."
         },
         {
           "id": "q-bc-fe-17",
@@ -31050,8 +31252,10 @@
               "text": "Гидроксилирование пролина"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-a"
+          ],
+          "explanation": "γ-Карбоксиглутамат связывает Ca²⁺ — это нужно для активации факторов свёртывания."
         },
         {
           "id": "q-bc-fe-18",
@@ -31075,8 +31279,10 @@
               "text": "Тиамин"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-b"
+          ],
+          "explanation": "Пируваткарбоксилаза — биотинзависимый фермент, начинающий глюконеогенез."
         },
         {
           "id": "q-bc-fe-19",
@@ -31100,8 +31306,10 @@
               "text": "Рибофлавин (B2)"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-c"
+          ],
+          "explanation": "ПДК использует ТПФ, липоамид, КоА, ФАД и НАД⁺; аскорбат в нём не участвует."
         },
         {
           "id": "q-bc-fe-20",
@@ -31125,8 +31333,10 @@
               "text": "Повышен непрямой билирубин, усилен стеркобилин, в моче нет билирубина"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-d"
+          ],
+          "explanation": "Непрямой билирубин не проходит через почки, поэтому моча окрашена за счёт уробилина."
         },
         {
           "id": "q-bc-fe-21",
@@ -31150,8 +31360,10 @@
               "text": "В цитозоле"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-a"
+          ],
+          "explanation": "Цитохром P450 — гемсодержащая монооксигеназа, использует НАДФН и O₂."
         },
         {
           "id": "q-bc-fe-22",
@@ -31175,8 +31387,10 @@
               "text": "Дезоксихолевая и литохолевая"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-b"
+          ],
+          "explanation": "Первичные образуются в печени из холестерола, вторичные — под действием бактерий кишечника."
         },
         {
           "id": "q-bc-fe-23",
@@ -31200,8 +31414,10 @@
               "text": "0,1–0,2 л"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-c"
+          ],
+          "explanation": "Диурез менее 500 мл — олигурия, более 2 л — полиурия."
         },
         {
           "id": "q-bc-fe-24",
@@ -31225,8 +31441,10 @@
               "text": "Аланин"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-d"
+          ],
+          "explanation": "Глюкозо-аланиновый цикл: пируват → аланин в мышцах, в печени аланин → пируват → глюкоза."
         },
         {
           "id": "q-bc-fe-25",
@@ -31250,8 +31468,10 @@
               "text": "Олеиновая и пальмитоолеиновая"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-a"
+          ],
+          "explanation": "Это семейства ω-6 и ω-3; из них синтезируются арахидоновая кислота и эйкозаноиды."
         },
         {
           "id": "q-bc-fe-26",
@@ -31275,8 +31495,10 @@
               "text": "Диизопропилфторфосфат для ацетилхолинэстеразы"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-b"
+          ],
+          "explanation": "Малонат похож на сукцинат структурно и конкурирует за активный центр сукцинатдегидрогеназы."
         },
         {
           "id": "q-bc-fe-27",
@@ -31300,8 +31522,10 @@
               "text": "Синтезируют полипептидную цепь на рибосоме"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-c"
+          ],
+          "explanation": "Шапероны (белки теплового шока) обеспечивают фолдинг и защищают денатурирующиеся белки."
         },
         {
           "id": "q-bc-fe-28",
@@ -31325,8 +31549,10 @@
               "text": "Гис и Арг"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-d"
+          ],
+          "explanation": "Незаменимы Вал, Иле, Лей, Лиз, Мет, Тре, Три, Фен; условно незаменимы Гис и Арг."
         },
         {
           "id": "q-bc-fe-29",
@@ -31350,8 +31576,10 @@
               "text": "Фумарат → малат"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-a"
+          ],
+          "explanation": "ГДФ + Фн → ГТФ."
         },
         {
           "id": "q-bc-fe-30",
@@ -31375,8 +31603,10 @@
               "text": "Через ионные каналы"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-b"
+          ],
+          "explanation": "Липофильные гормоны проходят мембрану, образуют комплекс с рецептором и связываются с ДНК."
         }
       ]
     },
@@ -47213,8 +47443,10 @@
               "text": "Запирательный нерв"
             }
           ],
-          "correctOptionIds": [],
-          "explanation": ""
+          "correctOptionIds": [
+            "opt-1"
+          ],
+          "explanation": "N. peroneus communis спирально огибает collum fibulae непосредственно под фасцией, что делает его уязвимым при переломах шейки малоберцовой кости."
         }
       ]
     },

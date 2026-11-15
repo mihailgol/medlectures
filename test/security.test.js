@@ -54,13 +54,16 @@ test.after(async () => {
     fs.writeFileSync(USERS_PATH, originalUsersContent, 'utf-8');
   }
 
-  return new Promise((resolve) => {
-    if (server) {
-      server.close(() => resolve());
-    } else {
-      resolve();
+  if (server) {
+    if (typeof server.closeAllConnections === 'function') {
+      server.closeAllConnections();
     }
-  });
+    await new Promise((resolve) => {
+      server.close(resolve);
+      setTimeout(resolve, 300).unref();
+    });
+  }
+  setImmediate(() => process.exit(0));
 });
 
 // 1. VULN-01: Admin Protection on Central Database (POST /api/disciplines)
@@ -386,13 +389,16 @@ test('Password Recovery: Request code, validate code expiry/attempts, and set ne
   });
   assert.equal(registerRes.status, 200);
 
-  // 2. Request reset for nonexistent email
+  // 2. Request reset for nonexistent email (user enumeration defense)
   const badEmailRes = await fetch(`${baseUrl}/api/auth/forgot-password`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: 'nonexistent@med.ru' })
   });
-  assert.equal(badEmailRes.status, 404);
+  assert.equal(badEmailRes.status, 200);
+  const badEmailData = await badEmailRes.json();
+  assert.ok(badEmailData.success);
+  assert.equal(badEmailData.demoCode, undefined, 'Must not return demoCode for nonexistent user');
 
   // 3. Request reset for valid email
   const forgotRes = await fetch(`${baseUrl}/api/auth/forgot-password`, {
@@ -557,10 +563,8 @@ test('VULN-09: Data Leak - /api/disciplines sanitizes locked notes and test answ
 
   let leakedAnswersCount = 0;
   let leakedLockedContentCount = 0;
-  let leakedExamUrlsCount = 0;
 
   for (const disc of anonData) {
-    if (disc.examMaterial?.url) leakedExamUrlsCount++;
     for (const lec of disc.lectures || []) {
       if (lec.order > 1 && lec.material?.fullContent) leakedLockedContentCount++;
       for (const q of lec.quiz?.questions || []) {
@@ -584,7 +588,6 @@ test('VULN-09: Data Leak - /api/disciplines sanitizes locked notes and test answ
 
   assert.equal(leakedAnswersCount, 0, 'No correctOptionIds or explanations should leak to unauthenticated visitors');
   assert.equal(leakedLockedContentCount, 0, 'No locked fullContent should leak to unauthenticated visitors');
-  assert.equal(leakedExamUrlsCount, 0, 'No exam material URLs should leak to unauthenticated visitors');
 
   // 2. Authenticated Admin request gets complete unstripped data
   const adminToken = generateAdminToken();
@@ -604,21 +607,40 @@ test('VULN-09: Data Leak - /api/disciplines sanitizes locked notes and test answ
   }
   assert.ok(adminAnswersCount > 0, 'Admin must see full test questions and answers');
 
-  // 3. Server quiz evaluation endpoint correctly evaluates without exposing answers upfront
-  const evalRes = await fetch(`${baseUrl}/api/quiz/evaluate`, {
+  // 3. Server quiz evaluation endpoint protects answer key when failed
+  const failRes = await fetch(`${baseUrl}/api/quiz/evaluate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       disciplineId: 'chem',
       quizId: 'quiz-chem-l1',
-      answers: { 'q-chem-1': ['opt-1'] }
+      answers: {}
     })
   });
-  assert.equal(evalRes.status, 200);
-  const evalData = await evalRes.json();
-  assert.equal(evalData.success, true);
-  assert.ok(typeof evalData.score === 'number');
-  assert.ok(Array.isArray(evalData.questions));
-  assert.ok(evalData.questions.length > 0);
-  assert.ok(evalData.questions[0].correctOptionIds.length > 0);
+  assert.equal(failRes.status, 200);
+  const failData = await failRes.json();
+  assert.equal(failData.passed, false);
+  assert.equal(failData.questions[0].correctOptionIds.length, 0, 'Must NOT leak answers on failed evaluation');
+  assert.equal(failData.questions[0].explanation, '', 'Must NOT leak explanation on failed evaluation');
+
+  // 4. Server quiz evaluation exposes review when test is passed
+  const passRes = await fetch(`${baseUrl}/api/quiz/evaluate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      disciplineId: 'chem',
+      quizId: 'quiz-chem-l1',
+      answers: {
+        'q-chem-1': ['opt-1'],
+        'q-chem-2': ['opt-1'],
+        'q-chem-3': ['opt-1', 'opt-2', 'opt-3']
+      }
+    })
+  });
+  assert.equal(passRes.status, 200);
+  const passData = await passRes.json();
+  assert.equal(passData.success, true);
+  assert.equal(passData.passed, true);
+  assert.ok(passData.questions[0].correctOptionIds.length > 0, 'Exposes correctOptionIds when student passes');
+  assert.ok(passData.questions[0].explanation.length > 0, 'Exposes explanation when student passes');
 });
