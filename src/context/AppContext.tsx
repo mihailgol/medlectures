@@ -466,9 +466,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
   };
-  const [selectedDisciplineId, setSelectedDisciplineId] = useState<string | null>(null);
-  const [selectedLectureId, setSelectedLectureId] = useState<string | null>(null);
-  const [selectedExamSectionId, setSelectedExamSectionId] = useState<string | null>(null);
+  const [selectedDisciplineId, setSelectedDisciplineId] = useState<string | null>(() => {
+    if (typeof window !== 'undefined') {
+      const match = window.location.pathname.match(/^\/discipline(?:\/([^\/]+))?/i);
+      if (match && match[1]) return match[1];
+    }
+    return null;
+  });
+  const [selectedLectureId, setSelectedLectureId] = useState<string | null>(() => {
+    if (typeof window !== 'undefined') {
+      const match = window.location.pathname.match(/^\/discipline\/[^\/]+\/lecture\/([^\/]+)/i);
+      if (match && match[1]) return match[1];
+    }
+    return null;
+  });
+  const [selectedExamSectionId, setSelectedExamSectionId] = useState<string | null>(() => {
+    if (typeof window !== 'undefined') {
+      const match = window.location.pathname.match(/^\/discipline\/[^\/]+\/exam\/([^\/]+)/i);
+      if (match && match[1]) return match[1];
+    }
+    return null;
+  });
+  const [activeQuizContext, setActiveQuizContext] = useState<'lecture' | 'examSection' | 'finalCourse' | 'finalExam' | null>(() => {
+    if (typeof window !== 'undefined') {
+      const p = window.location.pathname;
+      if (p.includes('/lecture/')) return 'lecture';
+      if (p.includes('/exam/')) return 'examSection';
+      if (p.includes('/final-course')) return 'finalCourse';
+      if (p.includes('/final-exam')) return 'finalExam';
+    }
+    return null;
+  });
   const [lectureStep, setLectureStep] = useState<1 | 2>(1);
   const [disciplineTab, setDisciplineTabState] = useState<'lectures' | 'exam'>('lectures');
   const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -658,50 +686,63 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setSelectedDisciplineId(null);
         setSelectedLectureId(null);
         setSelectedExamSectionId(null);
+        setActiveQuizContext(null);
         setCurrentViewState('home');
       } else if (path === '/materials') {
+        setActiveQuizContext(null);
         setCurrentViewState('materials');
       } else if (path === '/admin') {
+        setActiveQuizContext(null);
         setCurrentViewState('admin');
-      } else if (path.startsWith('/discipline/')) {
-        const parts = path.split('/').filter(Boolean); // ['discipline', ':discId', 'lecture'?, ':lecId'?]
-        const discId = parts[1];
-        if (discId) {
-          const disc = disciplines.find(d => d.id === discId || d.slug === discId);
-          if (disc) {
-            setSelectedDisciplineId(disc.id);
-            if (parts[2] === 'lecture' && parts[3]) {
-              const lec = disc.lectures.find(l => l.id === parts[3]);
-              if (lec) {
-                setSelectedLectureId(lec.id);
-                setSelectedExamSectionId(null);
-                setActiveQuizContext('lecture');
-                setCurrentViewState('lecture');
-              } else {
-                setCurrentViewState('notFound');
-              }
-            } else if (parts[2] === 'exam' && parts[3]) {
-              const sec = disc.examSections.find(s => s.id === parts[3]);
-              if (sec) {
-                setSelectedExamSectionId(sec.id);
-                setSelectedLectureId(null);
-                setActiveQuizContext('examSection');
-                setCurrentViewState('lecture');
-              } else {
-                setCurrentViewState('notFound');
-              }
-            } else {
-              setSelectedLectureId(null);
+      } else if (path === '/discipline' || path.startsWith('/discipline/')) {
+        const parts = path.split('/').filter(Boolean); // ['discipline', ':discId'?, ...]
+        const discId = parts[1] || disciplines[0]?.id || 'chem';
+        const disc = disciplines.find(d => d.id === discId || d.slug === discId) || disciplines[0];
+        if (disc) {
+          setSelectedDisciplineId(disc.id);
+          if (parts[2] === 'lecture' && parts[3]) {
+            const lec = disc.lectures.find(l => l.id === parts[3]);
+            if (lec) {
+              setSelectedLectureId(lec.id);
               setSelectedExamSectionId(null);
-              setCurrentViewState('discipline');
+              setActiveQuizContext('lecture');
+              setCurrentViewState('lecture');
+            } else {
+              setCurrentViewState('notFound');
             }
-          } else if (disciplines.length > 0) {
-            setCurrentViewState('notFound');
+          } else if (parts[2] === 'exam' && parts[3]) {
+            const sec = disc.examSections.find(s => s.id === parts[3]);
+            if (sec) {
+              setSelectedExamSectionId(sec.id);
+              setSelectedLectureId(null);
+              setActiveQuizContext('examSection');
+              setCurrentViewState('lecture');
+            } else {
+              setCurrentViewState('notFound');
+            }
+          } else if (parts[2] === 'final-course') {
+            setSelectedLectureId(null);
+            setSelectedExamSectionId(null);
+            setActiveQuizContext('finalCourse');
+            setLectureStep(2);
+            setCurrentViewState('lecture');
+          } else if (parts[2] === 'final-exam') {
+            setSelectedLectureId(null);
+            setSelectedExamSectionId(null);
+            setActiveQuizContext('finalExam');
+            setLectureStep(2);
+            setCurrentViewState('lecture');
+          } else {
+            setSelectedLectureId(null);
+            setSelectedExamSectionId(null);
+            setActiveQuizContext(null);
+            setCurrentViewState('discipline');
           }
-        } else {
+        } else if (disciplines.length > 0) {
           setCurrentViewState('notFound');
         }
       } else if (path === '/oferta' || path === '/privacy' || path === '/refund' || path === '/contacts') {
+        setActiveQuizContext(null);
         setCurrentViewState('home');
       } else {
         setCurrentViewState('notFound');
@@ -715,9 +756,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     return () => window.removeEventListener('popstate', handleLocationChange);
   }, [disciplines]);
-
-  // Active quiz mode
-  const [activeQuizContext, setActiveQuizContext] = useState<'lecture' | 'examSection' | 'finalCourse' | 'finalExam' | null>(null);
 
   // Sync state to LocalStorage and Central Cloud Backend
   useEffect(() => {
@@ -1370,12 +1408,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Navigation functions
   const navigateTo = (view: 'home' | 'discipline' | 'lecture' | 'admin' | 'materials' | 'notFound') => {
+    const targetDiscId = selectedDisciplineId || disciplines[0]?.id || 'chem';
     if (view === 'discipline' && !selectedDisciplineId) {
-      setSelectedDisciplineId(disciplines[0]?.id || 'chem');
+      setSelectedDisciplineId(targetDiscId);
     }
     setCurrentView(view);
     if (typeof window !== 'undefined') {
-      const targetPath = view === 'home' ? '/' : `/${view}`;
+      const targetPath = view === 'home' ? '/' : view === 'discipline' ? `/discipline/${targetDiscId}` : `/${view}`;
       if (window.location.pathname !== targetPath) {
         window.history.pushState({}, '', targetPath);
       }
@@ -1491,6 +1530,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setActiveQuizContext('finalCourse');
     setLectureStep(2);
     setCurrentView('lecture');
+    if (typeof window !== 'undefined') {
+      window.history.pushState(null, '', `/discipline/${disciplineId}/final-course`);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -1507,6 +1549,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setActiveQuizContext('finalExam');
     setLectureStep(2);
     setCurrentView('lecture');
+    if (typeof window !== 'undefined') {
+      window.history.pushState(null, '', `/discipline/${disciplineId}/final-exam`);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 

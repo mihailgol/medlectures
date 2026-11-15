@@ -146,6 +146,7 @@ export const LectureScreen: React.FC = () => {
     submitQuizResult,
     markNoteViewed,
     profile,
+    authToken,
     getNextLecture,
     startFinalCourseTest,
     startFinalExamTest,
@@ -323,9 +324,14 @@ export const LectureScreen: React.FC = () => {
 
       if (activeQuiz) {
         // Evaluate on server to support stripped payloads and prevent cheating
+        const adminToken = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('med_admin_token') : null;
+        const effectiveToken = authToken || adminToken || profile.token;
         fetch('/api/quiz/evaluate', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(effectiveToken ? { Authorization: `Bearer ${effectiveToken}` } : {})
+          },
           body: JSON.stringify({
             disciplineId: activeDiscipline?.id,
             quizId: activeQuiz.id,
@@ -853,9 +859,13 @@ export const LectureScreen: React.FC = () => {
                   </h4>
                   {questions.map((q, idx) => {
                     const userAns = selectedAnswers[q.id] || [];
-                    const isCorrect =
+                    const evaluated = evaluatedAnswers[q.id];
+                    const isCorrect = evaluated !== undefined ? evaluated.isCorrect : (
                       userAns.length === q.correctOptionIds.length &&
-                      userAns.every(id => q.correctOptionIds.includes(id));
+                      userAns.every(id => q.correctOptionIds.includes(id))
+                    );
+                    const explanation = evaluated?.explanation || q.explanation;
+                    const correctList = evaluated?.correctOptionIds || q.correctOptionIds || [];
 
                     return (
                       <div
@@ -881,8 +891,6 @@ export const LectureScreen: React.FC = () => {
                         <div className="pl-6 sm:pl-7 space-y-1 font-mono-med text-[11px] sm:text-xs">
                           {q.options.map(opt => {
                             const isUserSelected = userAns.includes(opt.id);
-                            const evaluated = evaluatedAnswers[q.id];
-                            const correctList = evaluated?.correctOptionIds || q.correctOptionIds || [];
                             const isTargetCorrect = correctList.includes(opt.id);
 
                             let badgeStyle = 'text-neutral-500';
@@ -903,9 +911,11 @@ export const LectureScreen: React.FC = () => {
                           })}
                         </div>
 
-                        <div className="pl-6 sm:pl-7 text-[11px] sm:text-xs text-neutral-600 leading-normal bg-white/70 p-3 rounded-btn border border-neutral-200/50">
-                          <strong className="text-neutral-700">Пояснение:</strong> {q.explanation}
-                        </div>
+                        {explanation ? (
+                          <div className="pl-6 sm:pl-7 text-[11px] sm:text-xs text-neutral-600 leading-normal bg-white/70 p-3 rounded-btn border border-neutral-200/50">
+                            <strong className="text-neutral-700">Пояснение:</strong> {explanation}
+                          </div>
+                        ) : null}
                       </div>
                     );
                   })}

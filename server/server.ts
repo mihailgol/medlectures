@@ -134,6 +134,7 @@ const defaultIntroLectures = initialDisciplines.map(d => `${d.id}-l1`);
 // In-memory cache for parsed database and pre-serialized payloads to eliminate sync disk I/O bottlenecks
 let cachedDatabase: any[] | null = null;
 let cachedDbMtimeMs = 0;
+let cachedDbSize = 0;
 let cachedPublicDisciplinesJson: string | null = null;
 let cachedPublicDisciplinesBuffer: Buffer | null = null;
 let cachedPublicDisciplinesGzip: Buffer | null = null;
@@ -143,10 +144,12 @@ let cachedProDisciplinesGzip: Buffer | null = null;
 
 let cachedUsers: any[] | null = null;
 let cachedUsersMtimeMs = 0;
+let cachedUsersSize = 0;
 
 export function invalidateDatabaseCache(): void {
   cachedDatabase = null;
   cachedDbMtimeMs = 0;
+  cachedDbSize = 0;
   cachedPublicDisciplinesJson = null;
   cachedPublicDisciplinesBuffer = null;
   cachedPublicDisciplinesGzip = null;
@@ -160,12 +163,13 @@ export function readDatabase(): any[] {
   try {
     if (fs.existsSync(DB_FILE)) {
       const stat = fs.statSync(DB_FILE);
-      if (cachedDatabase && cachedDbMtimeMs === stat.mtimeMs) {
+      if (cachedDatabase && cachedDbMtimeMs === stat.mtimeMs && cachedDbSize === stat.size) {
         return cachedDatabase;
       }
       const raw = fs.readFileSync(DB_FILE, 'utf-8');
       cachedDatabase = JSON.parse(raw);
       cachedDbMtimeMs = stat.mtimeMs;
+      cachedDbSize = stat.size;
       cachedPublicDisciplinesJson = null;
       cachedPublicDisciplinesBuffer = null;
       cachedPublicDisciplinesGzip = null;
@@ -192,6 +196,7 @@ export function writeDatabase(data: any[]): boolean {
     const stat = fs.existsSync(DB_FILE) ? fs.statSync(DB_FILE) : null;
     cachedDatabase = data;
     cachedDbMtimeMs = stat ? stat.mtimeMs : Date.now();
+    cachedDbSize = stat ? stat.size : 0;
     cachedPublicDisciplinesJson = null;
     cachedPublicDisciplinesBuffer = null;
     cachedPublicDisciplinesGzip = null;
@@ -209,12 +214,13 @@ export function readUsers(): any[] {
   try {
     if (fs.existsSync(USERS_FILE)) {
       const stat = fs.statSync(USERS_FILE);
-      if (cachedUsers && cachedUsersMtimeMs === stat.mtimeMs) {
+      if (cachedUsers && cachedUsersMtimeMs === stat.mtimeMs && cachedUsersSize === stat.size) {
         return cachedUsers;
       }
       const raw = fs.readFileSync(USERS_FILE, 'utf-8');
       cachedUsers = JSON.parse(raw);
       cachedUsersMtimeMs = stat.mtimeMs;
+      cachedUsersSize = stat.size;
       return cachedUsers;
     }
   } catch (err) {
@@ -234,6 +240,7 @@ export function writeUsers(data: any[]): boolean {
     const stat = fs.existsSync(USERS_FILE) ? fs.statSync(USERS_FILE) : null;
     cachedUsers = data;
     cachedUsersMtimeMs = stat ? stat.mtimeMs : Date.now();
+    cachedUsersSize = stat ? stat.size : 0;
     return true;
   } catch (err) {
     console.error('Error writing users:', err);
@@ -795,8 +802,8 @@ export function sanitizeDisciplinesForPublic(disciplines: any[]): any[] {
 
 // In-memory serialized and pre-compressed (gzip) caches for instant sub-millisecond response time (< 150ms under heavy load)
 export function getPublicDisciplinesPayload(acceptsGzip: boolean): { data: Buffer; isGzip: boolean } {
-  readDatabase();
-  if (!cachedPublicDisciplinesBuffer) {
+  if (!cachedPublicDisciplinesBuffer || !cachedPublicDisciplinesGzip) {
+    readDatabase();
     const db = cachedDatabase || initialDisciplines;
     const sanitized = sanitizeDisciplinesForPublic(db);
     cachedPublicDisciplinesJson = JSON.stringify(sanitized);
@@ -810,8 +817,8 @@ export function getPublicDisciplinesPayload(acceptsGzip: boolean): { data: Buffe
 }
 
 export function getProDisciplinesPayload(acceptsGzip: boolean): { data: Buffer; isGzip: boolean } {
-  readDatabase();
-  if (!cachedProDisciplinesBuffer) {
+  if (!cachedProDisciplinesBuffer || !cachedProDisciplinesGzip) {
+    readDatabase();
     const db = cachedDatabase || initialDisciplines;
     cachedProDisciplinesJson = JSON.stringify(db);
     cachedProDisciplinesBuffer = Buffer.from(cachedProDisciplinesJson, 'utf-8');
@@ -999,6 +1006,16 @@ export function preserveAndValidateAnswers(incomingDisciplines: any[], existingD
     scanQuiz(disc.finalExamTest);
   }
 
+  // Secondary fallback: initialDisciplines
+  for (const disc of initialDisciplines || []) {
+    for (const lec of disc.lectures || []) scanQuiz(lec.quiz);
+    for (const sec of disc.examSections || []) scanQuiz(sec.quiz);
+    scanQuiz(disc.finalCourseQuiz);
+    scanQuiz(disc.finalCourseTest);
+    scanQuiz(disc.finalExamQuiz);
+    scanQuiz(disc.finalExamTest);
+  }
+
   let restoredCount = 0;
 
   const mergeQuiz = (quiz: any) => {
@@ -1064,7 +1081,7 @@ function validateDisciplinesPayload(disciplines: any): { valid: boolean; error?:
   return { valid: true };
 }
 
-app.post('/api/disciplines', express.json({ limit: '10mb' }), requireAdmin, (req: Request, res: Response) => {
+app.post('/api/disciplines', requireAdmin, (req: Request, res: Response) => {
   const disciplines = req.body;
   const validation = validateDisciplinesPayload(disciplines);
   if (!validation.valid) {
