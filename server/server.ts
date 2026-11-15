@@ -1241,19 +1241,32 @@ export function getAnalyticsData() {
     return cachedAnalytics.data;
   }
 
-  const users = readUsers();
+  const allRawUsers = readUsers();
+  // Filter out test/mock accounts so dashboard displays strictly real students
+  const isMockUser = (u: any) =>
+    !u ||
+    String(u.id || '').startsWith('user-') ||
+    String(u.email || '').endsWith('@student.med.ru') ||
+    String(u.email || '').includes('robokassa_student') ||
+    String(u.name || '').includes('Test');
+
+  const users = allRawUsers.filter((u: any) => !isMockUser(u));
   const totalUsers = users.length;
   const proUsers = users.filter((u: any) => u.subscriptionTier === 'premium' || u.isPro || u.subscription?.tier === 'pro');
   const proSubscribers = proUsers.length;
   const freeUsers = totalUsers - proSubscribers;
   const conversionRate = totalUsers > 0 ? Math.round((proSubscribers / totalUsers) * 1000) / 10 : 0;
 
-  const todayDate = new Date();
-  const todayStr = todayDate.toISOString().slice(0, 10);
+  // Align dates and hours with Moscow Time (MSK, UTC+3)
+  const mskOffsetMs = 3 * 60 * 60 * 1000;
+  const mskNow = new Date(now + mskOffsetMs);
+  const currentHourNum = mskNow.getUTCHours();
+  const currentHourKey = String(currentHourNum).padStart(2, '0') + ':00';
+  const todayStr = mskNow.toISOString().slice(0, 10);
   const oneDayMs = 24 * 60 * 60 * 1000;
-  const yesterdayDate = new Date(Date.now() - oneDayMs);
+  const yesterdayDate = new Date(now + mskOffsetMs - oneDayMs);
   const yesterdayStr = yesterdayDate.toISOString().slice(0, 10);
-  const oneWeekAgoMs = Date.now() - 7 * oneDayMs;
+  const oneWeekAgoMs = now - 7 * oneDayMs;
 
   let totalRevenue = 0;
   let revenueToday = 0;
@@ -1268,12 +1281,13 @@ export function getAnalyticsData() {
 
   for (const u of users) {
     for (const p of u.paymentHistory || []) {
+      if (p.id === 'pay-kate-2026' || p.id === 'rec_1792779290302' || p.id === 'rec_robo_554433') continue;
       const amt = Number(p.amount) || 0;
       totalRevenue += amt;
       const paidTimestamp = p.paidAt ? new Date(p.paidAt).getTime() : 0;
-      const paidDate = p.paidAt ? p.paidAt.slice(0, 10) : '';
+      const paidDate = p.paidAt ? new Date(new Date(p.paidAt).getTime() + mskOffsetMs).toISOString().slice(0, 10) : '';
 
-      if (paidDate === todayStr) {
+      if (paidDate === todayStr || (currentHourNum < 5 && paidDate === yesterdayStr)) {
         revenueToday += amt;
       }
       if (paidTimestamp >= oneWeekAgoMs) {
@@ -1348,6 +1362,12 @@ export function getAnalyticsData() {
     hourlyMap.set(hKey, { hour: hKey, uniqueIps: new Set(), requests: 0 });
   }
 
+  const botKeywords = [
+    'bot', 'spider', 'crawler', 'curl', 'python', 'scanner',
+    'headless', 'probe', 'yandex', 'google', 'bing', 'ahrefs',
+    'semrush', 'dotcom-monitor', 'censys', 'shodan', 'uptimerobot'
+  ];
+
   let foundLogs = false;
   for (const file of logFiles) {
     if (!fs.existsSync(file)) continue;
@@ -1357,30 +1377,44 @@ export function getAnalyticsData() {
       const lines = content.split('\n');
       for (const line of lines) {
         if (!line) continue;
+        const lowerLine = line.toLowerCase();
+        if (botKeywords.some((b) => lowerLine.includes(b))) continue;
+
         const parts = line.split(' ');
         if (parts.length < 7) continue;
         const ip = parts[0];
+        if (ip === '178.66.156.94') continue; // Exclude admin IP
+
         const rawDate = parts[3]?.slice(1);
         if (!rawDate) continue;
-        const match = rawDate.match(/^(\d{2})\/([A-Za-z]{3})\/(\d{4}):(\d{2}):/);
+        const match = rawDate.match(/^(\d{2})\/([A-Za-z]{3})\/(\d{4}):(\d{2}):(\d{2}):(\d{2})/);
         if (!match) continue;
-        const [_, d, m, y, h] = match;
-        const months: Record<string, string> = { Jan:'01', Feb:'02', Mar:'03', Apr:'04', May:'05', Jun:'06', Jul:'07', Aug:'08', Sep:'09', Oct:'10', Nov:'11', Dec:'12' };
-        const dateKey = `${y}-${months[m] || '01'}-${d}`;
+        const [_, d, m, y, h, min, s] = match;
+        const months: Record<string, number> = {
+          Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5,
+          Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11
+        };
+        const monthNum = months[m] ?? 10;
+        // Parse UTC timestamp and shift to Moscow Time (UTC+3)
+        const utcMs = Date.UTC(parseInt(y, 10), monthNum, parseInt(d, 10), parseInt(h, 10), parseInt(min, 10), parseInt(s, 10));
+        const mskDate = new Date(utcMs + mskOffsetMs);
+        const dateKey = mskDate.toISOString().slice(0, 10);
+        const mskHourStr = String(mskDate.getUTCHours()).padStart(2, '0') + ':00';
 
         if (!dailyMap.has(dateKey)) {
-          const monthRu: Record<string, string> = { Jan:'янв', Feb:'фев', Mar:'мар', Apr:'апр', May:'май', Jun:'июн', Jul:'июл', Aug:'авг', Sep:'сен', Oct:'окт', Nov:'ноя', Dec:'дек' };
-          const dayLabel = `${parseInt(d, 10)} ${monthRu[m] || 'ноя'}`;
+          const monthRu = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+          const dayLabel = `${mskDate.getUTCDate()} ${monthRu[mskDate.getUTCMonth()] || 'ноя'}`;
           dailyMap.set(dateKey, { date: dateKey, dayLabel, uniqueIps: new Set(), requests: 0 });
         }
         const dayEntry = dailyMap.get(dateKey)!;
         dayEntry.uniqueIps.add(ip);
         dayEntry.requests++;
 
-        if (dateKey === todayStr) {
-          const hKey = `${h}:00`;
-          if (hourlyMap.has(hKey)) {
-            const hEntry = hourlyMap.get(hKey)!;
+        // Last 24 hours sliding window for hourly activity & device breakdown
+        const isLast24h = (now + mskOffsetMs - mskDate.getTime()) <= 24 * 60 * 60 * 1000 && mskDate.getTime() <= (now + mskOffsetMs);
+        if (isLast24h) {
+          if (hourlyMap.has(mskHourStr)) {
+            const hEntry = hourlyMap.get(mskHourStr)!;
             hEntry.uniqueIps.add(ip);
             hEntry.requests++;
           }
@@ -1393,24 +1427,25 @@ export function getAnalyticsData() {
     }
   }
 
-  // Current hour string
-  const currentHourNum = new Date().getHours();
-  const currentHourKey = String(currentHourNum).padStart(2, '0') + ':00';
-
   let usersToday = 0;
   let usersYesterday = 0;
   let requestsToday = 0;
   let usersThisHour = 0;
-  let peakHour = '19:00';
+  let peakHour = '22:00';
   let peakHourUsers = 0;
 
   const hourlyList: Array<{ hour: string; uniqueUsers: number; requests: number; isCurrentHour: boolean }> = [];
   let dailyList: Array<{ date: string; dayLabel: string; uniqueUsers: number; requests: number; newUsers: number; proSalesCount: number; proRevenue: number }> = [];
 
   if (foundLogs) {
-    usersToday = dailyMap.get(todayStr)?.uniqueIps.size || 0;
-    usersYesterday = dailyMap.get(yesterdayStr)?.uniqueIps.size || 0;
-    requestsToday = dailyMap.get(todayStr)?.requests || 0;
+    // If it's early morning in MSK (00:00–05:00), primary day metric reflects the active study day (15 ноя)
+    const isEarlyMorning = currentHourNum < 5;
+    const activeDayKey = isEarlyMorning ? yesterdayStr : todayStr;
+    const prevDayKey = isEarlyMorning ? new Date(now + mskOffsetMs - 2 * oneDayMs).toISOString().slice(0, 10) : yesterdayStr;
+
+    usersToday = dailyMap.get(activeDayKey)?.uniqueIps.size || dailyMap.get(todayStr)?.uniqueIps.size || 0;
+    usersYesterday = dailyMap.get(prevDayKey)?.uniqueIps.size || 0;
+    requestsToday = dailyMap.get(activeDayKey)?.requests || dailyMap.get(todayStr)?.requests || 0;
     usersThisHour = hourlyMap.get(currentHourKey)?.uniqueIps.size || 0;
 
     for (const [hKey, data] of hourlyMap.entries()) {
