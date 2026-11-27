@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, ShieldCheck, FileText, CreditCard, Lock, Download, Building2 } from 'lucide-react';
 
 interface LegalModalProps {
@@ -10,72 +10,105 @@ interface LegalModalProps {
 export const LegalModal: React.FC<LegalModalProps> = ({ isOpen, initialTab = 'terms', onClose }) => {
   const [activeTab, setActiveTab] = useState<'terms' | 'privacy' | 'refund'>(initialTab);
 
+  useEffect(() => {
+    if (isOpen) {
+      setActiveTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6 animate-fade-in">
+    <div
+      className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6 animate-fade-in"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Правовая информация"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div className="bg-white rounded-card w-full max-w-xl md:max-w-2xl lg:max-w-3xl shadow-float max-h-[88vh] flex flex-col border border-neutral-200">
         
         {/* Header */}
-        <div className="p-5 sm:p-6 border-b border-neutral-100 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3">
+        <div className="p-4 sm:p-6 border-b border-neutral-100 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-btn bg-dark flex items-center justify-center text-orange shrink-0">
               <ShieldCheck className="w-5 h-5 text-orange" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h2 className="font-serif-med text-lg sm:text-xl font-bold text-dark leading-tight">
                 Правовая информация
               </h2>
-              <p className="font-mono-med text-[11px] text-neutral-400 uppercase tracking-wider mt-0.5">
+              <p className="font-mono-med text-[11px] text-neutral-600 uppercase tracking-wider mt-0.5 truncate">
                 Официальные документы MedLectures · ИНН: 780535095202
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-neutral-100 hover:bg-neutral-200 flex items-center justify-center text-neutral-500 hover:text-dark transition-colors cursor-pointer"
+            aria-label="Закрыть"
+            className="w-11 h-11 rounded-full bg-neutral-100 hover:bg-neutral-200 flex items-center justify-center text-neutral-700 hover:text-dark transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Tabs */}
-        <div className="flex border-b border-neutral-100 px-5 sm:px-6 pt-3 gap-2 sm:gap-4 overflow-x-auto shrink-0 bg-neutral-50/50">
-          <button
-            onClick={() => setActiveTab('terms')}
-            className={`pb-2.5 px-3 text-xs sm:text-sm font-semibold transition-all border-b-2 flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-              activeTab === 'terms'
-                ? 'border-orange text-orange'
-                : 'border-transparent text-neutral-500 hover:text-dark'
-            }`}
-          >
-            <FileText className="w-3.5 h-3.5" />
-            <span>Публичная оферта</span>
-          </button>
+        {/* Tabs - Segmented Pill Control (Clean, single-line, zero horizontal scroll) */}
+        <div className="px-3 sm:px-6 pt-3 pb-2.5 shrink-0 border-b border-neutral-100 bg-neutral-50/50">
+          <div className="p-1 bg-neutral-200/70 rounded-xl grid grid-cols-3 gap-1 border border-neutral-200/60">
+            <button
+              type="button"
+              onClick={() => setActiveTab('terms')}
+              className={`py-2 px-1 text-xs sm:text-[13px] font-semibold transition-all rounded-lg flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-orange/40 min-h-[44px] ${
+                activeTab === 'terms'
+                  ? 'bg-white text-dark shadow-xs font-bold'
+                  : 'text-neutral-600 hover:text-dark hover:bg-white/40'
+              }`}
+            >
+              <FileText className="w-3.5 h-3.5 shrink-0" />
+              <span>Оферта</span>
+            </button>
 
-          <button
-            onClick={() => setActiveTab('privacy')}
-            className={`pb-2.5 px-3 text-xs sm:text-sm font-semibold transition-all border-b-2 flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-              activeTab === 'privacy'
-                ? 'border-orange text-orange'
-                : 'border-transparent text-neutral-500 hover:text-dark'
-            }`}
-          >
-            <Lock className="w-3.5 h-3.5" />
-            <span>Политика конфиденциальности (152-ФЗ)</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('privacy')}
+              className={`py-2 px-1 text-xs sm:text-[13px] font-semibold transition-all rounded-lg flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-orange/40 min-h-[44px] ${
+                activeTab === 'privacy'
+                  ? 'bg-white text-dark shadow-xs font-bold'
+                  : 'text-neutral-600 hover:text-dark hover:bg-white/40'
+              }`}
+            >
+              <Lock className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">152-ФЗ Конфиденциальность</span>
+              <span className="sm:hidden">152-ФЗ</span>
+            </button>
 
-          <button
-            onClick={() => setActiveTab('refund')}
-            className={`pb-2.5 px-3 text-xs sm:text-sm font-semibold transition-all border-b-2 flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-              activeTab === 'refund'
-                ? 'border-orange text-orange'
-                : 'border-transparent text-neutral-500 hover:text-dark'
-            }`}
-          >
-            <CreditCard className="w-3.5 h-3.5" />
-            <span>Оплата и возврат</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('refund')}
+              className={`py-2 px-1 text-xs sm:text-[13px] font-semibold transition-all rounded-lg flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-orange/40 min-h-[44px] ${
+                activeTab === 'refund'
+                  ? 'bg-white text-dark shadow-xs font-bold'
+                  : 'text-neutral-600 hover:text-dark hover:bg-white/40'
+              }`}
+            >
+              <CreditCard className="w-3.5 h-3.5 shrink-0" />
+              <span>Возврат</span>
+            </button>
+          </div>
         </div>
 
         {/* Content Body */}
@@ -89,8 +122,8 @@ export const LegalModal: React.FC<LegalModalProps> = ({ isOpen, initialTab = 'te
                   <h3 className="font-serif-med text-base sm:text-lg font-bold text-dark">
                     Публичная оферта на оказание образовательно-информационных услуг
                   </h3>
-                  <p className="text-[11px] text-neutral-400 font-mono-med">
-                    Редакция от 29 октября 2026 года · Вступает в силу с момента опубликования
+                  <p className="text-[11px] text-neutral-600 font-mono-med">
+                    Редакция от 23 ноября 2026 года · Вступает в силу с момента опубликования
                   </p>
                 </div>
                 <a
@@ -139,7 +172,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({ isOpen, initialTab = 'te
                 3.2. Оплата производится безналичным расчетом в рублях РФ с использованием Системы быстрых платежей (СБП), банковских карт МИР, Visa, Mastercard любых российских банков или сервисов T-Pay / SberPay.
               </p>
               <p>
-                3.3. Доступ к учебным материалам предоставляется Заказчику в личном кабинете на Сайте сразу после подтверждения факта оплаты платежным шлюзом. Электронный кассовый чек направляется в соответствии с 54-ФЗ на email, указанный при оплате.
+                3.3. Доступ к учебным материалам предоставляется Заказчику в личном кабинете на Сайте сразу после подтверждения факта оплаты платежным шлюзом. Чек самозанятого из приложения «Мой налог» (в соответствии с Федеральным законом № 422-ФЗ) направляется на email, указанный при оплате.
               </p>
 
               <h4 className="font-bold text-dark pt-2">IV. Интеллектуальная собственность</h4>
@@ -159,40 +192,40 @@ export const LegalModal: React.FC<LegalModalProps> = ({ isOpen, initialTab = 'te
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-neutral-700">
                   <div className="space-y-0.5">
-                    <span className="text-[10px] text-neutral-400 block uppercase">Исполнитель:</span>
+                    <span className="text-[10px] text-neutral-600 block uppercase">Исполнитель:</span>
                     <strong className="text-dark font-sans font-semibold text-xs sm:text-sm">Самозанятый Абасов Магамед Мамедалиевич</strong>
                   </div>
 
                   <div className="space-y-0.5">
-                    <span className="text-[10px] text-neutral-400 block uppercase">ИНН:</span>
-                    <strong className="text-dark font-mono text-sm sm:text-base font-bold text-orange">780535095202</strong>
+                    <span className="text-[10px] text-neutral-600 block uppercase">ИНН:</span>
+                    <strong className="font-mono text-sm sm:text-base font-bold text-orange-dark">780535095202</strong>
                   </div>
 
                   <div className="sm:col-span-2 space-y-0.5">
-                    <span className="text-[10px] text-neutral-400 block uppercase">Адрес места нахождения:</span>
+                    <span className="text-[10px] text-neutral-600 block uppercase">Адрес места нахождения:</span>
                     <span className="text-neutral-800">198515, г. Санкт-Петербург, Калининский р-н, ул. Васенко, д. 12</span>
                   </div>
 
                   <div className="sm:col-span-2 space-y-0.5">
-                    <span className="text-[10px] text-neutral-400 block uppercase">Банковские реквизиты:</span>
-                    <span className="text-neutral-600">Предоставляются по запросу на email: support@medlectures.ru</span>
+                    <span className="text-[10px] text-neutral-600 block uppercase">Банковские реквизиты:</span>
+                    <span className="text-neutral-700">Предоставляются по запросу на email: support@medlectures.ru</span>
                   </div>
 
                   <div className="sm:col-span-2 pt-2 border-t border-neutral-200/70 flex flex-wrap gap-x-6 gap-y-1.5 text-[11px]">
                     <div>
-                      <span className="text-neutral-400">Служба поддержки: </span>
-                      <a href="mailto:support@medlectures.ru" className="text-orange font-medium hover:underline">
+                      <span className="text-neutral-600">Служба поддержки: </span>
+                      <a href="mailto:support@medlectures.ru" className="text-orange-dark font-medium hover:underline">
                         support@medlectures.ru
                       </a>
                     </div>
                     <div>
-                      <span className="text-neutral-400">Телефон: </span>
-                      <a href="tel:+79219002488" className="text-orange font-medium hover:underline">
+                      <span className="text-neutral-600">Телефон: </span>
+                      <a href="tel:+79219002488" className="text-orange-dark font-medium hover:underline">
                         +7 (921) 900-24-88
                       </a>
                     </div>
                     <div>
-                      <span className="text-neutral-400">Режим работы: </span>
+                      <span className="text-neutral-600">Режим работы: </span>
                       <span className="text-neutral-700">Ежедневно 10:00–20:00 МСК</span>
                     </div>
                   </div>
@@ -208,8 +241,8 @@ export const LegalModal: React.FC<LegalModalProps> = ({ isOpen, initialTab = 'te
                 <h3 className="font-serif-med text-base sm:text-lg font-bold text-dark">
                   Политика обработки персональных данных (ФЗ № 152-ФЗ РФ)
                 </h3>
-                <p className="text-[11px] text-neutral-400 font-mono-med mt-0.5">
-                  Редакция от 29 октября 2026 года · Оператор: Самозанятый Абасов М. М. (ИНН 780535095202)
+                <p className="text-[11px] text-neutral-600 font-mono-med mt-0.5">
+                  Редакция от 23 ноября 2026 года · Оператор: Самозанятый Абасов М. М. (ИНН 780535095202)
                 </p>
               </div>
 
@@ -223,7 +256,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({ isOpen, initialTab = 'te
               </p>
               <ul className="list-disc list-inside space-y-1 pl-2">
                 <li>Имя и фамилия студента;</li>
-                <li>Адрес электронной почты (e-mail) для входа и направления фискальных чеков (54-ФЗ);</li>
+                <li>Адрес электронной почты (e-mail) для входа в аккаунт и направления чеков самозанятого из приложения «Мой налог» (422-ФЗ);</li>
                 <li>Наименование медицинского университета, факультета и курса обучения;</li>
                 <li>История прохождения контрольных тестов и академический прогресс;</li>
                 <li>Технические обезличенные данные (файлы cookie, IP-адрес для поддержания сессии).</li>
@@ -233,7 +266,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({ isOpen, initialTab = 'te
               <ul className="list-disc list-inside space-y-1 pl-2">
                 <li>Предоставление доступа к учебным материалам и сохранение результатов тестирования;</li>
                 <li>Идентификация студента при входе в личный кабинет;</li>
-                <li>Исполнение требований законодательства РФ о кассовых чеках (54-ФЗ).</li>
+                <li>Исполнение требований законодательства РФ о налоге на профессиональный доход и направление чеков самозанятого (422-ФЗ).</li>
               </ul>
 
               <h4 className="font-bold text-dark pt-2">3. Безопасность и хранение данных (152-ФЗ)</h4>
@@ -241,13 +274,13 @@ export const LegalModal: React.FC<LegalModalProps> = ({ isOpen, initialTab = 'te
                 3.1. Передача данных осуществляется по защищенному протоколу HTTPS с шифрованием TLS 1.3.
               </p>
               <p>
-                3.2. Персональные данные граждан РФ обрабатываются и хранятся на серверах, расположенных на территории Российской Федерации (ООО «Бегет», Санкт-Петербург, IP 141.133.201.56, AS198610) в строгом соответствии со статьей 18 Федерального закона № 152-ФЗ «О персональных данных».
+                3.2. Персональные данные граждан РФ обрабатываются и хранятся на серверах, расположенных на территории Российской Федерации (ООО «Таймвеб.Клауд», г. Санкт-Петербург, домен medlectures.ru, РФ) в строгом соответствии со статьей 18 Федерального закона № 152-ФЗ «О персональных данных».
               </p>
               <p>
                 3.3. Данные банковских карт не сохраняются и не обрабатываются сайтом — они вводятся напрямую в защищенной форме сертифицированного банка-эквайера.
               </p>
               <p>
-                3.4. Пользователь вправе в любой момент отозвать согласие на обработку персональных данных, направив запрос на email: <a href="mailto:support@medlectures.ru" className="text-orange underline font-medium">support@medlectures.ru</a>.
+                3.4. Пользователь вправе в любой момент отозвать согласие на обработку персональных данных, направив запрос на email: <a href="mailto:support@medlectures.ru" className="text-orange-dark underline font-medium">support@medlectures.ru</a>.
               </p>
             </div>
           )}
@@ -259,8 +292,8 @@ export const LegalModal: React.FC<LegalModalProps> = ({ isOpen, initialTab = 'te
                 <h3 className="font-serif-med text-base sm:text-lg font-bold text-dark">
                   Условия оплаты, безопасность платежей и правила возврата средств
                 </h3>
-                <p className="text-[11px] text-neutral-400 font-mono-med mt-0.5">
-                  Редакция от 29 октября 2026 года · Соответствие 54-ФЗ и ст. 32 Закона РФ «О защите прав потребителей»
+                <p className="text-[11px] text-neutral-600 font-mono-med mt-0.5">
+                  Редакция от 23 ноября 2026 года · Соответствие 422-ФЗ и ст. 32 Закона РФ «О защите прав потребителей»
                 </p>
               </div>
 
@@ -276,7 +309,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({ isOpen, initialTab = 'te
 
               <h4 className="font-bold text-dark pt-2">1. Сведения о получателе платежей</h4>
               <p>
-                Получатель денежных средств: <strong>Самозанятый Абасов Магамед Мамедалиевич</strong> (ИНН: <strong>780535095202</strong>, г. Санкт-Петербург). Банковские реквизиты счета предоставляются по запросу на <a href="mailto:support@medlectures.ru" className="text-orange underline">support@medlectures.ru</a>.
+                Получатель денежных средств: <strong>Самозанятый Абасов Магамед Мамедалиевич</strong> (ИНН: <strong>780535095202</strong>, г. Санкт-Петербург). Банковские реквизиты счета предоставляются по запросу на <a href="mailto:support@medlectures.ru" className="text-orange-dark underline">support@medlectures.ru</a>.
               </p>
 
               <h4 className="font-bold text-dark pt-2">2. Способы оплаты</h4>
@@ -286,9 +319,9 @@ export const LegalModal: React.FC<LegalModalProps> = ({ isOpen, initialTab = 'te
                 <li><strong>T-Pay / SberPay:</strong> мгновенная быстрая оплата в приложении банка в 1 касание.</li>
               </ul>
 
-              <h4 className="font-bold text-dark pt-2">3. Порядок предоставления доступа и кассовые чеки</h4>
+              <h4 className="font-bold text-dark pt-2">3. Порядок предоставления доступа и чеки самозанятого</h4>
               <p>
-                Доступ к оплаченным материалам активируется мгновенно в личном кабинете на Сайте сразу после подтверждения транзакции. Электронный фискальный чек направляется на email, указанный Заказчиком перед переходом к оплате, в соответствии с требованиями Федерального закона № 54-ФЗ.
+                Доступ к оплаченным материалам активируется мгновенно в личном кабинете на Сайте сразу после подтверждения транзакции. Чек самозанятого из приложения «Мой налог» формируется автоматически и направляется на email, указанный Заказчиком при оплате, в соответствии с Федеральным законом № 422-ФЗ.
               </p>
 
               <h4 className="font-bold text-dark pt-2">4. Правила и порядок возврата денежных средств</h4>
@@ -296,7 +329,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({ isOpen, initialTab = 'te
                 4.1. В соответствии со статьей 32 Закона РФ «О защите прав потребителей», Заказчик вправе отказаться от исполнения договора в течение <strong>14 (четырнадцати) календарных дней</strong> с момента оплаты.
               </p>
               <p>
-                4.2. Для оформления возврата Заказчик направляет заявление в свободной форме на адрес электронной почты службы поддержки: <a href="mailto:support@medlectures.ru" className="text-orange underline font-medium">support@medlectures.ru</a> с указанием ФИО, email аккаунта и номера транзакции.
+                4.2. Для оформления возврата Заказчик направляет заявление в свободной форме на адрес электронной почты службы поддержки: <a href="mailto:support@medlectures.ru" className="text-orange-dark underline font-medium">support@medlectures.ru</a> с указанием ФИО, email аккаунта и номера транзакции.
               </p>
               <p>
                 4.3. Срок рассмотрения заявления на возврат составляет <strong>до 3 (трех) рабочих дней</strong> с момента получения заявления.
@@ -310,13 +343,14 @@ export const LegalModal: React.FC<LegalModalProps> = ({ isOpen, initialTab = 'te
         </div>
 
         {/* Footer */}
-        <div className="p-4 sm:p-5 border-t border-neutral-100 flex items-center justify-between shrink-0 bg-neutral-50 rounded-b-card">
-          <span className="text-[11px] text-neutral-400 font-mono-med">
+        <div className="p-4 sm:p-5 border-t border-neutral-100 flex items-center justify-between gap-2 shrink-0 bg-neutral-50 rounded-b-card">
+          <span className="text-[11px] text-neutral-600 font-mono-med">
             Поставщик: Самозанятый Абасов М. М. · ИНН: 780535095202
           </span>
           <button
+            type="button"
             onClick={onClose}
-            className="btn-pill bg-dark hover:bg-neutral-800 text-white text-xs sm:text-sm font-semibold py-2 px-5 min-h-[38px] cursor-pointer"
+            className="btn-pill bg-dark hover:bg-neutral-800 text-white text-xs sm:text-sm font-semibold py-2 px-5 min-h-[44px] cursor-pointer shrink-0"
           >
             Закрыть
           </button>

@@ -14,7 +14,9 @@ import {
   isValidAdminToken,
   verifyMagicBytes,
   verifyTelegramAuth,
-  processedPaymentEvents
+  processedPaymentEvents,
+  readUsers,
+  writeUsers
 } from '../server/server.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -25,8 +27,9 @@ let baseUrl = '';
 let originalDbContent = '';
 let originalUsersContent = '';
 
-const DB_PATH = path.join(__dirname, '..', 'server', 'data', 'database.json');
-const USERS_PATH = path.join(__dirname, '..', 'server', 'data', 'users.json');
+const DATA_DIR = process.env.MEDLECTURES_DATA_DIR || path.join(__dirname, '..', 'server', 'data');
+const DB_PATH = path.join(DATA_DIR, 'database.json');
+const USERS_PATH = path.join(DATA_DIR, 'users.json');
 
 test.before(async () => {
   if (fs.existsSync(DB_PATH)) {
@@ -212,81 +215,141 @@ test('VULN-05: Rate Limiting - Sliding window triggers 429 when threshold exceed
   assert.ok(c4.payload.retryAfter, 'Must return retryAfter header/field');
 });
 
-// 5. VULN-02: Payment Webhook Replay Protection & Idempotency
-test('VULN-02: Payments - Webhook enforces idempotency and handles duplicate delivery', async () => {
-  const eventId = `test_evt_${Date.now()}`;
-  const webhookPayload = {
-    id: eventId,
-    metadata: {
-      userId: 'user-alex',
-      planId: 'year',
-      amount: 1490
-    }
-  };
+// 5. VULN-02: Payment Webhook Fail-Closed Default & Replay Protection / Idempotency
+test('VULN-02: Payments - Webhook fails closed by default and enforces idempotency when Prodamus is explicitly enabled', async () => {
+  const prevGateway = process.env.ACTIVE_PAYMENT_GATEWAY;
+  const prevProdamusSecret = process.env.PRODAMUS_SECRET_KEY;
+  const prevWebhookSecret = process.env.PAYMENT_WEBHOOK_SECRET;
 
-  const secretHeader = process.env.PAYMENT_WEBHOOK_SECRET || 'sec_medlectures_payment_9a8f2c1b4e';
-  const res1 = await fetch(`${baseUrl}/api/payments/webhook`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-payment-secret': secretHeader
-    },
-    body: JSON.stringify(webhookPayload)
-  });
-  assert.equal(res1.status, 200);
+  try {
+    // 1. Default fail-closed check when gateway != prodamus or PRODAMUS_SECRET_KEY is empty
+    process.env.ACTIVE_PAYMENT_GATEWAY = 'robokassa';
+    process.env.PRODAMUS_SECRET_KEY = '';
 
-  // Replay attack with same event ID
-  const res2 = await fetch(`${baseUrl}/api/payments/webhook`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-payment-secret': secretHeader
-    },
-    body: JSON.stringify(webhookPayload)
-  });
-  assert.equal(res2.status, 200);
-  const data2 = await res2.json();
-  assert.equal(data2.note, 'Event already processed', 'Duplicate webhook must not double-process');
+    const disabledGetRes = await fetch(`${baseUrl}/api/payments/webhook`);
+    assert.equal(disabledGetRes.status, 403, 'GET /api/payments/webhook must fail closed with 403 when disabled');
+    const disabledGetData = await disabledGetRes.json();
+    assert.equal(disabledGetData.code, 'PRODAMUS_GATEWAY_DISABLED');
+
+    const disabledPostRes = await fetch(`${baseUrl}/api/payments/webhook`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ order_num: 'forged_1', payment_status: 'success' })
+    });
+    assert.equal(disabledPostRes.status, 403, 'POST /api/payments/webhook must fail closed with 403 when disabled');
+    const disabledPostData = await disabledPostRes.json();
+    assert.equal(disabledPostData.code, 'PRODAMUS_GATEWAY_DISABLED');
+
+    // Also fail closed when ACTIVE_PAYMENT_GATEWAY=prodamus but PRODAMUS_SECRET_KEY is empty
+    process.env.ACTIVE_PAYMENT_GATEWAY = 'prodamus';
+    process.env.PRODAMUS_SECRET_KEY = '';
+    const noKeyRes = await fetch(`${baseUrl}/api/payments/webhook`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ order_num: 'forged_2', payment_status: 'success' })
+    });
+    assert.equal(noKeyRes.status, 403, 'Prodamus webhook without secret key must return 403');
+
+    // 2. Explicitly enable Prodamus in isolated env to test idempotency
+    const testProdamusSecret = 'test_prodamus_secret_key_isolated_2026';
+    const testWebhookSecret = 'test_internal_payment_webhook_secret_2026';
+    process.env.ACTIVE_PAYMENT_GATEWAY = 'prodamus';
+    process.env.PRODAMUS_SECRET_KEY = testProdamusSecret;
+    process.env.PAYMENT_WEBHOOK_SECRET = testWebhookSecret;
+
+    const eventId = `test_evt_${Date.now()}`;
+    const webhookPayload = {
+      id: eventId,
+      metadata: {
+        userId: 'user-alex',
+        planId: 'year',
+        amount: 1490
+      }
+    };
+
+    const res1 = await fetch(`${baseUrl}/api/payments/webhook`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-payment-secret': testWebhookSecret
+      },
+      body: JSON.stringify(webhookPayload)
+    });
+    assert.equal(res1.status, 200);
+
+    // Replay attack with same event ID
+    const res2 = await fetch(`${baseUrl}/api/payments/webhook`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-payment-secret': testWebhookSecret
+      },
+      body: JSON.stringify(webhookPayload)
+    });
+    assert.equal(res2.status, 200);
+    const data2 = await res2.json();
+    assert.equal(data2.note, 'Event already processed', 'Duplicate webhook must not double-process');
+  } finally {
+    if (prevGateway === undefined) delete process.env.ACTIVE_PAYMENT_GATEWAY;
+    else process.env.ACTIVE_PAYMENT_GATEWAY = prevGateway;
+    if (prevProdamusSecret === undefined) delete process.env.PRODAMUS_SECRET_KEY;
+    else process.env.PRODAMUS_SECRET_KEY = prevProdamusSecret;
+    if (prevWebhookSecret === undefined) delete process.env.PAYMENT_WEBHOOK_SECRET;
+    else process.env.PAYMENT_WEBHOOK_SECRET = prevWebhookSecret;
+  }
 });
 
 // 5b. Prodamus Webhook HMAC-SHA256 Signature Verification
-test('Prodamus Payments: Webhook validates HMAC-SHA256 signature and upgrades user', async () => {
-  const secret = process.env.PRODAMUS_SECRET_KEY || 'd92ee3bb0dcdebc189dd610d205b547084b9c63a4ac3d4b9c278ef4616ea88e7';
-  const eventId = `prodamus_test_${Date.now()}`;
-  const payload = {
-    order_num: eventId,
-    payment_status: 'success',
-    sum: '1790.00',
-    customer_email: 'a.smirnov@student.med.ru',
-    customer_extra: JSON.stringify({ userId: 'user-alex', planId: 'year' })
-  };
+test('Prodamus Payments: Webhook validates HMAC-SHA256 signature and upgrades user when enabled', async () => {
+  const prevGateway = process.env.ACTIVE_PAYMENT_GATEWAY;
+  const prevProdamusSecret = process.env.PRODAMUS_SECRET_KEY;
+  const secret = 'test_prodamus_hmac_secret_isolated_2026';
 
-  const rawJson = JSON.stringify(payload);
-  const validSign = crypto.createHmac('sha256', secret).update(rawJson, 'utf8').digest('hex');
+  try {
+    process.env.ACTIVE_PAYMENT_GATEWAY = 'prodamus';
+    process.env.PRODAMUS_SECRET_KEY = secret;
 
-  // 1. Invalid signature should reject with 401
-  const badRes = await fetch(`${baseUrl}/api/payments/webhook`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Sign': 'invalid_signature_hash'
-    },
-    body: rawJson
-  });
-  assert.equal(badRes.status, 401, 'Invalid Prodamus signature must be rejected');
+    const eventId = `prodamus_test_${Date.now()}`;
+    const payload = {
+      order_num: eventId,
+      payment_status: 'success',
+      sum: '1790.00',
+      customer_email: 'a.smirnov@student.med.ru',
+      customer_extra: JSON.stringify({ userId: 'user-alex', planId: 'year' })
+    };
 
-  // 2. Valid signature should accept with 200 and return success
-  const goodRes = await fetch(`${baseUrl}/api/payments/webhook`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Sign': validSign
-    },
-    body: rawJson
-  });
-  assert.equal(goodRes.status, 200, 'Valid Prodamus signature must be accepted');
-  const goodData = await goodRes.json();
-  assert.equal(goodData.success, true);
+    const rawJson = JSON.stringify(payload);
+    const validSign = crypto.createHmac('sha256', secret).update(rawJson, 'utf8').digest('hex');
+
+    // 1. Invalid signature should reject with 401
+    const badRes = await fetch(`${baseUrl}/api/payments/webhook`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Sign': 'invalid_signature_hash'
+      },
+      body: rawJson
+    });
+    assert.equal(badRes.status, 401, 'Invalid Prodamus signature must be rejected');
+
+    // 2. Valid signature should accept with 200 and return success
+    const goodRes = await fetch(`${baseUrl}/api/payments/webhook`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Sign': validSign
+      },
+      body: rawJson
+    });
+    assert.equal(goodRes.status, 200, 'Valid Prodamus signature must be accepted');
+    const goodData = await goodRes.json();
+    assert.equal(goodData.success, true);
+  } finally {
+    if (prevGateway === undefined) delete process.env.ACTIVE_PAYMENT_GATEWAY;
+    else process.env.ACTIVE_PAYMENT_GATEWAY = prevGateway;
+    if (prevProdamusSecret === undefined) delete process.env.PRODAMUS_SECRET_KEY;
+    else process.env.PRODAMUS_SECRET_KEY = prevProdamusSecret;
+  }
 });
 
 // 6. VULN-07: HTTP Security Headers
@@ -496,59 +559,72 @@ test('VK ID Security: Raw userId authentication is strictly rejected without val
 
 // 11. Payment Webhook: Duplicate event delivery rejected even after server restart simulation
 test('Payment Webhook: Duplicate event delivery rejected even after in-memory state is cleared (Server Restart Resilience)', async () => {
-  const secret = 'd92ee3bb0dcdebc189dd610d205b547084b9c63a4ac3d4b9c278ef4616ea88e7';
-  const restartTestOrderId = `order_restart_test_${Date.now()}`;
-  const payload = {
-    order_num: restartTestOrderId,
-    payment_status: 'success',
-    sum: '1790.00',
-    customer_email: 'restart_test@student.med.ru',
-    customer_name: 'Студент Тест Перезапуска'
-  };
+  const prevGateway = process.env.ACTIVE_PAYMENT_GATEWAY;
+  const prevProdamusSecret = process.env.PRODAMUS_SECRET_KEY;
+  const secret = 'test_prodamus_restart_secret_2026';
 
-  const rawJson = JSON.stringify(payload);
-  const validSign = crypto.createHmac('sha256', secret).update(rawJson, 'utf8').digest('hex');
+  try {
+    process.env.ACTIVE_PAYMENT_GATEWAY = 'prodamus';
+    process.env.PRODAMUS_SECRET_KEY = secret;
 
-  // 1. Initial delivery
-  const firstRes = await fetch(`${baseUrl}/api/payments/webhook`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Sign': validSign
-    },
-    body: rawJson
-  });
-  assert.equal(firstRes.status, 200);
-  const firstData = await firstRes.json();
-  assert.equal(firstData.success, true);
+    const restartTestOrderId = `order_restart_test_${Date.now()}`;
+    const payload = {
+      order_num: restartTestOrderId,
+      payment_status: 'success',
+      sum: '1790.00',
+      customer_email: 'restart_test@student.med.ru',
+      customer_name: 'Студент Тест Перезапуска'
+    };
 
-  // 2. Simulate server restart by wiping in-memory processedPaymentEvents
-  processedPaymentEvents.clear();
+    const rawJson = JSON.stringify(payload);
+    const validSign = crypto.createHmac('sha256', secret).update(rawJson, 'utf8').digest('hex');
 
-  // 3. Second delivery with identical eventId
-  const secondRes = await fetch(`${baseUrl}/api/payments/webhook`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Sign': validSign
-    },
-    body: rawJson
-  });
-  assert.equal(secondRes.status, 200);
-  const secondData = await secondRes.json();
-  assert.equal(secondData.received, true);
-  assert.ok(
-    secondData.note.includes('already'),
-    'Duplicate event must be acknowledged as already processed even after memory reset'
-  );
+    // 1. Initial delivery
+    const firstRes = await fetch(`${baseUrl}/api/payments/webhook`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Sign': validSign
+      },
+      body: rawJson
+    });
+    assert.equal(firstRes.status, 200);
+    const firstData = await firstRes.json();
+    assert.equal(firstData.success, true);
 
-  // 4. Verify no double upgrade / payment history duplication in users.json
-  const rawUsers = fs.readFileSync(USERS_PATH, 'utf-8');
-  const users = JSON.parse(rawUsers);
-  const user = users.find(u => u.email === 'restart_test@student.med.ru');
-  assert.ok(user, 'User must exist');
-  const matchingPayments = user.paymentHistory.filter(p => p.orderId === restartTestOrderId);
-  assert.equal(matchingPayments.length, 1, 'Payment history must strictly contain 1 record for this orderId');
+    // 2. Simulate server restart by wiping in-memory processedPaymentEvents
+    processedPaymentEvents.clear();
+
+    // 3. Second delivery with identical eventId
+    const secondRes = await fetch(`${baseUrl}/api/payments/webhook`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Sign': validSign
+      },
+      body: rawJson
+    });
+    assert.equal(secondRes.status, 200);
+    const secondData = await secondRes.json();
+    assert.equal(secondData.received, true);
+    assert.ok(
+      secondData.note.includes('already'),
+      'Duplicate event must be acknowledged as already processed even after memory reset'
+    );
+
+    // 4. Verify no double upgrade / payment history duplication in users.json
+    const rawUsers = fs.readFileSync(USERS_PATH, 'utf-8');
+    const users = JSON.parse(rawUsers);
+    const user = users.find(u => u.email === 'restart_test@student.med.ru');
+    assert.ok(user, 'User must exist');
+    const matchingPayments = user.paymentHistory.filter(p => p.orderId === restartTestOrderId);
+    assert.equal(matchingPayments.length, 1, 'Payment history must strictly contain 1 record for this orderId');
+  } finally {
+    if (prevGateway === undefined) delete process.env.ACTIVE_PAYMENT_GATEWAY;
+    else process.env.ACTIVE_PAYMENT_GATEWAY = prevGateway;
+    if (prevProdamusSecret === undefined) delete process.env.PRODAMUS_SECRET_KEY;
+    else process.env.PRODAMUS_SECRET_KEY = prevProdamusSecret;
+  }
 });
 
 // ==============================================================================
@@ -631,9 +707,13 @@ test('VULN-09: Data Leak - /api/disciplines sanitizes locked notes and test answ
       disciplineId: 'chem',
       quizId: 'quiz-chem-l1',
       answers: {
-        'q-chem-1': ['opt-1'],
-        'q-chem-2': ['opt-1'],
-        'q-chem-3': ['opt-1', 'opt-2', 'opt-3']
+        'chem-lq01-1': ['opt-c'],
+        'chem-lq01-2': ['opt-a', 'opt-c'],
+        'chem-lq01-3': ['opt-b'],
+        'chem-lq01-4': ['opt-c'],
+        'chem-lq01-5': ['opt-b'],
+        'chem-lq01-6': ['opt-a', 'opt-b', 'opt-d'],
+        'chem-lq01-7': ['opt-a']
       }
     })
   });
@@ -643,4 +723,251 @@ test('VULN-09: Data Leak - /api/disciplines sanitizes locked notes and test answ
   assert.equal(passData.passed, true);
   assert.ok(passData.questions[0].correctOptionIds.length > 0, 'Exposes correctOptionIds when student passes');
   assert.ok(passData.questions[0].explanation.length > 0, 'Exposes explanation when student passes');
+});
+
+// ==============================================================================
+// 13. M5 Security Regression Tests
+// ==============================================================================
+test('M5-SEC-01: Passwordless /api/auth/register on existing TG/VK/guest account returns 409 Conflict', async () => {
+  const ts = Date.now();
+  const tgEmail = `tg_victim_${ts}@student.med.ru`;
+  const vkEmail = `vk_victim_${ts}@student.med.ru`;
+  const guestEmail = `guest_victim_${ts}@student.med.ru`;
+
+  const users = readUsers();
+  users.push(
+    {
+      id: `usr_tg_sec_${ts}`,
+      email: tgEmail,
+      name: 'TG Pro User',
+      telegramId: `9900${ts}`,
+      subscriptionTier: 'premium',
+      subscriptionPlan: 'lifetime'
+    },
+    {
+      id: `usr_vk_sec_${ts}`,
+      email: vkEmail,
+      name: 'VK Pro User',
+      vkId: `8800${ts}`,
+      subscriptionTier: 'premium',
+      subscriptionPlan: 'year'
+    },
+    {
+      id: `usr_guest_sec_${ts}`,
+      email: guestEmail,
+      name: 'Guest Unverified User',
+      subscriptionTier: 'premium',
+      subscriptionPlan: 'semester'
+    }
+  );
+  writeUsers(users);
+
+  const cases = [
+    { email: tgEmail, expectedCode: 'ACCOUNT_EXISTS_TELEGRAM' },
+    { email: vkEmail, expectedCode: 'ACCOUNT_EXISTS_VK' },
+    { email: guestEmail, expectedCode: 'ACCOUNT_EXISTS_UNVERIFIED' }
+  ];
+
+  for (const c of cases) {
+    const res = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Real-IP': `198.51.100.${Math.floor(Math.random() * 200) + 10}`
+      },
+      body: JSON.stringify({
+        email: c.email,
+        password: 'AttackerPassword123!',
+        name: 'Attacker'
+      })
+    });
+    assert.equal(res.status, 409, `Registering over ${c.expectedCode} must return 409 Conflict`);
+    const data = await res.json();
+    assert.equal(data.code, c.expectedCode);
+    assert.equal(data.token, undefined, 'Must never issue token on 409 conflict');
+  }
+});
+
+test('M5-SEC-02: Rate limiter normalizes trailing slashes and case (/api/admin/login/ & /api/admin/LOGIN -> 429)', async () => {
+  const prevAdminPwd = process.env.ADMIN_PASSWORD;
+  process.env.ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'test_admin_pwd_for_rl';
+  const attackerIp = '198.51.100.222';
+
+  try {
+    for (let i = 0; i < 5; i++) {
+      const r = await fetch(`${baseUrl}/api/admin/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Real-IP': attackerIp
+        },
+        body: JSON.stringify({ password: 'wrong_password_attempt' })
+      });
+      assert.equal(r.status, 401, `Attempt ${i + 1} should return 401 before threshold`);
+    }
+
+    const slashRes = await fetch(`${baseUrl}/api/admin/login/`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Real-IP': attackerIp
+      },
+      body: JSON.stringify({ password: 'wrong_password_attempt' })
+    });
+    assert.equal(slashRes.status, 429, 'Trailing slash variant must hit the same rate-limit bucket (429)');
+
+    const upperRes = await fetch(`${baseUrl}/api/admin/LOGIN`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Real-IP': attackerIp
+      },
+      body: JSON.stringify({ password: 'wrong_password_attempt' })
+    });
+    assert.equal(upperRes.status, 429, 'Uppercase variant must hit the same rate-limit bucket (429)');
+  } finally {
+    if (prevAdminPwd === undefined) delete process.env.ADMIN_PASSWORD;
+    else process.env.ADMIN_PASSWORD = prevAdminPwd;
+  }
+});
+
+test('M5-SEC-03: CSV exports neutralize formula injection (=cmd|... -> \'=cmd|...)', async () => {
+  const ts = Date.now();
+  const payloadName = "=cmd|'/C calc'!A0";
+  const users = readUsers();
+  users.push({
+    id: `usr_csv_inj_${ts}`,
+    email: `csv_inj_${ts}@med.edu.ru`,
+    name: payloadName,
+    university: '+SUM(1,2)',
+    group: '@HYPERLINK("http://evil")',
+    subscriptionTier: 'free',
+    createdAt: new Date().toISOString()
+  });
+  writeUsers(users);
+
+  const adminToken = generateAdminToken();
+  const res = await fetch(`${baseUrl}/api/admin/accounts-export/csv?tier=all`, {
+    headers: { Authorization: `Bearer ${adminToken}` }
+  });
+  assert.equal(res.status, 200);
+  const csvText = await res.text();
+  assert.ok(csvText.includes(`"'${payloadName}"`), 'Formula starting with = must be prefixed with single quote');
+  assert.ok(csvText.includes("'+SUM(1,2)"), 'Formula starting with + must be prefixed with single quote');
+  assert.ok(csvText.includes("'@HYPERLINK"), 'Formula starting with @ must be prefixed with single quote');
+  assert.equal(csvText.includes(`"${payloadName}"`), false, 'Raw unescaped =cmd| cell must not appear');
+});
+
+test('M5-SEC-04: Unauthenticated /api/analytics/ping does NOT overwrite user.lastLogin', async () => {
+  const ts = Date.now();
+  const victimId = `usr_ping_victim_${ts}`;
+  const victimToken = `session_ping_victim_${ts}`;
+  const frozenLastLogin = '2020-01-01T00:00:00.000Z';
+
+  const users = readUsers();
+  users.push({
+    id: victimId,
+    email: `ping_victim_${ts}@student.med.ru`,
+    name: 'Ping Victim',
+    token: victimToken,
+    tokens: [victimToken],
+    subscriptionTier: 'free',
+    lastLogin: frozenLastLogin,
+    createdAt: frozenLastLogin
+  });
+  writeUsers(users);
+
+  // 1. Unauthenticated ping targeting victimId
+  const anonPing = await fetch(`${baseUrl}/api/analytics/ping`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'User-Agent': 'Mozilla/5.0'
+    },
+    body: JSON.stringify({ path: '/anatomy', userId: victimId })
+  });
+  assert.equal(anonPing.status, 200);
+
+  // 2. Wrong Bearer token ping targeting victimId
+  const wrongTokenPing = await fetch(`${baseUrl}/api/analytics/ping`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer wrong_token_abc',
+      'User-Agent': 'Mozilla/5.0'
+    },
+    body: JSON.stringify({ path: '/anatomy', userId: victimId })
+  });
+  assert.equal(wrongTokenPing.status, 200);
+
+  const afterAnon = readUsers().find(u => u.id === victimId);
+  assert.equal(afterAnon?.lastLogin, frozenLastLogin, 'Unauthenticated/wrong-token ping must NOT overwrite lastLogin');
+
+  // 3. Authenticated ping with victimToken DOES update lastLogin
+  const authPing = await fetch(`${baseUrl}/api/analytics/ping`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${victimToken}`,
+      'User-Agent': 'Mozilla/5.0'
+    },
+    body: JSON.stringify({ path: '/anatomy', userId: victimId })
+  });
+  assert.equal(authPing.status, 200);
+
+  const afterAuth = readUsers().find(u => u.id === victimId);
+  assert.notEqual(afterAuth?.lastLogin, frozenLastLogin, 'Authenticated ping should update stale lastLogin');
+});
+
+test('M5-SEC-05: POST /api/auth/reset-password invalidates all prior user.tokens[]', async () => {
+  const email = `reset_invalidate_${Date.now()}@student.med.ru`;
+  const password = 'InitialPassword123!';
+  const clientIp = '198.51.100.223';
+
+  const regRes = await fetch(`${baseUrl}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Real-IP': clientIp },
+    body: JSON.stringify({ email, password, name: 'Reset Session User' })
+  });
+  assert.equal(regRes.status, 200);
+  const { token: token1 } = await regRes.json();
+
+  const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Real-IP': clientIp },
+    body: JSON.stringify({ email, password })
+  });
+  assert.equal(loginRes.status, 200);
+  const { token: token2 } = await loginRes.json();
+
+  // Both tokens active prior to reset
+  assert.equal((await fetch(`${baseUrl}/api/auth/me`, { headers: { Authorization: `Bearer ${token1}` } })).status, 200);
+  assert.equal((await fetch(`${baseUrl}/api/auth/me`, { headers: { Authorization: `Bearer ${token2}` } })).status, 200);
+
+  const forgotRes = await fetch(`${baseUrl}/api/auth/forgot-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Real-IP': clientIp },
+    body: JSON.stringify({ email })
+  });
+  assert.equal(forgotRes.status, 200);
+  const { demoCode } = await forgotRes.json();
+  assert.ok(demoCode);
+
+  const resetRes = await fetch(`${baseUrl}/api/auth/reset-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Real-IP': clientIp },
+    body: JSON.stringify({ email, code: demoCode, newPassword: 'NewStrongPassword456!' })
+  });
+  assert.equal(resetRes.status, 200);
+  const { token: newToken } = await resetRes.json();
+  assert.ok(newToken);
+
+  // Prior sessions must be invalidated (401), new session works (200)
+  const meOld1 = await fetch(`${baseUrl}/api/auth/me`, { headers: { Authorization: `Bearer ${token1}` } });
+  const meOld2 = await fetch(`${baseUrl}/api/auth/me`, { headers: { Authorization: `Bearer ${token2}` } });
+  const meNew = await fetch(`${baseUrl}/api/auth/me`, { headers: { Authorization: `Bearer ${newToken}` } });
+
+  assert.equal(meOld1.status, 401, 'Prior token1 must be invalidated after password reset');
+  assert.equal(meOld2.status, 401, 'Prior token2 must be invalidated after password reset');
+  assert.equal(meNew.status, 200, 'New token issued by reset-password must be active');
 });

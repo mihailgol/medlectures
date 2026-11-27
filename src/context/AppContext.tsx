@@ -82,7 +82,7 @@ interface AppContextType {
   loginUser: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
   loginWithTelegram: (data: any) => Promise<{ success: boolean; error?: string }>;
   loginWithVk: (data: any) => Promise<{ success: boolean; error?: string }>;
-  requestPasswordReset: (email: string) => Promise<{ success: boolean; error?: string; demoCode?: string }>;
+  requestPasswordReset: (email: string) => Promise<{ success: boolean; error?: string; emailSent?: boolean; demoCode?: string; telegramUrl?: string; botUsername?: string }>;
   resetPassword: (email: string, code: string, newPassword: string) => Promise<{ success: boolean; error?: string }>;
   registerUser: (data: {
     email: string;
@@ -92,6 +92,13 @@ interface AppContextType {
     faculty: string;
     course: number;
     group: string;
+  }) => Promise<{ success: boolean; error?: string }>;
+  updateUserProfile: (data: {
+    name?: string;
+    university?: string;
+    faculty?: string;
+    course?: number;
+    group?: string;
   }) => Promise<{ success: boolean; error?: string }>;
   logoutUser: () => void;
   switchAccount: (userId: string) => void;
@@ -418,6 +425,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         unlockedLectures: Array.from(new Set([...rawProfile.unlockedLectures, ...allLectureIds]))
       };
     }
+    // Client-side subscription expiration enforcement (IND-06 / CRIT-02)
+    if (rawProfile.subscriptionTier === 'premium' && rawProfile.subscriptionExpiresAt) {
+      const expires = new Date(rawProfile.subscriptionExpiresAt).getTime();
+      if (!isNaN(expires) && expires <= Date.now()) {
+        return {
+          ...rawProfile,
+          subscriptionTier: 'free'
+        };
+      }
+    }
     return rawProfile;
   }, [rawProfile, isAdmin, isStudentPreviewMode, disciplines]);
 
@@ -434,7 +451,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [currentView, setCurrentViewState] = useState<'home' | 'discipline' | 'lecture' | 'admin' | 'materials' | 'notFound'>(() => {
     if (typeof window !== 'undefined') {
-      const path = window.location.pathname.toLowerCase();
+      const rawPath = window.location.pathname.toLowerCase();
+      const path = rawPath.length > 1 && rawPath.endsWith('/') ? rawPath.replace(/\/+$/, '') : rawPath;
       const params = new URLSearchParams(window.location.search);
       if (path === '/admin' || path.startsWith('/admin/') || params.get('admin') === 'true' || params.get('view') === 'admin') {
         return 'admin';
@@ -445,7 +463,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (path === '/' || path === '' || path === '/oferta' || path === '/privacy' || path === '/refund' || path === '/contacts') {
         return 'home';
       }
-      if (path.startsWith('/discipline/')) {
+      if (path === '/discipline' || path.startsWith('/discipline/')) {
         return path.includes('/lecture/') || path.includes('/exam/') ? 'lecture' : 'discipline';
       }
       // Unknown routes show 404
@@ -576,46 +594,66 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         window.history.replaceState({}, document.title, cleanUrl);
       }
 
-      const token = localStorage.getItem('med_auth_token');
+      const token = localStorage.getItem('med_auth_token') || authToken;
       if (token) {
-        fetch('/api/auth/me', { headers: { Authorization: `Bearer ${token}` } })
-          .then(r => r.json())
-          .then(data => {
-            if (data.success && data.user) {
-              setAccounts(prev => {
-                const idx = prev.findIndex(a => a.id === data.user.id);
-                if (idx >= 0) {
-                  const updated = [...prev];
-                  updated[idx] = mergeUserProfile(updated[idx], data.user);
-                  return updated;
-                }
-                return [data.user, ...prev];
-              });
-            }
-          })
-          .catch(() => {});
-      }
+        let attempts = 0;
+        const maxAttempts = 5;
+        const pollUserStatus = () => {
+          attempts++;
+          fetch('/api/auth/me', { headers: { Authorization: `Bearer ${token}` } })
+            .then(r => r.json())
+            .then(data => {
+              if (data.success && data.user) {
+                setAccounts(prev => {
+                  const idx = prev.findIndex(a => a.id === data.user.id);
+                  if (idx >= 0) {
+                    const updated = [...prev];
+                    updated[idx] = mergeUserProfile(updated[idx], data.user);
+                    return updated;
+                  }
+                  return [data.user, ...prev];
+                });
 
-      const allLectureIds = disciplines.flatMap(d => d.lectures.map(l => l.id));
-      setProfile(prev => ({
-        ...prev,
-        subscriptionTier: 'premium',
-        subscriptionPlan: prev.subscriptionPlan || 'year',
-        unlockedLectures: Array.from(new Set([...prev.unlockedLectures, ...allLectureIds])),
-        notifications: [
-          {
-            id: `notif-paid-${Date.now()}`,
-            title: '🎉 Подписка MedLectures Pro успешно активирована!',
-            message: 'Тариф Pro активирован. Открыты все 11 дисциплин, полные конспекты и экзаменационные тесты.',
-            date: formatNotificationDate(),
-            timestamp: Date.now(),
-            isRead: false,
-            type: 'pro',
-            actionLabel: 'К дисциплинам'
-          },
-          ...(prev.notifications || [])
-        ]
-      }));
+                // Security fix (IND-01): Only elevate profile if confirmed by server
+                const isProActive = data.user.subscriptionTier === 'premium' && (
+                  !data.user.subscriptionExpiresAt || new Date(data.user.subscriptionExpiresAt).getTime() > Date.now()
+                );
+
+                if (isProActive) {
+                  const allLectureIds = disciplines.flatMap(d => d.lectures.map(l => l.id));
+                  setProfile(prev => ({
+                    ...prev,
+                    subscriptionTier: 'premium',
+                    subscriptionPlan: data.user.subscriptionPlan || prev.subscriptionPlan || 'year',
+                    subscriptionExpiresAt: data.user.subscriptionExpiresAt,
+                    unlockedLectures: Array.from(new Set([...prev.unlockedLectures, ...allLectureIds])),
+                    notifications: [
+                      {
+                        id: `notif-paid-${Date.now()}`,
+                        title: '🎉 Подписка MedLectures Pro успешно активирована!',
+                        message: 'Тариф Pro подтверждён сервером. Открыты все 11 дисциплин, полные конспекты и экзаменационные тесты.',
+                        date: formatNotificationDate(),
+                        timestamp: Date.now(),
+                        isRead: false,
+                        type: 'pro',
+                        actionLabel: 'К дисциплинам'
+                      },
+                      ...(prev.notifications || [])
+                    ]
+                  }));
+                } else if (attempts < maxAttempts) {
+                  setTimeout(pollUserStatus, 1500);
+                }
+              }
+            })
+            .catch(() => {
+              if (attempts < maxAttempts) {
+                setTimeout(pollUserStatus, 1500);
+              }
+            });
+        };
+        pollUserStatus();
+      }
     } else if (isFailed) {
       if (paymentStatus) {
         const cleanUrl = window.location.origin + window.location.pathname;
@@ -680,7 +718,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     const handleLocationChange = () => {
       if (typeof window === 'undefined') return;
-      const path = window.location.pathname;
+      const rawPath = window.location.pathname.toLowerCase();
+      const path = rawPath.length > 1 && rawPath.endsWith('/') ? rawPath.replace(/\/+$/, '') : rawPath;
 
       if (path === '/' || path === '') {
         setSelectedDisciplineId(null);
@@ -825,7 +864,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         },
         body: JSON.stringify({
           viewedNotes: currentAcc.viewedNotes,
-          completedQuizzes: currentAcc.completedQuizzes,
           unlockedLectures: currentAcc.unlockedLectures,
           notifications: currentAcc.notifications
         })
@@ -837,7 +875,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     authToken,
     activeUserId,
     profile.viewedNotes,
-    profile.completedQuizzes,
     profile.unlockedLectures,
     profile.notifications
   ]);
@@ -934,8 +971,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const isItemProLocked = (discipline: Discipline, lecture?: Lecture, examSection?: ExamSection): boolean => {
-    if ((isAdmin && !isStudentPreviewMode) || profile.subscriptionTier === 'premium') return false;
+    if (isAdmin && !isStudentPreviewMode) return false;
+
+    // Check if subscription has expired (IND-06 / CRIT-02)
+    const isProActive = profile.subscriptionTier === 'premium' && (
+      !profile.subscriptionExpiresAt || new Date(profile.subscriptionExpiresAt).getTime() > Date.now()
+    );
+    if (isProActive) return false;
+
     if (lecture) {
+      // Check if unlocked via quiz progression (IND-10)
+      if (profile.unlockedLectures && profile.unlockedLectures.includes(lecture.id)) {
+        return false;
+      }
       // 1st lecture in every discipline is free preview
       return lecture.order > 1;
     }
@@ -1135,7 +1183,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const requestPasswordReset = async (email: string): Promise<{ success: boolean; error?: string; demoCode?: string }> => {
+  const requestPasswordReset = async (email: string): Promise<{ success: boolean; error?: string; emailSent?: boolean; demoCode?: string; telegramUrl?: string; botUsername?: string }> => {
     try {
       const res = await fetch('/api/auth/forgot-password', {
         method: 'POST',
@@ -1144,9 +1192,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        return { success: true, demoCode: data.demoCode };
+        return {
+          success: true,
+          emailSent: data.emailSent,
+          demoCode: data.demoCode,
+          telegramUrl: data.telegramUrl,
+          botUsername: data.botUsername
+        };
       }
-      return { success: false, error: data.error || 'Не удалось отправить проверочный код.' };
+      return { success: false, error: data.error || 'Не удалось сформировать проверочный код.' };
     } catch (err: any) {
       return { success: false, error: 'Ошибка соединения с сервером: ' + err.message };
     }
@@ -1178,6 +1232,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return { success: false, error: data.error || 'Ошибка восстановления пароля.' };
     } catch (err: any) {
       return { success: false, error: 'Ошибка соединения с сервером: ' + err.message };
+    }
+  };
+
+  const updateUserProfile = async (profileData: {
+    name?: string;
+    university?: string;
+    faculty?: string;
+    course?: number;
+    group?: string;
+  }): Promise<{ success: boolean; error?: string }> => {
+    if (!authToken || activeUserId === 'guest_device') {
+      return { success: false, error: 'Для изменения профиля необходимо войти в аккаунт.' };
+    }
+    try {
+      const res = await fetch('/api/auth/profile', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`
+        },
+        body: JSON.stringify(profileData)
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.user) {
+        setAccounts(prev =>
+          prev.map(acc => (acc.id === activeUserId ? mergeUserProfile(acc, data.user) : acc))
+        );
+        return { success: true };
+      }
+      return { success: false, error: data.error || 'Не удалось обновить профиль.' };
+    } catch (err: any) {
+      return { success: false, error: 'Сервер недоступен: ' + err.message };
     }
   };
 
@@ -1371,7 +1457,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateSiteSettings = async (settings: Partial<SiteSettings>): Promise<boolean> => {
     try {
-      const adminTok = localStorage.getItem('med_admin_token') || authToken || '';
+      const adminTok =
+        sessionStorage.getItem('med_admin_token') ||
+        localStorage.getItem('med_admin_token') ||
+        authToken ||
+        '';
       const res = await fetch('/api/settings', {
         method: 'POST',
         headers: {
@@ -1618,7 +1708,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     setProfile(prev => {
-      const updatedQuizzes = { ...prev.completedQuizzes, [quizId]: result };
+      const prevResult = prev.completedQuizzes[quizId];
+      const bestScore = prevResult ? Math.max(prevResult.score, score) : score;
+      const bestPercentage = prevResult ? Math.max(prevResult.percentage, percentage) : percentage;
+      const bestPassed = Boolean(prevResult?.passed || passed);
+      const updatedQuizzes = {
+        ...prev.completedQuizzes,
+        [quizId]: {
+          ...result,
+          score: bestScore,
+          percentage: bestPercentage,
+          passed: bestPassed
+        }
+      };
       let updatedUnlocked = [...prev.unlockedLectures];
       let nextLec: Lecture | undefined;
 
@@ -1693,9 +1795,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const isLectureUnlocked = (discipline: Discipline, lecture: Lecture): boolean => {
     if (isAdmin && !isStudentPreviewMode) return true;
-    // If free tier and lecture is Pro (order > 1)
-    if (profile.subscriptionTier === 'free' && lecture.order > 1) {
-      return false;
+    const isProActive = profile.subscriptionTier === 'premium' && (
+      !profile.subscriptionExpiresAt || new Date(profile.subscriptionExpiresAt).getTime() > Date.now()
+    );
+    // If not active Pro and lecture is Pro (order > 1)
+    if (!isProActive && lecture.order > 1) {
+      if (!profile.unlockedLectures?.includes(lecture.id)) {
+        return false;
+      }
     }
     if (!profile.strictLocking) return true;
     if (lecture.order === 1) return true;
@@ -1712,7 +1819,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const isFinalCourseQuizUnlocked = (discipline: Discipline): boolean => {
     if (isAdmin && !isStudentPreviewMode) return true;
-    if (profile.subscriptionTier === 'free') return false;
+    const isProActive = profile.subscriptionTier === 'premium' && (
+      !profile.subscriptionExpiresAt || new Date(profile.subscriptionExpiresAt).getTime() > Date.now()
+    );
+    if (!isProActive) return false;
     if (!profile.strictLocking) return true;
     return discipline.lectures.every(l => {
       const res = profile.completedQuizzes[l.quiz.id];
@@ -1722,7 +1832,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const isFinalExamQuizUnlocked = (discipline: Discipline): boolean => {
     if (isAdmin && !isStudentPreviewMode) return true;
-    if (profile.subscriptionTier === 'free') return false;
+    const isProActive = profile.subscriptionTier === 'premium' && (
+      !profile.subscriptionExpiresAt || new Date(profile.subscriptionExpiresAt).getTime() > Date.now()
+    );
+    if (!isProActive) return false;
     if (!profile.strictLocking) return true;
     return discipline.examSections.every(s => {
       const res = profile.completedQuizzes[s.quiz.id];
@@ -2122,6 +2235,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         requestPasswordReset,
         resetPassword,
         registerUser,
+        updateUserProfile,
         logoutUser,
         switchAccount,
         createAccount,

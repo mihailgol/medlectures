@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { 
   X, 
   ZoomIn, 
@@ -15,13 +15,51 @@ import {
   Download, 
   ShieldCheck, 
   Lock,
-  ArrowRight
+  ArrowRight,
+  Highlighter,
+  StickyNote,
+  PenTool,
+  Eraser,
+  Undo2,
+  Redo2,
+  Trash2,
+  Check,
+  Cloud,
+  CloudOff,
+  MousePointer,
+  Edit3
 } from 'lucide-react';
 import { pdfjsLib } from '../utils/pdfWorker';
 import { useApp } from '../context/AppContext';
 import { WatermarkOverlay } from './WatermarkOverlay';
 import { resolveAssetUrl } from '../utils/assetUrl';
 import { cleanFileName } from '../utils/cleanFileName';
+
+export type AnnotationTool = 'cursor' | 'highlight' | 'note' | 'drawing' | 'eraser';
+
+export interface AnnotationItem {
+  id: string;
+  userId?: string;
+  documentId: string;
+  documentVersion?: number | string;
+  pageNumber: number;
+  type: 'highlight' | 'note' | 'drawing';
+  color: string;
+  coordinates?: { x: number; y: number; width: number; height: number }; // normalized [0..1]
+  text?: string;
+  points?: Array<{ x: number; y: number }>; // normalized [0..1]
+  strokeWidth?: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export const ANNOTATION_COLORS = [
+  { id: 'yellow', label: 'Жёлтый', hex: '#FEF08A', dot: '#FACC15', bg: '#FEF9C3' },
+  { id: 'green', label: 'Зелёный', hex: '#BBF7D0', dot: '#4ADE80', bg: '#DCFCE7' },
+  { id: 'blue', label: 'Синий', hex: '#BAE6FD', dot: '#38BDF8', bg: '#E0F2FE' },
+  { id: 'pink', label: 'Розовый', hex: '#FBCFE8', dot: '#F472B6', bg: '#FCE7F3' },
+  { id: 'orange', label: 'Оранжевый', hex: '#FED7AA', dot: '#FB923C', bg: '#FFEDD5' }
+];
 
 interface PdfViewerModalProps {
   isOpen: boolean;
@@ -53,7 +91,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
   fileSize,
   isProLocked = false
 }) => {
-  const { siteSettings, openPaymentModal, profile } = useApp();
+  const { siteSettings, openPaymentModal, profile, authToken, isAdmin, setIsProfileOpen, setProfileModalTab } = useApp();
 
   const [pdfDoc, setPdfDoc] = useState<any>(null);
   const [numPages, setNumPages] = useState<number>(0);
@@ -80,6 +118,22 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
   // Last page memory toast
   const [resumedPageNotice, setResumedPageNotice] = useState<number | null>(null);
 
+  // Annotations State
+  const [annotations, setAnnotations] = useState<AnnotationItem[]>([]);
+  const [activeTool, setActiveTool] = useState<AnnotationTool>('cursor');
+  const [activeColor, setActiveColor] = useState<string>('#FEF08A');
+  const [activeStrokeWidth, setActiveStrokeWidth] = useState<number>(3);
+  const [isWritingMode, setIsWritingMode] = useState<boolean>(false);
+  const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'offline' | 'error'>('saved');
+  const [undoStack, setUndoStack] = useState<AnnotationItem[][]>([]);
+  const [redoStack, setRedoStack] = useState<AnnotationItem[][]>([]);
+  const [expandedNoteId, setExpandedNoteId] = useState<string | null>(null);
+  const [docVersionWarning, setDocVersionWarning] = useState<string | null>(null);
+  const [showClearConfirm, setShowClearConfirm] = useState<boolean>(false);
+
+  // Active stroke / highlight in progress across pages
+  const [activeAnnotationPage, setActiveAnnotationPage] = useState<number | null>(null);
+
   // Containers
   const modalRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -87,18 +141,213 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
   const renderedPagesRef = useRef<Set<number>>(new Set());
   const renderTasksRef = useRef<Map<number, any>>(new Map());
 
-  // Resolved safe URL
-  const resolvedUrl = useMemoUrl(url);
+  // Determine active session/admin token for protected PDF streaming
+  const sessionToken = useMemo(() => {
+    if (authToken) return authToken;
+    if (isAdmin && typeof sessionStorage !== 'undefined') {
+      const adminTok = sessionStorage.getItem('med_admin_token');
+      if (adminTok) return adminTok;
+    }
+    if (typeof localStorage !== 'undefined') {
+      const stored = localStorage.getItem('med_auth_token');
+      if (stored) return stored;
+    }
+    return null;
+  }, [authToken, isAdmin]);
 
-  function useMemoUrl(rawUrl: string): string {
-    if (!rawUrl) return '';
-    const resolved = resolveAssetUrl(rawUrl);
-    // If relative path without protocol, ensure leading slash or host
+  // Clean document identifier for notes persistence
+  const cleanDocId = useMemo(() => {
+    return cleanFileName(url);
+  }, [url]);
+
+  // Load user annotations from server & offline localStorage
+  useEffect(() => {
+    if (!isOpen || !cleanDocId || !sessionToken) return;
+
+    let isMounted = true;
+
+    // Load from local storage immediately for zero-delay instant rendering
+    const localKey = `med_notes_${cleanDocId}`;
+    try {
+      const stored = localStorage.getItem(localKey);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setAnnotations(parsed);
+        }
+      }
+    } catch {}
+
+    // Fetch from server
+    const fetchServerNotes = async () => {
+      try {
+        const res = await fetch(`/api/annotations?documentId=${encodeURIComponent(cleanDocId)}`, {
+          headers: {
+            Authorization: `Bearer ${sessionToken}`
+          }
+        });
+        if (!res.ok) return;
+        const json = await res.json();
+        if (isMounted && json.success && Array.isArray(json.annotations)) {
+          setAnnotations(json.annotations);
+          localStorage.setItem(localKey, JSON.stringify(json.annotations));
+          setSaveStatus('saved');
+          // Check version mismatch
+          const prevVersion = localStorage.getItem(`med_doc_ver_${cleanDocId}`);
+          if (prevVersion && json.documentVersion && String(prevVersion) !== String(json.documentVersion)) {
+            setDocVersionWarning('Документ обновлён, положение пометок могло измениться.');
+          }
+          if (json.documentVersion) {
+            localStorage.setItem(`med_doc_ver_${cleanDocId}`, String(json.documentVersion));
+          }
+        }
+      } catch (e) {
+        console.warn('[Annotations Offline Load Warning]', e);
+        if (isMounted) setSaveStatus('offline');
+      }
+    };
+
+    fetchServerNotes();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isOpen, cleanDocId, sessionToken]);
+
+  // Debounced auto-save (1.5s)
+  const saveTimeoutRef = useRef<any>(null);
+
+  const saveAnnotationsToServer = useCallback(async (currentNotes: AnnotationItem[]) => {
+    if (!cleanDocId || !sessionToken) return;
+    setSaveStatus('saving');
+    try {
+      const res = await fetch('/api/annotations', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sessionToken}`
+        },
+        body: JSON.stringify({
+          documentId: cleanDocId,
+          annotations: currentNotes
+        })
+      });
+      if (res.ok) {
+        setSaveStatus('saved');
+      } else {
+        setSaveStatus('offline');
+      }
+    } catch (e) {
+      setSaveStatus('offline');
+    }
+  }, [cleanDocId, sessionToken]);
+
+  const scheduleSave = useCallback((newNotes: AnnotationItem[]) => {
+    try {
+      localStorage.setItem(`med_notes_${cleanDocId}`, JSON.stringify(newNotes));
+    } catch {}
+
+    if (saveTimeoutRef.current) {
+      clearTimeout(saveTimeoutRef.current);
+    }
+    setSaveStatus('saving');
+    saveTimeoutRef.current = setTimeout(() => {
+      saveAnnotationsToServer(newNotes);
+    }, 1500);
+  }, [cleanDocId, saveAnnotationsToServer]);
+
+  // Online listener to retry pending save
+  useEffect(() => {
+    const handleOnline = () => {
+      if (saveStatus === 'offline') {
+        saveAnnotationsToServer(annotations);
+      }
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [annotations, saveStatus, saveAnnotationsToServer]);
+
+  // History & Mutation helpers
+  const updateAnnotationsWithHistory = useCallback((updater: (prev: AnnotationItem[]) => AnnotationItem[]) => {
+    setAnnotations(prev => {
+      const next = updater(prev);
+      setUndoStack(u => [...u.slice(-30), prev]);
+      setRedoStack([]);
+      scheduleSave(next);
+      return next;
+    });
+  }, [scheduleSave]);
+
+  const handleUndo = useCallback(() => {
+    setUndoStack(u => {
+      if (u.length === 0) return u;
+      const previous = u[u.length - 1];
+      const remainingUndo = u.slice(0, -1);
+      setAnnotations(curr => {
+        setRedoStack(r => [...r, curr]);
+        scheduleSave(previous);
+        return previous;
+      });
+      return remainingUndo;
+    });
+  }, [scheduleSave]);
+
+  const handleRedo = useCallback(() => {
+    setRedoStack(r => {
+      if (r.length === 0) return r;
+      const nextState = r[r.length - 1];
+      const remainingRedo = r.slice(0, -1);
+      setAnnotations(curr => {
+        setUndoStack(u => [...u, curr]);
+        scheduleSave(nextState);
+        return nextState;
+      });
+      return remainingRedo;
+    });
+  }, [scheduleSave]);
+
+  const handleAddAnnotation = useCallback((item: AnnotationItem) => {
+    updateAnnotationsWithHistory(prev => [...prev, item]);
+  }, [updateAnnotationsWithHistory]);
+
+  const handleUpdateAnnotation = useCallback((item: AnnotationItem) => {
+    updateAnnotationsWithHistory(prev => prev.map(a => a.id === item.id ? item : a));
+  }, [updateAnnotationsWithHistory]);
+
+  const handleDeleteAnnotation = useCallback((id: string) => {
+    updateAnnotationsWithHistory(prev => prev.filter(a => a.id !== id));
+  }, [updateAnnotationsWithHistory]);
+
+  const handleClearAllNotes = useCallback(async () => {
+    if (!cleanDocId || !sessionToken) return;
+    setUndoStack(u => [...u, annotations]);
+    setAnnotations([]);
+    try {
+      localStorage.removeItem(`med_notes_${cleanDocId}`);
+      await fetch(`/api/annotations?documentId=${encodeURIComponent(cleanDocId)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${sessionToken}` }
+      });
+      setSaveStatus('saved');
+    } catch {
+      setSaveStatus('offline');
+    }
+    setShowClearConfirm(false);
+  }, [cleanDocId, sessionToken, annotations]);
+
+  // Resolved safe URL with embedded auth query token if authenticated
+  const resolvedUrl = useMemo(() => {
+    if (!url) return '';
+    let resolved = resolveAssetUrl(url);
     if (resolved.startsWith('http://') || resolved.startsWith('https://') || resolved.startsWith('blob:')) {
-      return encodeURI(decodeURI(resolved));
+      resolved = encodeURI(decodeURI(resolved));
+    }
+    if (sessionToken && !resolved.includes('token=')) {
+      const sep = resolved.includes('?') ? '&' : '?';
+      resolved = `${resolved}${sep}token=${encodeURIComponent(sessionToken)}`;
     }
     return resolved;
-  }
+  }, [url, sessionToken]);
 
   // Last read page storage key
   const storageKey = `med_pdf_last_page_${url}`;
@@ -149,6 +398,11 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
       return;
     }
 
+    if (!sessionToken) {
+      setIsLoading(false);
+      return;
+    }
+
     setIsLoading(true);
     setLoadingProgress(10);
     setErrorMessage(null);
@@ -158,6 +412,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
     try {
       const loadingTask = pdfjsLib.getDocument({
         url: resolvedUrl,
+        httpHeaders: sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {},
         rangeChunkSize: 65536, // 64KB chunk streaming for fast 206 partial response
         disableAutoFetch: false,
         disableStream: false,
@@ -243,7 +498,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
         'Файл недоступен, попробуйте позже. Возможно, файл перемещён или сервер обновляет раздачу.'
       );
     }
-  }, [isOpen, resolvedUrl, isProLocked, storageKey, calculateFitScale]);
+  }, [isOpen, resolvedUrl, isProLocked, sessionToken, storageKey, calculateFitScale]);
 
   useEffect(() => {
     if (isOpen) {
@@ -648,6 +903,209 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
         </div>
       </header>
 
+      {/* DOCUMENT VERSION MISMATCH WARNING */}
+      {docVersionWarning && (
+        <div className="bg-amber-950/80 border-b border-amber-800/60 px-4 py-2 flex items-center justify-between text-xs text-amber-200 z-20">
+          <div className="flex items-center space-x-2">
+            <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>{docVersionWarning}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDocVersionWarning(null)}
+            className="text-amber-400 hover:text-white ml-2 p-1 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* ANNOTATIONS SUB-TOOLBAR */}
+      {!isProLocked && numPages > 0 && (
+        <div className="bg-[#212121] border-b border-neutral-800 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 z-20 text-xs">
+          {/* Left: Tool Selection */}
+          <div className="flex items-center space-x-1">
+            <button
+              type="button"
+              onClick={() => { setActiveTool('cursor'); }}
+              className={`p-1.5 rounded-lg flex items-center space-x-1.5 transition-colors cursor-pointer ${
+                activeTool === 'cursor' ? 'bg-[#333] text-white font-bold' : 'text-neutral-400 hover:text-white hover:bg-[#2A2A2A]'
+              }`}
+              title="Режим просмотра и прокрутки"
+            >
+              <MousePointer className="w-3.5 h-3.5" />
+              <span className="hidden md:inline text-[11px]">Просмотр</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => { setActiveTool('highlight'); setIsWritingMode(true); }}
+              className={`p-1.5 rounded-lg flex items-center space-x-1.5 transition-colors cursor-pointer ${
+                activeTool === 'highlight' ? 'bg-orange/20 text-orange border border-orange/40 font-bold' : 'text-neutral-400 hover:text-white hover:bg-[#2A2A2A]'
+              }`}
+              title="Маркер (выделение цветом)"
+            >
+              <Highlighter className="w-3.5 h-3.5" />
+              <span className="hidden md:inline text-[11px]">Маркер</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => { setActiveTool('note'); setIsWritingMode(true); }}
+              className={`p-1.5 rounded-lg flex items-center space-x-1.5 transition-colors cursor-pointer ${
+                activeTool === 'note' ? 'bg-orange/20 text-orange border border-orange/40 font-bold' : 'text-neutral-400 hover:text-white hover:bg-[#2A2A2A]'
+              }`}
+              title="Заметка (стикер на странице)"
+            >
+              <StickyNote className="w-3.5 h-3.5" />
+              <span className="hidden md:inline text-[11px]">Заметка</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => { setActiveTool('drawing'); setIsWritingMode(true); }}
+              className={`p-1.5 rounded-lg flex items-center space-x-1.5 transition-colors cursor-pointer ${
+                activeTool === 'drawing' ? 'bg-orange/20 text-orange border border-orange/40 font-bold' : 'text-neutral-400 hover:text-white hover:bg-[#2A2A2A]'
+              }`}
+              title="Рисование пальцем или стилусом"
+            >
+              <PenTool className="w-3.5 h-3.5" />
+              <span className="hidden md:inline text-[11px]">Рисовать</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => { setActiveTool('eraser'); setIsWritingMode(true); }}
+              className={`p-1.5 rounded-lg flex items-center space-x-1.5 transition-colors cursor-pointer ${
+                activeTool === 'eraser' ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40 font-bold' : 'text-neutral-400 hover:text-white hover:bg-[#2A2A2A]'
+              }`}
+              title="Ластик (нажмите на пометку для удаления)"
+            >
+              <Eraser className="w-3.5 h-3.5" />
+              <span className="hidden md:inline text-[11px]">Ластик</span>
+            </button>
+          </div>
+
+          {/* Center: Color Palette & Stroke Width */}
+          <div className="flex items-center space-x-3">
+            {activeTool !== 'eraser' && activeTool !== 'cursor' && (
+              <div className="flex items-center space-x-1.5 bg-[#1A1A1A] px-2 py-1 rounded-lg border border-neutral-800">
+                {ANNOTATION_COLORS.map(c => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setActiveColor(c.hex)}
+                    style={{ backgroundColor: c.dot }}
+                    className={`w-4 h-4 rounded-full transition-transform cursor-pointer ${
+                      activeColor === c.hex ? 'scale-125 ring-2 ring-white shadow-xs' : 'opacity-80 hover:opacity-100 hover:scale-110'
+                    }`}
+                    title={c.label}
+                  />
+                ))}
+              </div>
+            )}
+
+            {activeTool === 'drawing' && (
+              <div className="flex items-center space-x-1 bg-[#1A1A1A] p-0.5 rounded-lg border border-neutral-800 text-[10px] text-neutral-300">
+                {[
+                  { w: 2, label: 'Тонкая' },
+                  { w: 4, label: 'Средняя' },
+                  { w: 6, label: 'Толстая' }
+                ].map(s => (
+                  <button
+                    key={s.w}
+                    type="button"
+                    onClick={() => setActiveStrokeWidth(s.w)}
+                    className={`px-1.5 py-0.5 rounded cursor-pointer ${
+                      activeStrokeWidth === s.w ? 'bg-neutral-700 text-white font-bold' : 'hover:bg-neutral-800'
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Right: Undo / Redo, Mobile toggle, Delete all, Save status */}
+          <div className="flex items-center space-x-2">
+            {/* Mobile Mode «Писать» toggle */}
+            <button
+              type="button"
+              onClick={() => {
+                setIsWritingMode(!isWritingMode);
+                if (isWritingMode) setActiveTool('cursor');
+                else if (activeTool === 'cursor') setActiveTool('highlight');
+              }}
+              className={`sm:hidden px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center space-x-1 ${
+                isWritingMode
+                  ? 'bg-orange text-white shadow-xs'
+                  : 'bg-[#2A2A2A] text-neutral-300 border border-neutral-700'
+              }`}
+            >
+              <Edit3 className="w-3 h-3" />
+              <span>{isWritingMode ? 'Писать' : 'Скролл'}</span>
+            </button>
+
+            {/* Undo / Redo */}
+            <div className="flex items-center space-x-0.5 bg-[#1A1A1A] p-0.5 rounded-lg border border-neutral-800">
+              <button
+                type="button"
+                onClick={handleUndo}
+                disabled={undoStack.length === 0}
+                className="p-1 rounded text-neutral-400 hover:text-white disabled:opacity-25 cursor-pointer"
+                title="Отменить действие (Undo)"
+              >
+                <Undo2 className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={handleRedo}
+                disabled={redoStack.length === 0}
+                className="p-1 rounded text-neutral-400 hover:text-white disabled:opacity-25 cursor-pointer"
+                title="Повторить действие (Redo)"
+              >
+                <Redo2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {/* Delete All Notes Button */}
+            {annotations.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowClearConfirm(true)}
+                className="p-1 rounded text-neutral-400 hover:text-rose-400 hover:bg-rose-950/30 transition-colors cursor-pointer"
+                title="Удалить все мои пометки в документе"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            )}
+
+            {/* Save status indicator */}
+            <div className="flex items-center space-x-1 px-2 py-0.5 rounded-full bg-[#1A1A1A] text-[10px] border border-neutral-800 text-neutral-400 select-none">
+              {saveStatus === 'saved' && (
+                <>
+                  <Check className="w-3 h-3 text-emerald-400" />
+                  <span className="text-emerald-400 font-semibold hidden md:inline">Сохранено</span>
+                </>
+              )}
+              {saveStatus === 'saving' && (
+                <>
+                  <div className="w-2.5 h-2.5 rounded-full border border-amber-400 border-t-transparent animate-spin" />
+                  <span className="text-amber-400 font-semibold hidden md:inline">Сохранение...</span>
+                </>
+              )}
+              {saveStatus === 'offline' && (
+                <>
+                  <CloudOff className="w-3 h-3 text-amber-500" />
+                  <span className="text-amber-400 font-semibold hidden md:inline">Офлайн</span>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 2. SEARCH BAR (COLLAPSIBLE) */}
       {isSearchOpen && (
         <div className="bg-[#212121] border-b border-neutral-800 px-3 sm:px-6 py-2.5 flex items-center justify-between gap-3 z-20">
@@ -808,8 +1266,44 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
             </div>
           )}
 
+          {/* Unauthenticated State (Prompt to login/register to view protected documents) */}
+          {!isProLocked && !sessionToken && (
+            <div className="my-auto max-w-md w-full bg-[#1F1F1F] border border-neutral-800 rounded-card p-6 sm:p-8 text-center space-y-4 shadow-xl z-20">
+              <div className="w-14 h-14 rounded-full bg-sky-500/10 border border-sky-500/20 text-sky-400 flex items-center justify-center mx-auto">
+                <Lock className="w-7 h-7" />
+              </div>
+              <h3 className="font-serif-med text-lg sm:text-xl font-bold text-white">
+                Вход для онлайн-чтения
+              </h3>
+              <p className="text-xs sm:text-sm text-neutral-400 leading-relaxed">
+                Для защиты авторских материалов и изучения пособий в онлайн-ридере выполните бесплатный вход или зарегистрируйтесь.
+              </p>
+              <div className="pt-2 flex flex-col sm:flex-row gap-2 justify-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    setIsProfileOpen(true);
+                    setProfileModalTab('profile');
+                  }}
+                  className="btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm font-semibold py-2.5 px-6 shadow-sm flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <span>Войти / Регистрация</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="btn-pill bg-[#2B2B2B] hover:bg-neutral-700 text-neutral-300 text-xs sm:text-sm font-medium py-2.5 px-4 cursor-pointer"
+                >
+                  Закрыть
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Loading Indicator */}
-          {!isProLocked && isLoading && (
+          {!isProLocked && sessionToken && isLoading && (
             <div className="my-auto max-w-sm w-full bg-[#1F1F1F] border border-neutral-800 rounded-card p-6 text-center space-y-4 shadow-xl z-20">
               <div className="w-12 h-12 rounded-full border-2 border-orange/30 border-t-orange animate-spin mx-auto" />
               <div>
@@ -829,7 +1323,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
           )}
 
           {/* Error State */}
-          {!isProLocked && errorMessage && (
+          {!isProLocked && sessionToken && errorMessage && (
             <div className="my-auto max-w-md w-full bg-[#1F1F1F] border border-red-500/30 rounded-card p-6 text-center space-y-4 shadow-xl z-20">
               <div className="w-12 h-12 rounded-full bg-red-500/10 text-red-400 flex items-center justify-center mx-auto">
                 <AlertCircle className="w-6 h-6" />
@@ -869,6 +1363,17 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
                   pdfDoc={pdfDoc}
                   pageNumber={pageNumber}
                   scale={scale}
+                  cleanDocId={cleanDocId}
+                  pageAnnotations={annotations.filter(a => a.pageNumber === pageNumber)}
+                  activeTool={activeTool}
+                  activeColor={activeColor}
+                  activeStrokeWidth={activeStrokeWidth}
+                  isWritingMode={isWritingMode}
+                  onAddAnnotation={handleAddAnnotation}
+                  onUpdateAnnotation={handleUpdateAnnotation}
+                  onDeleteAnnotation={handleDeleteAnnotation}
+                  expandedNoteId={expandedNoteId}
+                  setExpandedNoteId={setExpandedNoteId}
                   onRef={(el) => {
                     if (el) {
                       pageRefs.current.set(pageNumber, el);
@@ -882,6 +1387,39 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
           )}
         </div>
       </div>
+
+      {/* Clear Notes Confirmation Modal */}
+      {showClearConfirm && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-[#1F1F1F] border border-neutral-700 rounded-2xl max-w-sm w-full p-6 text-center space-y-4 shadow-2xl">
+            <div className="w-12 h-12 rounded-full bg-rose-500/10 text-rose-400 flex items-center justify-center mx-auto">
+              <Trash2 className="w-6 h-6" />
+            </div>
+            <div>
+              <h4 className="font-semibold text-base text-white">Удалить все пометки?</h4>
+              <p className="text-xs text-neutral-400 mt-1.5 leading-relaxed">
+                Все маркеры, стикеры и рукописные заметки в этом документе будут безвозвратно удалены.
+              </p>
+            </div>
+            <div className="flex items-center justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowClearConfirm(false)}
+                className="btn-pill bg-[#2B2B2B] hover:bg-neutral-700 text-neutral-300 text-xs py-2 px-4 cursor-pointer"
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                onClick={handleClearAllNotes}
+                className="btn-pill bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold py-2 px-4 shadow-sm cursor-pointer"
+              >
+                Удалить всё
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 5. MOBILE BOTTOM TOOLBAR (COMPACT CONTROLS ON PHONES) */}
       {!isProLocked && numPages > 0 && (
@@ -938,14 +1476,26 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
 };
 
 /**
- * Lazy-rendered single PDF page component.
+ * Lazy-rendered single PDF page component with high-fidelity annotations overlay.
  * Uses IntersectionObserver so only pages in or near viewport are rendered into canvas,
  * maintaining high performance on 50+ page textbooks and mobile devices.
+ * Coordinates are normalized [0..1] to ensure exact positioning across all viewport scales.
  */
 interface PdfSinglePageProps {
   pdfDoc: any;
   pageNumber: number;
   scale: number;
+  cleanDocId: string;
+  pageAnnotations: AnnotationItem[];
+  activeTool: AnnotationTool;
+  activeColor: string;
+  activeStrokeWidth: number;
+  isWritingMode: boolean;
+  onAddAnnotation: (item: AnnotationItem) => void;
+  onUpdateAnnotation: (item: AnnotationItem) => void;
+  onDeleteAnnotation: (id: string) => void;
+  expandedNoteId: string | null;
+  setExpandedNoteId: (id: string | null) => void;
   onRef: (el: HTMLDivElement | null) => void;
 }
 
@@ -953,6 +1503,17 @@ const PdfSinglePage: React.FC<PdfSinglePageProps> = ({
   pdfDoc,
   pageNumber,
   scale,
+  cleanDocId,
+  pageAnnotations,
+  activeTool,
+  activeColor,
+  activeStrokeWidth,
+  isWritingMode,
+  onAddAnnotation,
+  onUpdateAnnotation,
+  onDeleteAnnotation,
+  expandedNoteId,
+  setExpandedNoteId,
   onRef
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -961,6 +1522,16 @@ const PdfSinglePage: React.FC<PdfSinglePageProps> = ({
   const [isVisible, setIsVisible] = useState<boolean>(pageNumber <= 2);
   const [isRendered, setIsRendered] = useState<boolean>(false);
   const [pageDims, setPageDims] = useState<{ width: number; height: number }>({ width: 595, height: 842 });
+
+  // In-progress interactions
+  const [currentStroke, setCurrentStroke] = useState<Array<{ x: number; y: number }> | null>(null);
+  const [highlightBox, setHighlightBox] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+  const isDrawingRef = useRef<boolean>(false);
+  const dragStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  // Mobile mode check: On small screens, drawing only captures touches when isWritingMode is toggled ON
+  const isMobile = typeof window !== 'undefined' && window.innerWidth < 640;
+  const canInteract = activeTool !== 'cursor' && (!isMobile || isWritingMode);
 
   // Observe visibility
   useEffect(() => {
@@ -1053,6 +1624,170 @@ const PdfSinglePage: React.FC<PdfSinglePageProps> = ({
     };
   }, [isVisible, pdfDoc, pageNumber, scale]);
 
+  // Coordinate normalizer [0..1]
+  const getNormalizedCoords = (e: React.PointerEvent<HTMLDivElement>) => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect || rect.width === 0 || rect.height === 0) return { x: 0, y: 0 };
+    const rawX = e.clientX - rect.left;
+    const rawY = e.clientY - rect.top;
+    const x = Math.max(0, Math.min(1, rawX / rect.width));
+    const y = Math.max(0, Math.min(1, rawY / rect.height));
+    return { x, y };
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!canInteract) return;
+    e.preventDefault();
+    try {
+      (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+    } catch {}
+
+    const coords = getNormalizedCoords(e);
+
+    if (activeTool === 'eraser') {
+      // Hit-test for highlights
+      const hitHighlight = pageAnnotations.find(a => {
+        if (a.type === 'highlight' && a.coordinates) {
+          const c = a.coordinates;
+          return coords.x >= c.x && coords.x <= c.x + c.width && coords.y >= c.y && coords.y <= c.y + c.height;
+        }
+        return false;
+      });
+      if (hitHighlight) {
+        onDeleteAnnotation(hitHighlight.id);
+        return;
+      }
+
+      // Hit-test for drawings
+      const hitDrawing = pageAnnotations.find(a => {
+        if (a.type === 'drawing' && a.points) {
+          const aspect = pageDims.height / pageDims.width;
+          return a.points.some(pt => Math.hypot(pt.x - coords.x, (pt.y - coords.y) * aspect) < 0.025);
+        }
+        return false;
+      });
+      if (hitDrawing) {
+        onDeleteAnnotation(hitDrawing.id);
+        return;
+      }
+      return;
+    }
+
+    if (activeTool === 'drawing') {
+      isDrawingRef.current = true;
+      setCurrentStroke([coords]);
+      return;
+    }
+
+    if (activeTool === 'highlight') {
+      dragStartRef.current = coords;
+      setHighlightBox({ x: coords.x, y: coords.y, width: 0, height: 0 });
+      return;
+    }
+
+    if (activeTool === 'note') {
+      const newNoteId = `ann_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const newAnnotation: AnnotationItem = {
+        id: newNoteId,
+        documentId: cleanDocId,
+        documentVersion: 1,
+        pageNumber,
+        type: 'note',
+        color: activeColor,
+        coordinates: {
+          x: Math.min(0.92, Math.max(0.04, coords.x)),
+          y: Math.min(0.92, Math.max(0.04, coords.y)),
+          width: 0,
+          height: 0
+        },
+        text: '',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+      onAddAnnotation(newAnnotation);
+      setExpandedNoteId(newNoteId);
+      return;
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!canInteract) return;
+    const coords = getNormalizedCoords(e);
+
+    if (activeTool === 'drawing' && isDrawingRef.current) {
+      setCurrentStroke(prev => (prev ? [...prev, coords] : [coords]));
+      return;
+    }
+
+    if (activeTool === 'highlight' && dragStartRef.current) {
+      const start = dragStartRef.current;
+      const x = Math.min(start.x, coords.x);
+      const y = Math.min(start.y, coords.y);
+      const width = Math.abs(coords.x - start.x);
+      const height = Math.abs(coords.y - start.y);
+      setHighlightBox({ x, y, width, height });
+      return;
+    }
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!canInteract) return;
+    try {
+      (e.target as HTMLElement).releasePointerCapture?.(e.pointerId);
+    } catch {}
+
+    if (activeTool === 'drawing' && isDrawingRef.current && currentStroke && currentStroke.length > 0) {
+      const newAnnotation: AnnotationItem = {
+        id: `ann_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        documentId: cleanDocId,
+        documentVersion: 1,
+        pageNumber,
+        type: 'drawing',
+        color: activeColor,
+        strokeWidth: activeStrokeWidth,
+        points: currentStroke,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+      onAddAnnotation(newAnnotation);
+      isDrawingRef.current = false;
+      setCurrentStroke(null);
+      return;
+    }
+
+    if (activeTool === 'highlight' && dragStartRef.current && highlightBox) {
+      if (highlightBox.width > 0.005 || highlightBox.height > 0.005) {
+        const newAnnotation: AnnotationItem = {
+          id: `ann_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          documentId: cleanDocId,
+          documentVersion: 1,
+          pageNumber,
+          type: 'highlight',
+          color: activeColor,
+          coordinates: {
+            x: highlightBox.x,
+            y: highlightBox.y,
+            width: Math.max(0.01, highlightBox.width),
+            height: Math.max(0.01, highlightBox.height)
+          },
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        };
+        onAddAnnotation(newAnnotation);
+      }
+      dragStartRef.current = null;
+      setHighlightBox(null);
+      return;
+    }
+  };
+
+  const handlePointerCancel = () => {
+    isDrawingRef.current = false;
+    setCurrentStroke(null);
+    dragStartRef.current = null;
+    setHighlightBox(null);
+  };
+
   return (
     <div
       ref={(el) => {
@@ -1079,15 +1814,243 @@ const PdfSinglePage: React.FC<PdfSinglePageProps> = ({
       />
 
       {/* Page number badge */}
-      <div className="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-black/60 backdrop-blur-xs text-[10px] font-mono-med text-neutral-300 pointer-events-none select-none">
+      <div className="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-black/60 backdrop-blur-xs text-[10px] font-mono-med text-neutral-300 pointer-events-none select-none z-10">
         {pageNumber}
       </div>
 
       {/* Placeholder spinner until rendered */}
       {!isRendered && (
-        <div className="absolute inset-0 flex items-center justify-center bg-white text-neutral-400">
+        <div className="absolute inset-0 flex items-center justify-center bg-white text-neutral-400 z-5">
           <div className="w-8 h-8 rounded-full border-2 border-orange/40 border-t-orange animate-spin" />
         </div>
+      )}
+
+      {/* SVG ANNOTATIONS LAYER (Highlights, Hand-drawn Lines) */}
+      <svg
+        className="absolute inset-0 w-full h-full pointer-events-none z-10"
+        viewBox={`0 0 ${pageDims.width} ${pageDims.height}`}
+        style={{ width: '100%', height: '100%' }}
+      >
+        {/* Render Highlights */}
+        {pageAnnotations
+          .filter(a => a.type === 'highlight' && a.coordinates)
+          .map(a => {
+            const c = a.coordinates!;
+            return (
+              <rect
+                key={a.id}
+                x={c.x * pageDims.width}
+                y={c.y * pageDims.height}
+                width={c.width * pageDims.width}
+                height={c.height * pageDims.height}
+                fill={a.color}
+                fillOpacity={0.4}
+                rx={2}
+                ry={2}
+                style={{ mixBlendMode: 'multiply' }}
+                pointerEvents={activeTool === 'eraser' ? 'auto' : 'none'}
+                className={activeTool === 'eraser' ? 'cursor-pointer hover:opacity-80 transition-opacity' : ''}
+                onClick={(e) => {
+                  if (activeTool === 'eraser') {
+                    e.stopPropagation();
+                    onDeleteAnnotation(a.id);
+                  }
+                }}
+              />
+            );
+          })}
+
+        {/* Render Drawings */}
+        {pageAnnotations
+          .filter(a => a.type === 'drawing' && a.points && a.points.length > 0)
+          .map(a => {
+            const pts = a.points!.map(p => `${p.x * pageDims.width},${p.y * pageDims.height}`).join(' ');
+            return (
+              <polyline
+                key={a.id}
+                points={pts}
+                stroke={a.color}
+                strokeWidth={(a.strokeWidth || 3) * (scale >= 1 ? 1 : 0.8)}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                fill="none"
+                pointerEvents={activeTool === 'eraser' ? 'stroke' : 'none'}
+                className={activeTool === 'eraser' ? 'cursor-pointer hover:stroke-rose-500 transition-colors' : ''}
+                onClick={(e) => {
+                  if (activeTool === 'eraser') {
+                    e.stopPropagation();
+                    onDeleteAnnotation(a.id);
+                  }
+                }}
+              />
+            );
+          })}
+
+        {/* In-progress drawing preview */}
+        {currentStroke && currentStroke.length > 0 && (
+          <polyline
+            points={currentStroke.map(p => `${p.x * pageDims.width},${p.y * pageDims.height}`).join(' ')}
+            stroke={activeColor}
+            strokeWidth={activeStrokeWidth * (scale >= 1 ? 1 : 0.8)}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+        )}
+
+        {/* In-progress highlight box preview */}
+        {highlightBox && (
+          <rect
+            x={highlightBox.x * pageDims.width}
+            y={highlightBox.y * pageDims.height}
+            width={highlightBox.width * pageDims.width}
+            height={highlightBox.height * pageDims.height}
+            fill={activeColor}
+            fillOpacity={0.45}
+            stroke={activeColor}
+            strokeWidth={1}
+            strokeDasharray="4 2"
+            rx={2}
+            ry={2}
+            style={{ mixBlendMode: 'multiply' }}
+          />
+        )}
+      </svg>
+
+      {/* STICKY NOTES LAYER (HTML Pins & Expandable Cards) */}
+      {pageAnnotations
+        .filter(a => a.type === 'note' && a.coordinates)
+        .map(a => {
+          const isExpanded = expandedNoteId === a.id;
+          const leftPct = (a.coordinates?.x ?? 0.5) * 100;
+          const topPct = (a.coordinates?.y ?? 0.5) * 100;
+
+          return (
+            <div
+              key={a.id}
+              className="absolute z-20"
+              style={{
+                left: `${leftPct}%`,
+                top: `${topPct}%`,
+                transform: 'translate(-50%, -50%)',
+                pointerEvents: 'auto'
+              }}
+            >
+              {/* Note Pin Icon */}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (activeTool === 'eraser') {
+                    onDeleteAnnotation(a.id);
+                  } else {
+                    setExpandedNoteId(isExpanded ? null : a.id);
+                  }
+                }}
+                style={{ backgroundColor: a.color }}
+                className={`p-1.5 rounded-full shadow-md text-neutral-900 border border-neutral-700/40 cursor-pointer transition-transform duration-150 hover:scale-125 ${
+                  isExpanded ? 'ring-2 ring-white scale-110' : ''
+                } ${activeTool === 'eraser' ? 'hover:bg-rose-500 hover:text-white' : ''}`}
+                title={activeTool === 'eraser' ? 'Удалить заметку' : a.text ? a.text.slice(0, 50) : 'Открыть заметку'}
+              >
+                <StickyNote className="w-3.5 h-3.5" />
+              </button>
+
+              {/* Note Card Popover */}
+              {isExpanded && (
+                <div
+                  className="absolute z-40 w-64 bg-[#1E1E1E] border border-neutral-700 rounded-xl shadow-2xl p-3 text-left space-y-2"
+                  style={{
+                    left: leftPct > 65 ? '-220px' : leftPct < 30 ? '0px' : '-110px',
+                    top: topPct > 70 ? '-170px' : '26px'
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                  onPointerDown={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-center justify-between border-b border-neutral-800 pb-1.5">
+                    <div className="flex items-center space-x-1.5">
+                      <StickyNote className="w-3.5 h-3.5" style={{ color: a.color }} />
+                      <span className="text-[11px] font-semibold text-neutral-300">Стикер (стр. {pageNumber})</span>
+                    </div>
+                    <div className="flex items-center space-x-1">
+                      <button
+                        type="button"
+                        onClick={() => onDeleteAnnotation(a.id)}
+                        className="p-1 text-neutral-400 hover:text-rose-400 rounded cursor-pointer"
+                        title="Удалить стикер"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedNoteId(null)}
+                        className="p-1 text-neutral-400 hover:text-white rounded cursor-pointer"
+                        title="Закрыть"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <textarea
+                    value={a.text || ''}
+                    onChange={(e) => {
+                      onUpdateAnnotation({
+                        ...a,
+                        text: e.target.value,
+                        updatedAt: new Date().toISOString()
+                      });
+                    }}
+                    placeholder="Введите текст заметки..."
+                    rows={3}
+                    className="w-full bg-[#141414] border border-neutral-700 rounded-lg p-2 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:border-orange resize-none font-sans"
+                    autoFocus
+                  />
+
+                  {/* Quick color change */}
+                  <div className="flex items-center justify-between pt-0.5 text-[10px] text-neutral-400">
+                    <div className="flex items-center space-x-1.5">
+                      {ANNOTATION_COLORS.map(c => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => {
+                            onUpdateAnnotation({
+                              ...a,
+                              color: c.hex,
+                              updatedAt: new Date().toISOString()
+                            });
+                          }}
+                          style={{ backgroundColor: c.dot }}
+                          className={`w-3.5 h-3.5 rounded-full cursor-pointer transition-transform ${
+                            a.color === c.hex ? 'ring-2 ring-white scale-110' : 'opacity-70 hover:opacity-100'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <span className="font-mono-med text-[9px] text-neutral-500">
+                      {(a.text || '').length} зн.
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+
+      {/* INTERACTIVE POINTER CAPTURE OVERLAY */}
+      {canInteract && (
+        <div
+          className="absolute inset-0 z-15"
+          style={{
+            cursor: activeTool === 'eraser' ? 'crosshair' : activeTool === 'note' ? 'copy' : 'crosshair',
+            touchAction: 'none'
+          }}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerCancel}
+        />
       )}
     </div>
   );

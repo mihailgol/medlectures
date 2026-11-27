@@ -7,9 +7,11 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Dependencies & Build Outputs
 node_modules
 dist
 dist-ssr
+server/server.js
 *.local
 
 # Editor directories and files
@@ -36,11 +38,57 @@ page_*.png
 *.pdf
 !public/**/*.pdf
 
-# Server uploads
+# Backups, Archives & Git Bundles
+backups/
+*.tar.gz
+*.zip
+*.bundle
+
+# Audit reports, visual diffs & screenshots clutter
+audit/
+
+# Server uploads (keep directory placeholder)
 server/uploads/*
 !server/uploads/.gitkeep
+
+# Live / Sensitive Runtime Data, Credentials & Scratch Dumps
+server/data/users*.json
+server/data/consents*.json
+server/data/finance*.json
+server/data/annotations*.json
+server/data/analytics_snapshots*.json
+server/data/daily_pings*.json
+server/data/audit_log*.json
+server/data/robokassa_callbacks*.json
+server/data/backup_status.json
+server/data/pro_accounts_credentials.json
+server/data/*.bak*
+server/data/*.backup*
+server/data/*.live.json
+server/data/*.production.json
+server/data/*.tmp.*
+server/data/database.merged.json
+server/data/database.server.json
+server/data/generated_pdf_map.json
+server/data/hygiene_*.json
+server/data/materials_to_generate.json
+server/data/uploads_list.json
+server/data/*.txt
+!server/data/database.json
+!server/data/settings.json
 
 # Environment variables
 .env
 .env.*
 !.env.example
+
+# One-off historical migration/patch scripts & superseded local notes
+scripts/apply_snippet.cjs
+scripts/create_20_lifetime_accounts.cjs
+scripts/inspect_details.cjs
+scripts/load_test_medlectures.js
+scripts/patch_analytics_backend.cjs
+scripts/reconcile_nov2026_data.mjs
+scripts/run_visual_audit.cjs
+server/analytics_snippet.ts
+TODO_OWNER.md

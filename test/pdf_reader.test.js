@@ -27,7 +27,13 @@ test.before(async () => {
 
 test.after(async () => {
   if (serverProcess) {
-    await new Promise((resolve) => serverProcess.close(resolve));
+    if (typeof serverProcess.closeAllConnections === 'function') {
+      serverProcess.closeAllConnections();
+    }
+    await new Promise((resolve) => {
+      serverProcess.close(resolve);
+      setTimeout(resolve, 300).unref();
+    });
   }
 });
 
@@ -130,10 +136,12 @@ test('ТЗ: /api/settings GET and POST with admin authorization', async () => {
   assert.equal(unauthPost.status, 401, 'Anonymous update of site settings must be rejected (401)');
 
   // 3.3 Admin login and successful settings update
+  const adminPassword = (process.env.ADMIN_PASSWORD || '').trim();
+  assert.ok(adminPassword, 'ADMIN_PASSWORD must be configured for admin login tests');
   const adminLoginRes = await fetch(`${baseUrl}/api/admin/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ password: 'medadmin2026' })
+    body: JSON.stringify({ password: adminPassword })
   });
   assert.equal(adminLoginRes.status, 200);
   const { token: adminToken } = await adminLoginRes.json();

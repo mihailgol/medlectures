@@ -84,6 +84,107 @@ export const AdminScreen: React.FC = () => {
   const [settingsSaved, setSettingsSaved] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<{ percent: number; loadedMB: string; totalMB: string } | null>(null);
 
+  // Automated Backups & Restore Verification state
+  const [backupStatus, setBackupStatus] = useState<any>(null);
+  const [loadingBackups, setLoadingBackups] = useState(false);
+  const [runningBackup, setRunningBackup] = useState(false);
+  const [verifyingBackup, setVerifyingBackup] = useState(false);
+
+  const fetchBackupStatus = async () => {
+    setLoadingBackups(true);
+    try {
+      const adminToken = sessionStorage.getItem('med_admin_token');
+      const res = await fetch('/api/admin/backups/status', {
+        headers: adminToken ? { Authorization: `Bearer ${adminToken}` } : {}
+      });
+      if (res.ok) {
+        const json = await res.json();
+        setBackupStatus(json);
+      }
+    } catch (err) {
+      console.error('[BackupStatus Error]', err);
+    } finally {
+      setLoadingBackups(false);
+    }
+  };
+
+  useEffect(() => {
+    if (adminTab === 'settings') {
+      fetchBackupStatus();
+    }
+  }, [adminTab]);
+
+  const recordAdminAudit = async (action: string, details: string) => {
+    try {
+      const adminToken = sessionStorage.getItem('med_admin_token');
+      await fetch('/api/admin/audit-log', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(adminToken ? { Authorization: `Bearer ${adminToken}` } : {})
+        },
+        body: JSON.stringify({ action, details })
+      });
+    } catch {}
+  };
+
+  const handleRunBackupNow = async () => {
+    setRunningBackup(true);
+    try {
+      const adminToken = sessionStorage.getItem('med_admin_token');
+      const res = await fetch('/api/admin/backups/run', {
+        method: 'POST',
+        headers: adminToken ? { Authorization: `Bearer ${adminToken}` } : {}
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Ошибка создания бэкапа');
+      await fetchBackupStatus();
+    } catch (err: any) {
+      alert(err.message || 'Не удалось создать бэкап');
+    } finally {
+      setRunningBackup(false);
+    }
+  };
+
+  const handleVerifyBackupNow = async () => {
+    setVerifyingBackup(true);
+    try {
+      const adminToken = sessionStorage.getItem('med_admin_token');
+      const res = await fetch('/api/admin/backups/verify', {
+        method: 'POST',
+        headers: adminToken ? { Authorization: `Bearer ${adminToken}` } : {}
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Ошибка проверки восстановления');
+      await fetchBackupStatus();
+    } catch (err: any) {
+      alert(err.message || 'Ошибка проверки восстановления');
+    } finally {
+      setVerifyingBackup(false);
+    }
+  };
+
+  const handleDownloadBackupFile = async (filename: string) => {
+    try {
+      const adminToken = sessionStorage.getItem('med_admin_token');
+      const res = await fetch(`/api/admin/backups/download/${encodeURIComponent(filename)}`, {
+        headers: adminToken ? { Authorization: `Bearer ${adminToken}` } : {}
+      });
+      if (!res.ok) throw new Error('Не удалось скачать архив');
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err: any) {
+      alert(err.message || 'Ошибка скачивания архива');
+    }
+  };
+
   const uploadFileWithProgress = (
     file: File,
     adminToken: string | null,
@@ -187,9 +288,9 @@ export const AdminScreen: React.FC = () => {
       });
 
       const data = await res.json();
-      if (res.ok && data.success) {
+      if (res.ok && data.success && data.token) {
         sessionStorage.setItem('med_admin_auth', 'true');
-        if (data.token) sessionStorage.setItem('med_admin_token', data.token);
+        sessionStorage.setItem('med_admin_token', data.token);
         setIsAdminUnlocked(true);
         setIsAdmin(true);
         setAdminPasswordInput('');
@@ -197,15 +298,7 @@ export const AdminScreen: React.FC = () => {
         setAdminAuthError(data.error || 'Неверный мастер-пароль администратора.');
       }
     } catch {
-      // Offline fallback
-      if (adminPasswordInput === 'medadmin2026') {
-        sessionStorage.setItem('med_admin_auth', 'true');
-        setIsAdminUnlocked(true);
-        setIsAdmin(true);
-        setAdminPasswordInput('');
-      } else {
-        setAdminAuthError('Неверный мастер-пароль администратора.');
-      }
+      setAdminAuthError('Сервер недоступен. Для входа в панель администратора требуется подключение к серверу.');
     } finally {
       setIsAuthenticating(false);
     }
@@ -789,12 +882,22 @@ export const AdminScreen: React.FC = () => {
   const handleImportJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!confirm(`Импортировать дисциплины из файла «${file.name}»? Перед выполнением будет создан автоматический бэкап.`)) {
+      e.target.value = '';
+      return;
+    }
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = async (event) => {
       try {
         const parsed = JSON.parse(event.target?.result as string);
         if (Array.isArray(parsed) && parsed.length > 0 && parsed[0].id && parsed[0].lectures) {
+          const adminToken = sessionStorage.getItem('med_admin_token');
+          await fetch('/api/admin/backups/run', {
+            method: 'POST',
+            headers: adminToken ? { Authorization: `Bearer ${adminToken}` } : {}
+          }).catch(() => {});
           importDisciplines(parsed);
+          await recordAdminAudit('IMPORT_JSON', `Импорт JSON (${file.name}): ${parsed.length} дисциплин с пред-бэкапом`);
           alert(`Успешно импортировано дисциплин: ${parsed.length}`);
         } else {
           alert('Ошибка: файл не содержит корректную структуру дисциплин MedLectures.');
@@ -926,7 +1029,7 @@ export const AdminScreen: React.FC = () => {
   }
 
   return (
-    <div className="w-full max-w-xl sm:max-w-3xl md:max-w-5xl lg:max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 pb-16 space-y-4 sm:space-y-6">
+    <div className={`w-full mx-auto px-3 sm:px-6 lg:px-8 pb-16 space-y-4 sm:space-y-6 ${adminTab === 'analytics' ? 'max-w-7xl' : 'max-w-xl sm:max-w-3xl md:max-w-5xl lg:max-w-6xl'}`}>
       {/* Top Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-2.5">
@@ -1036,10 +1139,15 @@ export const AdminScreen: React.FC = () => {
           </button>
 
           <button
-            onClick={() => {
-              if (confirm('Сбросить все изменения к исходным данным?')) {
-                resetToDefaults();
-              }
+            onClick={async () => {
+              if (!confirm('Сбросить все изменения к исходным данным? Перед сбросом будет создан автоматический бэкап.')) return;
+              const adminToken = sessionStorage.getItem('med_admin_token');
+              await fetch('/api/admin/backups/run', {
+                method: 'POST',
+                headers: adminToken ? { Authorization: `Bearer ${adminToken}` } : {}
+              }).catch(() => {});
+              await recordAdminAudit('RESET_TO_DEFAULTS', 'Выполнен сброс базы дисциплин к исходным данным с пред-бэкапом');
+              resetToDefaults();
             }}
             className="btn-pill bg-neutral-200 hover:bg-neutral-300 text-neutral-700 text-xs font-mono-med flex items-center gap-1.5 py-2 px-3 min-h-[40px]"
             title="Сброс к исходным настройкам"
@@ -1059,34 +1167,36 @@ export const AdminScreen: React.FC = () => {
         </div>
       </div>
 
-      {/* Admin Navigation Tabs */}
-      <div className="flex items-center gap-1.5 sm:gap-2 p-1.5 bg-neutral-100/90 rounded-card border border-neutral-200/80 overflow-x-auto">
+      {/* Admin Navigation Tabs - Grid 3 cols (Zero Horizontal Scroll on Mobile & Desktop) */}
+      <div className="grid grid-cols-3 gap-1 sm:gap-2 p-1.5 bg-neutral-100/90 rounded-card border border-neutral-200/80">
         <button
           type="button"
           onClick={() => setAdminTab('analytics')}
-          className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-btn text-xs sm:text-sm font-mono-med font-bold transition-all shrink-0 ${
+          className={`flex items-center justify-center gap-1.5 sm:gap-2 px-2 sm:px-4 py-2 sm:py-2.5 rounded-btn text-xs sm:text-sm font-mono-med font-bold transition-all text-center min-h-[44px] cursor-pointer ${
             adminTab === 'analytics'
               ? 'bg-dark text-white shadow-sm'
               : 'text-neutral-600 hover:text-dark hover:bg-white/60'
           }`}
         >
-          <BarChart3 className="w-4 h-4 text-orange" />
-          <span>Дашборд аналитики</span>
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse ml-0.5" />
+          <BarChart3 className="w-4 h-4 text-orange shrink-0" />
+          <span className="hidden sm:inline">Дашборд аналитики</span>
+          <span className="sm:hidden">Аналитика</span>
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse ml-0.5 shrink-0" />
         </button>
 
         <button
           type="button"
           onClick={() => setAdminTab('courses')}
-          className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-btn text-xs sm:text-sm font-mono-med font-bold transition-all shrink-0 ${
+          className={`flex items-center justify-center gap-1.5 sm:gap-2 px-2 sm:px-4 py-2 sm:py-2.5 rounded-btn text-xs sm:text-sm font-mono-med font-bold transition-all text-center min-h-[44px] cursor-pointer ${
             adminTab === 'courses'
               ? 'bg-dark text-white shadow-sm'
               : 'text-neutral-600 hover:text-dark hover:bg-white/60'
           }`}
         >
-          <BookOpen className="w-4 h-4 text-blue-500" />
-          <span>Курсы и материалы</span>
-          <span className="px-1.5 py-0.2 rounded-full bg-neutral-200 text-neutral-800 text-[10px] font-bold">
+          <BookOpen className="w-4 h-4 text-blue-500 shrink-0" />
+          <span className="hidden sm:inline">Курсы и материалы</span>
+          <span className="sm:hidden">Материалы</span>
+          <span className="px-1.5 py-0.2 rounded-full bg-neutral-200 text-neutral-800 text-[10px] font-bold shrink-0">
             {disciplines.length}
           </span>
         </button>
@@ -1094,14 +1204,15 @@ export const AdminScreen: React.FC = () => {
         <button
           type="button"
           onClick={() => setAdminTab('settings')}
-          className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-btn text-xs sm:text-sm font-mono-med font-bold transition-all shrink-0 ${
+          className={`flex items-center justify-center gap-1.5 sm:gap-2 px-2 sm:px-4 py-2 sm:py-2.5 rounded-btn text-xs sm:text-sm font-mono-med font-bold transition-all text-center min-h-[44px] cursor-pointer ${
             adminTab === 'settings'
               ? 'bg-dark text-white shadow-sm'
               : 'text-neutral-600 hover:text-dark hover:bg-white/60'
           }`}
         >
-          <ShieldCheck className="w-4 h-4 text-emerald-600" />
-          <span>Защита и бэкапы</span>
+          <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span className="hidden sm:inline">Защита и бэкапы</span>
+          <span className="sm:hidden">Настройки</span>
         </button>
       </div>
 
@@ -1136,7 +1247,11 @@ export const AdminScreen: React.FC = () => {
             onClick={async () => {
               setIsSavingSettings(true);
               setSettingsSaved(false);
-              const ok = await updateSiteSettings({ allowDownloads: !siteSettings?.allowDownloads });
+              const nextVal = !siteSettings?.allowDownloads;
+              const ok = await updateSiteSettings({ allowDownloads: nextVal });
+              if (ok) {
+                await recordAdminAudit('UPDATE_PROTECTION_SETTINGS', `Режим скачивания PDF изменён: ${nextVal ? 'РАЗРЕШЕНО' : 'ЗАПРЕЩЕНО'}`);
+              }
               setIsSavingSettings(false);
               if (ok) {
                 setSettingsSaved(true);
@@ -1247,6 +1362,129 @@ export const AdminScreen: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Automated Backups & Restore Integrity Card */}
+      <div className="bg-white rounded-card p-5 sm:p-6 shadow-med-soft border border-neutral-100/60 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="font-mono-med text-[10px] text-emerald-700 uppercase font-bold tracking-wider bg-emerald-50 px-2 py-0.5 rounded-pill border border-emerald-200">
+                Автобэкапы (хранение ≥ 14 дней)
+              </span>
+              {backupStatus?.staleAlert && (
+                <span className="font-mono-med text-[10px] text-rose-700 uppercase font-bold tracking-wider bg-rose-50 px-2 py-0.5 rounded-pill border border-rose-200">
+                  ⚠️ Требуется свежий бэкап (&gt; 36ч)
+                </span>
+              )}
+            </div>
+            <h3 className="font-serif-med text-base sm:text-lg font-bold text-dark mt-1">
+              Регулярное резервное копирование и проверка восстановления
+            </h3>
+            <p className="text-xs text-neutral-600">
+              Ежедневный архив БД (<code className="font-mono bg-neutral-100 px-1 py-0.5 rounded text-[11px]">server/data/</code>) + файлов (<code className="font-mono bg-neutral-100 px-1 py-0.5 rounded text-[11px]">/uploads</code>), контрольные суммы SHA-256 критических таблиц платежей и тест разворачивания во временную среду.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleRunBackupNow}
+              disabled={runningBackup}
+              className="btn-pill bg-dark hover:bg-neutral-800 text-white text-xs font-semibold px-4 py-2 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <Archive className="w-3.5 h-3.5 text-orange" />
+              <span>{runningBackup ? 'Создание...' : 'Сделать бэкап сейчас'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleVerifyBackupNow}
+              disabled={verifyingBackup}
+              className="btn-pill bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold px-3.5 py-2 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+              <span>{verifyingBackup ? 'Проверка...' : 'Проверить восстановление'}</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div className="p-3.5 bg-neutral-50 rounded-xl border border-neutral-200/70 space-y-1">
+            <span className="text-[11px] font-semibold text-neutral-500 block">Последний бэкап</span>
+            {backupStatus?.lastBackup ? (
+              <>
+                <div className="font-bold text-dark">{backupStatus.lastBackup.createdAtMsk}</div>
+                <div className="text-[11px] text-neutral-500 font-mono">
+                  {Math.round(backupStatus.lastBackup.sizeBytes / 1024).toLocaleString('ru-RU')} КБ · {backupStatus.lastBackup.status === 'success' ? '✓ Успешно' : '⚠️ Предупреждение'}
+                </div>
+              </>
+            ) : (
+              <div className="text-neutral-500">{loadingBackups ? 'Загрузка...' : 'Автоматических бэкапов ещё не запускалось'}</div>
+            )}
+          </div>
+
+          <div className="p-3.5 bg-neutral-50 rounded-xl border border-neutral-200/70 space-y-1">
+            <span className="text-[11px] font-semibold text-neutral-500 block">Проверка восстановления</span>
+            {backupStatus?.lastVerification ? (
+              <>
+                <div className={`font-bold ${backupStatus.lastVerification.ok ? 'text-emerald-700' : 'text-rose-700'}`}>
+                  {backupStatus.lastVerification.ok ? '✓ Целостность подтверждена' : '✕ Ошибка сверки'}
+                </div>
+                <div className="text-[11px] text-neutral-500">
+                  {backupStatus.lastVerification.checkedAtMsk} · Польз.: {backupStatus.lastVerification.restoredCounts?.users}, Опер.: {backupStatus.lastVerification.restoredCounts?.operations}, Дисц.: {backupStatus.lastVerification.restoredCounts?.disciplines}
+                </div>
+              </>
+            ) : (
+              <div className="text-neutral-500">Ещё не проверялось</div>
+            )}
+          </div>
+
+          <div className="p-3.5 bg-neutral-50 rounded-xl border border-neutral-200/70 space-y-1">
+            <span className="text-[11px] font-semibold text-neutral-500 block">Внешнее хранилище</span>
+            <div className={`font-bold ${backupStatus?.remoteConfigured ? 'text-emerald-700' : 'text-amber-700'}`}>
+              {backupStatus?.remoteConfigured ? '✓ Настроен off-site sync' : 'Локальный диск (настройте BACKUP_REMOTE_SYNC_CMD в .env)'}
+            </div>
+            <div className="text-[11px] text-neutral-500">
+              Защита PDF.js: {siteSettings?.watermarkEnabled !== false ? 'водяной знак активен' : 'выкл.'}
+            </div>
+          </div>
+        </div>
+
+        {backupStatus?.files && backupStatus.files.length > 0 && (
+          <div className="overflow-x-auto border border-neutral-200/80 rounded-xl">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-neutral-50 text-neutral-500">
+                <tr>
+                  <th className="px-3.5 py-2 font-semibold">Архив</th>
+                  <th className="px-3.5 py-2 font-semibold">Дата (МСК)</th>
+                  <th className="px-3.5 py-2 font-semibold">Размер</th>
+                  <th className="px-3.5 py-2 font-semibold text-right">Скачать</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-neutral-100">
+                {backupStatus.files.slice(0, 8).map((f: any) => (
+                  <tr key={f.filename}>
+                    <td className="px-3.5 py-2 font-mono text-dark">{f.filename}</td>
+                    <td className="px-3.5 py-2 text-neutral-600">{f.modifiedAtMsk}</td>
+                    <td className="px-3.5 py-2 font-mono text-neutral-600">
+                      {(f.sizeBytes / (1024 * 1024)).toFixed(2)} МБ
+                    </td>
+                    <td className="px-3.5 py-2 text-right">
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadBackupFile(f.filename)}
+                        className="px-2.5 py-1 bg-neutral-100 hover:bg-neutral-200 text-dark rounded-lg text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1"
+                      >
+                        <Download className="w-3 h-3" />
+                        <span>Скачать</span>
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
         </>
       )}
 

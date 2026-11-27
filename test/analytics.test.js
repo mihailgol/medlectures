@@ -4,13 +4,22 @@ import http from 'node:http';
 import { app, getAnalyticsData } from '../server/server.ts';
 
 test('Analytics API: Protected endpoint, ping, and aggregation engine', async (t) => {
+  const adminPassword = (process.env.ADMIN_PASSWORD || '').trim();
+  assert.ok(adminPassword, 'ADMIN_PASSWORD must be configured for admin login tests');
+
   const server = http.createServer(app);
-  await new Promise((resolve) => server.listen(0, resolve));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const port = server.address().port;
   const baseUrl = `http://127.0.0.1:${port}`;
 
-  t.after(() => {
-    server.close();
+  t.after(async () => {
+    if (typeof server.closeAllConnections === 'function') {
+      server.closeAllConnections();
+    }
+    await new Promise((resolve) => {
+      server.close(resolve);
+      setTimeout(resolve, 300).unref();
+    });
   });
 
   // 1. Unauthenticated request to /api/admin/analytics must be 401
@@ -27,7 +36,7 @@ test('Analytics API: Protected endpoint, ping, and aggregation engine', async (t
   const adminLoginRes = await fetch(`${baseUrl}/api/admin/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ password: 'medadmin2026' })
+    body: JSON.stringify({ password: adminPassword })
   });
   assert.equal(adminLoginRes.status, 200, 'Admin login must succeed');
   const loginData = await adminLoginRes.json();

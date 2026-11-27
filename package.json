@@ -6,10 +6,13 @@
   "scripts": {
     "dev": "vite",
     "server": "tsx server/server.ts",
-    "build": "tsc && vite build",
+    "build:server": "esbuild server/server.ts --bundle --platform=node --format=esm --packages=external --minify --outfile=server/server.js",
+    "build": "tsc && vite build && npm run build:server",
     "start": "tsx server/server.ts",
+    "start:prod": "node server/server.js",
     "preview": "vite preview",
-    "test": "NODE_ENV=test tsx --test --test-concurrency=1 test/portal.test.js test/security.test.js test/legal_compliance.test.js test/content_protection.test.js test/pdf_reader.test.js test/qa_audit_fixes.test.js test/analytics.test.js"
+    "test": "node scripts/run_tests_isolated.mjs",
+    "test:raw": "NODE_ENV=test tsx --test --test-concurrency=1 test/portal.test.js test/security.test.js test/legal_compliance.test.js test/content_protection.test.js test/pdf_reader.test.js test/qa_audit_fixes.test.js test/analytics.test.js test/redteam_audit_fixes.test.js test/qa_tax_reconciliation.test.ts"
   },
   "dependencies": {
     "clsx": "^2.1.1",
@@ -17,6 +20,7 @@
     "express": "^5.3.0",
     "lucide-react": "^0.475.0",
     "multer": "^2.5.0",
+    "nodemailer": "^10.6.0",
     "pdfjs-dist": "^4.10.38",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
@@ -26,10 +30,13 @@
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/multer": "^2.3.0",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.20",
+    "esbuild": "^0.25.12",
+    "playwright": "^1.65.1",
     "postcss": "^8.5.2",
     "tailwindcss": "^3.4.17",
     "tsx": "^4.23.15",

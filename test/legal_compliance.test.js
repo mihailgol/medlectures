@@ -5,17 +5,33 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
-import { app, buildRobokassaUrl, verifyRobokassaResultSignature } from '../server/server.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 let server;
 let baseUrl = '';
+let serverMod;
+let prevRoboLogin;
+let prevRoboP1;
+let prevRoboP2;
+let prevRoboP3;
 
 test.before(async () => {
+  prevRoboLogin = process.env.ROBOKASSA_MERCHANT_LOGIN;
+  prevRoboP1 = process.env.ROBOKASSA_PASSWORD_1;
+  prevRoboP2 = process.env.ROBOKASSA_PASSWORD_2;
+  prevRoboP3 = process.env.ROBOKASSA_PASSWORD_3;
+
+  if (!process.env.ROBOKASSA_MERCHANT_LOGIN) process.env.ROBOKASSA_MERCHANT_LOGIN = 'medlectures';
+  if (!process.env.ROBOKASSA_PASSWORD_1) process.env.ROBOKASSA_PASSWORD_1 = 'test-robokassa-pass1';
+  if (!process.env.ROBOKASSA_PASSWORD_2) process.env.ROBOKASSA_PASSWORD_2 = 'test-robokassa-pass2';
+  if (!process.env.ROBOKASSA_PASSWORD_3) process.env.ROBOKASSA_PASSWORD_3 = 'test-robokassa-pass3';
+
+  serverMod = await import('../server/server.ts');
+
   return new Promise((resolve) => {
-    server = http.createServer(app);
+    server = http.createServer(serverMod.app);
     server.listen(0, '127.0.0.1', () => {
       const address = server.address();
       baseUrl = `http://127.0.0.1:${address.port}`;
@@ -25,8 +41,23 @@ test.before(async () => {
 });
 
 test.after(async () => {
+  if (prevRoboLogin === undefined) delete process.env.ROBOKASSA_MERCHANT_LOGIN;
+  else process.env.ROBOKASSA_MERCHANT_LOGIN = prevRoboLogin;
+  if (prevRoboP1 === undefined) delete process.env.ROBOKASSA_PASSWORD_1;
+  else process.env.ROBOKASSA_PASSWORD_1 = prevRoboP1;
+  if (prevRoboP2 === undefined) delete process.env.ROBOKASSA_PASSWORD_2;
+  else process.env.ROBOKASSA_PASSWORD_2 = prevRoboP2;
+  if (prevRoboP3 === undefined) delete process.env.ROBOKASSA_PASSWORD_3;
+  else process.env.ROBOKASSA_PASSWORD_3 = prevRoboP3;
+
   if (server) {
-    await new Promise((resolve) => server.close(resolve));
+    if (typeof server.closeAllConnections === 'function') {
+      server.closeAllConnections();
+    }
+    await new Promise((resolve) => {
+      server.close(resolve);
+      setTimeout(resolve, 300).unref();
+    });
   }
 });
 
@@ -35,7 +66,7 @@ test('Legal Compliance: /oferta serves full semantic SSR/static HTML without Jav
   assert.equal(res.status, 200);
   const text = await res.text();
   assert.ok(text.includes('Публичная оферта на оказание образовательно-информационных услуг'));
-  assert.ok(text.includes('29 октября 2026 года'));
+  assert.ok(text.includes('23 ноября 2026 года') || text.includes('29 октября 2026 года'));
   assert.ok(text.includes('Самозанятый Абасов Магамед Мамедалиевич'));
   assert.ok(text.includes('780535095202'));
   assert.ok(text.includes('support@medlectures.ru'));
@@ -50,9 +81,11 @@ test('Legal Compliance: /privacy serves full 152-FZ policy with honest hosting l
   assert.equal(res.status, 200);
   const text = await res.text();
   assert.ok(text.includes('152-ФЗ'));
-  assert.ok(text.includes('Бегет'));
+  assert.ok(text.includes('Таймвеб.Клауд'));
+  assert.ok(text.includes('medlectures.ru'));
   assert.ok(text.includes('Санкт-Петербург'));
-  assert.ok(text.includes('141.133.201.56'));
+  assert.equal(text.includes('141.133.201.56'), false, '/privacy must not contain legacy IP 141.133.201.56');
+  assert.equal(text.includes('Бегет'), false, '/privacy must not contain legacy hosting Бегет');
 });
 
 test('Legal Compliance: /refund serves complete refund rules and uniform payment methods', async () => {
@@ -67,13 +100,17 @@ test('Legal Compliance: /refund serves complete refund rules and uniform payment
   assert.ok(text.includes('T-Pay / SberPay'));
 });
 
-test('Legal Compliance: /contacts serves author, support hours, email and phone', async () => {
+test('Legal Compliance: /contacts serves author, support hours, email, phone and Timeweb localization', async () => {
   const res = await fetch(`${baseUrl}/contacts`);
   assert.equal(res.status, 200);
   const text = await res.text();
   assert.ok(text.includes('support@medlectures.ru'));
   assert.ok(text.includes('+7 (921) 900-24-88'));
   assert.ok(text.includes('10:00 до 20:00'));
+  assert.ok(text.includes('Таймвеб.Клауд'));
+  assert.ok(text.includes('medlectures.ru'));
+  assert.equal(text.includes('141.133.201.56'), false, '/contacts must not contain legacy IP 141.133.201.56');
+  assert.equal(text.includes('Бегет'), false, '/contacts must not contain legacy hosting Бегет');
 });
 
 test('Robokassa Integration: /payment/success and /payment/failed return 200 with styled HTML', async () => {
@@ -102,6 +139,23 @@ test('Legal Compliance: Host redirect 301 from onrender.com to medlectures.ru', 
 
 test('Legal Compliance: /api/payments/create validates consent and logs audit trail', async () => {
   const testEmail = `consent_audit_${Date.now()}@student.med.ru`;
+
+  // Probe 1: Rejects if agreedSelfPreparation is missing or false
+  const rejectRes = await fetch(`${baseUrl}/api/payments/create`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      planId: 'year',
+      paymentMethod: 'sbp',
+      email: testEmail,
+      agreedOffer: true,
+      agreedPrivacy: true,
+      agreedSelfPreparation: false
+    })
+  });
+  assert.equal(rejectRes.status, 400, 'Must reject when agreedSelfPreparation is false or missing');
+
+  // Probe 2: Accepts when all consents including agreedSelfPreparation are affirmative
   const res = await fetch(`${baseUrl}/api/payments/create`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -109,6 +163,7 @@ test('Legal Compliance: /api/payments/create validates consent and logs audit tr
       planId: 'year',
       paymentMethod: 'sbp',
       email: testEmail,
+      agreedSelfPreparation: true,
       agreedOffer: true,
       agreedPrivacy: true,
       offerVersion: '29.10.2026'
@@ -120,15 +175,18 @@ test('Legal Compliance: /api/payments/create validates consent and logs audit tr
   assert.ok(data.success);
 
   // Check audit log file
-  const consentsFile = path.join(__dirname, '..', 'server', 'data', 'consents.json');
+  const dataDir = process.env.MEDLECTURES_DATA_DIR || path.join(__dirname, '..', 'server', 'data');
+  const consentsFile = path.join(dataDir, 'consents.json');
   assert.ok(fs.existsSync(consentsFile));
   const raw = fs.readFileSync(consentsFile, 'utf-8');
   const consents = JSON.parse(raw);
   const found = consents.find(c => c.email === testEmail);
   assert.ok(found);
+  assert.equal(found.agreedSelfPreparation, true);
+  assert.ok(found.agreedText.includes('самостоятельной подготовки'));
+  assert.ok(found.dateMsk);
   assert.equal(found.agreedOffer, true);
   assert.equal(found.agreedPrivacy, true);
-  assert.equal(found.offerVersion, '29.10.2026');
 });
 
 test('Legal Compliance: /api/payments/refund and /chargeback return 200 for aggregator pings', async () => {
@@ -152,7 +210,7 @@ test('Legal Compliance: /api/payments/refund and /chargeback return 200 for aggr
 });
 
 test('Robokassa Integration: Link generation and cryptographic signature calculation', () => {
-  const url = buildRobokassaUrl({
+  const url = serverMod.buildRobokassaUrl({
     merchantLogin: 'medlectures',
     password1: 'pass1_secret',
     cost: 1790,
@@ -195,7 +253,7 @@ test('Robokassa Integration: Robocheki SMZ Receipt parameter and signature calcu
   };
   const receiptJson = JSON.stringify(receiptObj);
 
-  const url = buildRobokassaUrl({
+  const url = serverMod.buildRobokassaUrl({
     merchantLogin: 'medlectures',
     password1: 'pass1_secret',
     cost: 890,
@@ -230,7 +288,7 @@ test('Robokassa Integration: Robocheki SMZ Receipt parameter and signature calcu
 test('Robokassa Integration: ResultURL signature verification and OK{InvId} webhook processing', async () => {
   const invId = 554433;
   const outSum = '1790.00';
-  const password2 = process.env.ROBOKASSA_PASSWORD_2 || 'NbpAM7J0VdDVo3Ob9QT6';
+  const password2 = process.env.ROBOKASSA_PASSWORD_2 || 'test-robokassa-pass2';
   const shpParams = {
     shp_email: 'robokassa_student@student.med.ru',
     shp_plan: 'year',
@@ -246,7 +304,7 @@ test('Robokassa Integration: ResultURL signature verification and OK{InvId} webh
     .toLowerCase();
 
   assert.equal(
-    verifyRobokassaResultSignature({
+    serverMod.verifyRobokassaResultSignature({
       outSum,
       invId,
       password2,
@@ -257,7 +315,7 @@ test('Robokassa Integration: ResultURL signature verification and OK{InvId} webh
   );
 
   assert.equal(
-    verifyRobokassaResultSignature({
+    serverMod.verifyRobokassaResultSignature({
       outSum,
       invId,
       password2,

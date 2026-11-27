@@ -60,6 +60,7 @@ export const ProfileModal: React.FC = () => {
     requestPasswordReset,
     resetPassword,
     registerUser,
+    updateUserProfile,
     logoutUser,
     markNotificationAsRead,
     markNotificationAsUnread,
@@ -77,8 +78,28 @@ export const ProfileModal: React.FC = () => {
   useEffect(() => {
     if (isProfileOpen) {
       setActiveTab(profileModalTab);
+      setIsEditingProfile(false);
+      setEditName(profile.name || '');
+      setEditUniversity(profile.university || '');
+      setEditFaculty(profile.faculty || '');
+      setEditCourse(profile.course || 2);
+      setEditGroup(profile.group || '');
+      setEditError(null);
+      setEditSuccess(null);
     }
   }, [isProfileOpen, profileModalTab]);
+
+  // Inline Edit Profile State (collapsed by default)
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [editName, setEditName] = useState(profile.name || '');
+  const [editUniversity, setEditUniversity] = useState(profile.university || '');
+  const [editFaculty, setEditFaculty] = useState(profile.faculty || '');
+  const [editCourse, setEditCourse] = useState<number>(profile.course || 2);
+  const [editGroup, setEditGroup] = useState(profile.group || '');
+  const [editLoading, setEditLoading] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [editSuccess, setEditSuccess] = useState<string | null>(null);
+
   const [showNewUserForm, setShowNewUserForm] = useState(false);
   const [newName, setNewName] = useState('');
   const [newUniversity, setNewUniversity] = useState('СЗГМУ им. И.И. Мечникова');
@@ -104,6 +125,7 @@ export const ProfileModal: React.FC = () => {
   const [recoveryPassword, setRecoveryPassword] = useState('');
   const [showRecoveryPassword, setShowRecoveryPassword] = useState(false);
   const [demoRecoveryCode, setDemoRecoveryCode] = useState<string | null>(null);
+  const [recoveryTelegramUrl, setRecoveryTelegramUrl] = useState<string | null>(null);
 
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -176,9 +198,19 @@ export const ProfileModal: React.FC = () => {
       if (res.demoCode) {
         setDemoRecoveryCode(res.demoCode);
       }
-      setAuthSuccess(`Код подтверждения сформирован для ${clean}`);
+      if (res.telegramUrl) {
+        setRecoveryTelegramUrl(res.telegramUrl);
+      } else {
+        const botName = res.botUsername || oauthConfig.telegram.botUsername || 'medlectures_auth_bot';
+        setRecoveryTelegramUrl(`https://t.me/${botName}?start=reset`);
+      }
+      setAuthSuccess(
+        res.emailSent
+          ? 'Проверочный код отправлен на ваш email (также его можно забрать в Telegram-боте).'
+          : 'Код подтверждения сформирован. Нажмите кнопку «Открыть Telegram», чтобы получить код.'
+      );
     } else {
-      setAuthError(res.error || 'Ошибка при отправке проверочного кода.');
+      setAuthError(res.error || 'Ошибка при формировании проверочного кода.');
     }
   };
 
@@ -269,6 +301,48 @@ export const ProfileModal: React.FC = () => {
       }, 1500);
     } else {
       setAuthError(res.error || 'Ошибка при регистрации.');
+    }
+  };
+
+  useEffect(() => {
+    if (!isProfileOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (oauthHelpModal) {
+          setOauthHelpModal(null);
+        } else {
+          setIsProfileOpen(false);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isProfileOpen, oauthHelpModal, setIsProfileOpen]);
+
+  const handleSaveProfileEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = editName.trim();
+    if (!cleanName) {
+      setEditError('Имя не может быть пустым.');
+      return;
+    }
+    setEditLoading(true);
+    setEditError(null);
+    setEditSuccess(null);
+    const res = await updateUserProfile({
+      name: cleanName,
+      university: editUniversity.trim() || 'СЗГМУ им. И.И. Мечникова',
+      faculty: editFaculty.trim() || 'Лечебное дело',
+      course: Math.min(6, Math.max(1, Number(editCourse) || 1)),
+      group: editGroup.trim() || 'Группа 101'
+    });
+    setEditLoading(false);
+    if (res.success) {
+      setEditSuccess('Профиль успешно обновлён.');
+      setIsEditingProfile(false);
+      setTimeout(() => setEditSuccess(null), 3000);
+    } else {
+      setEditError(res.error || 'Не удалось сохранить изменения.');
     }
   };
 
@@ -378,12 +452,20 @@ export const ProfileModal: React.FC = () => {
 
   return (
     <>
-      <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6">
-        <div className="bg-white rounded-card w-full max-w-lg sm:max-w-xl md:max-w-2xl shadow-float max-h-[90vh] flex flex-col overflow-hidden border border-neutral-200">
+      <div
+        className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Профиль студента"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setIsProfileOpen(false);
+        }}
+      >
+        <div className="bg-white rounded-card w-full max-w-lg sm:max-w-2xl md:max-w-2xl lg:max-w-3xl shadow-float max-h-[90vh] flex flex-col overflow-hidden border border-neutral-200 min-w-0">
         
         {/* Header */}
-        <div className="p-4 sm:p-6 lg:p-7 border-b border-neutral-100 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3 sm:gap-4">
+        <div className="p-4 sm:p-6 lg:p-7 border-b border-neutral-100 flex items-center justify-between gap-2 shrink-0 min-w-0">
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
             <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-btn bg-dark flex items-center justify-center text-orange font-mono-med font-bold text-lg sm:text-xl shrink-0 relative">
               {isAuthenticated ? (
                 <>
@@ -398,130 +480,270 @@ export const ProfileModal: React.FC = () => {
                 <User className="w-6 h-6 text-orange" />
               )}
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="font-serif-med text-xl sm:text-2xl font-bold text-dark leading-tight">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="font-serif-med text-lg sm:text-2xl font-bold text-dark leading-tight truncate max-w-[190px] sm:max-w-none">
                   {isAuthenticated ? profile.name : 'Вход без аккаунта'}
                 </h2>
                 {isAuthenticated ? (
                   isPremium ? (
-                    <span className="bg-yellow-500/20 text-yellow-800 text-[10px] font-mono-med font-bold px-2 py-0.5 rounded-pill border border-yellow-500/40">
+                    <span className="bg-yellow-500/20 text-yellow-900 text-[10px] font-mono-med font-bold px-2 py-0.5 rounded-pill border border-yellow-500/40 shrink-0">
                       PRO
                     </span>
                   ) : (
-                    <span className="bg-neutral-100 text-neutral-600 text-[10px] font-mono-med font-medium px-2 py-0.5 rounded-pill">
+                    <span className="bg-neutral-100 text-neutral-700 text-[10px] font-mono-med font-medium px-2 py-0.5 rounded-pill shrink-0">
                       FREE
                     </span>
                   )
                 ) : (
-                  <span className="bg-neutral-100 text-neutral-600 text-[10px] font-mono-med font-medium px-2 py-0.5 rounded-pill">
-                    ГОСТЬ (УСТРОЙСТВО)
+                  <span className="bg-neutral-100 text-neutral-700 text-[10px] font-mono-med font-medium px-2 py-0.5 rounded-pill shrink-0">
+                    ГОСТЬ
                   </span>
                 )}
               </div>
-              <p className="font-mono-med text-[11px] sm:text-xs text-neutral-400 uppercase tracking-wider mt-0.5">
+              <p className="font-mono-med text-[11px] sm:text-xs text-neutral-600 uppercase tracking-wider mt-0.5 truncate">
                 {isAuthenticated ? `${profile.university} · ${profile.faculty}` : 'Материалы и тесты доступны на этом устройстве'}
               </p>
             </div>
           </div>
 
           <button
+            type="button"
             onClick={() => setIsProfileOpen(false)}
-            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-neutral-100 hover:bg-neutral-200 text-neutral-600 flex items-center justify-center transition-colors"
+            aria-label="Закрыть профиль"
+            className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-neutral-100 hover:bg-neutral-200 text-neutral-700 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
           >
-            <X className="w-4 h-4 sm:w-5 sm:h-5" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Tab Switcher */}
-        <div className="px-3 sm:px-6 pt-2.5 sm:pt-3 flex items-center gap-1 sm:gap-2 border-b border-neutral-100 overflow-x-auto scrollbar-none">
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('profile');
-              setProfileModalTab('profile');
-            }}
-            className={`pb-2.5 px-2.5 sm:px-3 text-xs sm:text-sm font-semibold transition-all border-b-2 whitespace-nowrap cursor-pointer ${
-              activeTab === 'profile'
-                ? 'border-orange text-orange'
-                : 'border-transparent text-neutral-500 hover:text-dark'
-            }`}
-          >
-            Профиль и статистика
-          </button>
+        {/* Tab Switcher - 4-column grid, zero horizontal overflow on 360px/390px */}
+        <div className="px-2.5 sm:px-6 pt-3 pb-2.5 shrink-0 border-b border-neutral-100 bg-neutral-50/50 min-w-0">
+          <div className="p-1 bg-neutral-200/70 rounded-xl grid grid-cols-4 gap-1 border border-neutral-200/60 min-w-0">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('profile');
+                setProfileModalTab('profile');
+              }}
+              className={`py-1.5 sm:py-2 px-1 sm:px-3 text-[10px] sm:text-[13px] font-semibold transition-all rounded-lg flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-orange/40 min-h-[44px] min-w-0 ${
+                activeTab === 'profile'
+                  ? 'bg-white text-dark shadow-xs font-bold'
+                  : 'text-neutral-600 hover:text-dark hover:bg-white/40'
+              }`}
+            >
+              <User className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate max-w-full">Профиль</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('notifications');
-              setProfileModalTab('notifications');
-            }}
-            className={`pb-2.5 px-2.5 sm:px-3 text-xs sm:text-sm font-semibold transition-all border-b-2 flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-              activeTab === 'notifications'
-                ? 'border-orange text-orange'
-                : 'border-transparent text-neutral-500 hover:text-dark'
-            }`}
-          >
-            <Bell className="w-3.5 h-3.5" />
-            <span>Уведомления</span>
-            {unreadCount > 0 && (
-              <span className="px-1.5 py-0.2 text-[10px] font-mono-med font-bold rounded-full bg-orange text-white">
-                {unreadCount}
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('notifications');
+                setProfileModalTab('notifications');
+              }}
+              className={`py-1.5 sm:py-2 px-1 sm:px-3 text-[10px] sm:text-[13px] font-semibold transition-all rounded-lg flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-orange/40 min-h-[44px] min-w-0 ${
+                activeTab === 'notifications'
+                  ? 'bg-white text-dark shadow-xs font-bold'
+                  : 'text-neutral-600 hover:text-dark hover:bg-white/40'
+              }`}
+            >
+              <span className="inline-flex items-center gap-1 shrink-0">
+                <Bell className="w-3.5 h-3.5 shrink-0" />
+                {unreadCount > 0 && (
+                  <span className={`px-1.5 py-0.2 text-[9px] sm:text-[10px] font-mono-med font-bold rounded-full ${
+                    activeTab === 'notifications' ? 'bg-orange-cta text-white' : 'bg-neutral-300 text-neutral-800'
+                  } shrink-0`}>
+                    {unreadCount}
+                  </span>
+                )}
               </span>
-            )}
-          </button>
+              <span className="truncate max-w-full">Уведомления</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('subscription');
-              setProfileModalTab('subscription');
-            }}
-            className={`pb-2.5 px-2.5 sm:px-3 text-xs sm:text-sm font-semibold transition-all border-b-2 flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-              activeTab === 'subscription'
-                ? 'border-orange text-orange'
-                : 'border-transparent text-neutral-500 hover:text-dark'
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Подписка и оплата</span>
-            {isPremium && <span className="w-2 h-2 rounded-full bg-green-500" />}
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('subscription');
+                setProfileModalTab('subscription');
+              }}
+              className={`py-1.5 sm:py-2 px-1 sm:px-3 text-[10px] sm:text-[13px] font-semibold transition-all rounded-lg flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-orange/40 min-h-[44px] min-w-0 ${
+                activeTab === 'subscription'
+                  ? 'bg-white text-dark shadow-xs font-bold'
+                  : 'text-neutral-600 hover:text-dark hover:bg-white/40'
+              }`}
+            >
+              <span className="inline-flex items-center gap-1 shrink-0">
+                <Sparkles className="w-3.5 h-3.5 shrink-0 text-orange-dark" />
+                {isPremium && <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0" />}
+              </span>
+              <span className="truncate max-w-full">Подписка</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('accounts');
-              setProfileModalTab('accounts');
-            }}
-            className={`pb-2.5 px-2.5 sm:px-3 text-xs sm:text-sm font-semibold transition-all border-b-2 flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
-              activeTab === 'accounts'
-                ? 'border-orange text-orange'
-                : 'border-transparent text-neutral-500 hover:text-dark'
-            }`}
-          >
-            <Globe className="w-3.5 h-3.5" />
-            <span>{isAuthenticated ? 'Облачный аккаунт' : 'Вход / Регистрация'}</span>
-            {isAuthenticated && <span className="w-2 h-2 rounded-full bg-emerald-500" />}
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('accounts');
+                setProfileModalTab('accounts');
+              }}
+              className={`py-1.5 sm:py-2 px-1 sm:px-3 text-[10px] sm:text-[13px] font-semibold transition-all rounded-lg flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-orange/40 min-h-[44px] min-w-0 ${
+                activeTab === 'accounts'
+                  ? 'bg-white text-dark shadow-xs font-bold'
+                  : 'text-neutral-600 hover:text-dark hover:bg-white/40'
+              }`}
+            >
+              <span className="inline-flex items-center gap-1 shrink-0">
+                <Globe className="w-3.5 h-3.5 shrink-0" />
+                {isAuthenticated && <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0" />}
+              </span>
+              <span className="truncate max-w-full">{isAuthenticated ? 'Аккаунт' : 'Вход'}</span>
+            </button>
+          </div>
         </div>
 
         {/* Scrollable Tab Content Container (Scrollbar never cuts rounded corners) */}
         <div className="flex-1 overflow-y-auto overscroll-contain">
           {/* TAB 1: Profile & Stats */}
         {activeTab === 'profile' && (
-          <div className="p-5 sm:p-6 lg:p-7 space-y-5 sm:space-y-6">
-            {!isAuthenticated && (
-              <div className="bg-orange/10 border border-orange/20 rounded-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="p-4 sm:p-6 lg:p-7 pb-24 sm:pb-8 space-y-5 sm:space-y-6">
+            {isAuthenticated ? (
+              <div className="bg-neutral-50 rounded-card p-4 border border-neutral-200/80 space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 space-y-1">
+                    <div className="font-mono-med text-[10px] uppercase tracking-wider text-neutral-600 font-semibold">
+                      Данные студента
+                    </div>
+                    <p className="text-sm font-bold text-dark truncate">{profile.name}</p>
+                    <p className="text-xs text-neutral-600">
+                      {profile.university} · {profile.faculty} · {profile.course} курс ({profile.group})
+                    </p>
+                    {profile.email && (
+                      <p className="text-[11px] font-mono-med text-neutral-600 truncate">{profile.email}</p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsEditingProfile(!isEditingProfile);
+                      setEditError(null);
+                      setEditSuccess(null);
+                    }}
+                    className="btn-pill bg-white hover:bg-neutral-100 text-dark border border-neutral-300 text-xs font-semibold px-3.5 py-2 min-h-[44px] shrink-0 cursor-pointer"
+                  >
+                    {isEditingProfile ? 'Скрыть' : 'Редактировать'}
+                  </button>
+                </div>
+
+                {editSuccess && (
+                  <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-btn text-xs text-emerald-800 font-medium">
+                    ✓ {editSuccess}
+                  </div>
+                )}
+
+                <div
+                  className="grid transition-[grid-template-rows] duration-300 ease-out"
+                  style={{ gridTemplateRows: isEditingProfile ? '1fr' : '0fr' }}
+                >
+                  <div className="overflow-hidden">
+                    <form onSubmit={handleSaveProfileEdit} className="pt-3 border-t border-neutral-200 space-y-3">
+                      {editError && (
+                        <div className="p-2.5 bg-red-50 border border-red-200 rounded-btn text-xs text-red-700 font-medium">
+                          {editError}
+                        </div>
+                      )}
+                      <div>
+                        <label className="text-[11px] font-mono-med font-semibold text-neutral-600 uppercase block mb-1">
+                          ФИО / Имя:
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={editName}
+                          onChange={e => setEditName(e.target.value)}
+                          className="w-full bg-white rounded-pill px-3.5 py-2 text-xs text-dark border border-neutral-300 focus:outline-none focus:border-orange-cta focus-visible:ring-2 focus-visible:ring-orange/40 min-h-[44px]"
+                        />
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="text-[11px] font-mono-med font-semibold text-neutral-600 uppercase block mb-1">
+                            Университет:
+                          </label>
+                          <input
+                            type="text"
+                            value={editUniversity}
+                            onChange={e => setEditUniversity(e.target.value)}
+                            className="w-full bg-white rounded-pill px-3.5 py-2 text-xs text-dark border border-neutral-300 focus:outline-none focus:border-orange-cta focus-visible:ring-2 focus-visible:ring-orange/40 min-h-[44px]"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-mono-med font-semibold text-neutral-600 uppercase block mb-1">
+                            Факультет:
+                          </label>
+                          <input
+                            type="text"
+                            value={editFaculty}
+                            onChange={e => setEditFaculty(e.target.value)}
+                            className="w-full bg-white rounded-pill px-3.5 py-2 text-xs text-dark border border-neutral-300 focus:outline-none focus:border-orange-cta focus-visible:ring-2 focus-visible:ring-orange/40 min-h-[44px]"
+                          />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="text-[11px] font-mono-med font-semibold text-neutral-600 uppercase block mb-1">
+                            Курс (1–6):
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={6}
+                            value={editCourse}
+                            onChange={e => setEditCourse(Number(e.target.value))}
+                            className="w-full bg-white rounded-pill px-3.5 py-2 text-xs text-dark border border-neutral-300 focus:outline-none focus:border-orange-cta focus-visible:ring-2 focus-visible:ring-orange/40 min-h-[44px]"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-mono-med font-semibold text-neutral-600 uppercase block mb-1">
+                            Группа:
+                          </label>
+                          <input
+                            type="text"
+                            value={editGroup}
+                            onChange={e => setEditGroup(e.target.value)}
+                            className="w-full bg-white rounded-pill px-3.5 py-2 text-xs text-dark border border-neutral-300 focus:outline-none focus:border-orange-cta focus-visible:ring-2 focus-visible:ring-orange/40 min-h-[44px]"
+                          />
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          type="submit"
+                          disabled={editLoading}
+                          className="flex-1 btn-pill bg-orange-cta hover:bg-orange-hover text-white text-xs font-semibold py-2.5 min-h-[44px] cursor-pointer"
+                        >
+                          {editLoading ? 'Сохранение...' : 'Сохранить изменения'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setIsEditingProfile(false)}
+                          className="btn-pill bg-neutral-200 hover:bg-neutral-300 text-dark text-xs font-medium py-2.5 px-4 min-h-[44px] cursor-pointer"
+                        >
+                          Отмена
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="bg-orange/10 border border-orange/25 rounded-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-orange text-white flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-full bg-orange-cta text-white flex items-center justify-center shrink-0">
                     <LogIn className="w-5 h-5" />
                   </div>
                   <div>
                     <h4 className="text-xs sm:text-sm font-semibold text-dark">
                       Вход без аккаунта
                     </h4>
-                    <p className="text-[11px] text-neutral-600 leading-snug">
+                    <p className="text-[11px] text-neutral-700 leading-snug">
                       Вы можете свободно читать лекции и проходить тесты на этом устройстве. Войдите или создайте аккаунт, чтобы сохранять подписку и синхронизировать результат между телефоном и компьютером.
                     </p>
                   </div>
@@ -532,7 +754,7 @@ export const ProfileModal: React.FC = () => {
                     setActiveTab('accounts');
                     setProfileModalTab('accounts');
                   }}
-                  className="btn-pill bg-orange hover:bg-orange-hover text-white text-xs font-semibold py-2 px-4 shrink-0 shadow-xs cursor-pointer"
+                  className="btn-pill bg-orange-cta hover:bg-orange-hover text-white text-xs font-semibold py-2.5 px-4 min-h-[44px] shrink-0 shadow-xs cursor-pointer"
                 >
                   Войти / Создать акк
                 </button>
@@ -541,10 +763,10 @@ export const ProfileModal: React.FC = () => {
             {/* Metrics Tiles */}
             <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
               <div className="bg-neutral-50 rounded-item p-3 sm:p-4 text-center border border-neutral-100">
-                <span className="font-mono-med text-xl sm:text-2xl lg:text-3xl font-bold text-orange block">
+                <span className="font-mono-med text-xl sm:text-2xl lg:text-3xl font-bold text-orange-dark block">
                   {passedCount}
                 </span>
-                <span className="font-mono-med text-[10px] sm:text-xs text-neutral-500 uppercase tracking-wider mt-1 block">
+                <span className="font-mono-med text-[10px] sm:text-xs text-neutral-600 uppercase tracking-wider mt-1 block">
                   Сдано тестов
                 </span>
               </div>
@@ -553,7 +775,7 @@ export const ProfileModal: React.FC = () => {
                 <span className="font-mono-med text-xl sm:text-2xl lg:text-3xl font-bold text-dark block">
                   {averageScore}%
                 </span>
-                <span className="font-mono-med text-[10px] sm:text-xs text-neutral-500 uppercase tracking-wider mt-1 block">
+                <span className="font-mono-med text-[10px] sm:text-xs text-neutral-600 uppercase tracking-wider mt-1 block">
                   Средний балл
                 </span>
               </div>
@@ -562,7 +784,7 @@ export const ProfileModal: React.FC = () => {
                 <span className="font-mono-med text-xl sm:text-2xl lg:text-3xl font-bold text-dark block">
                   {profile.viewedNotes.length}
                 </span>
-                <span className="font-mono-med text-[10px] sm:text-xs text-neutral-500 uppercase tracking-wider mt-1 block">
+                <span className="font-mono-med text-[10px] sm:text-xs text-neutral-600 uppercase tracking-wider mt-1 block">
                   Конспектов
                 </span>
               </div>
@@ -570,24 +792,28 @@ export const ProfileModal: React.FC = () => {
 
             {/* Strict Locking Toggle */}
             <div className="bg-neutral-50 rounded-item p-4 border border-neutral-100 space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-3">
                 <div>
                   <span className="font-semibold text-xs sm:text-sm text-dark block">
                     Последовательная блокировка лекций
                   </span>
-                  <span className="text-[11px] text-neutral-500 block leading-snug mt-0.5">
+                  <span className="text-[11px] text-neutral-600 block leading-snug mt-0.5">
                     Тест лекции открывается после чтения конспекта; следующая лекция — после сдачи теста.
                   </span>
                 </div>
 
                 <button
+                  type="button"
+                  role="switch"
+                  aria-checked={profile.strictLocking}
+                  aria-label="Последовательная блокировка лекций"
                   onClick={toggleStrictLocking}
-                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                    profile.strictLocking ? 'bg-orange' : 'bg-neutral-300'
+                  className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus-visible:ring-2 focus-visible:ring-orange/40 ${
+                    profile.strictLocking ? 'bg-orange-cta' : 'bg-neutral-300'
                   }`}
                 >
                   <span
-                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                    className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
                       profile.strictLocking ? 'translate-x-5' : 'translate-x-0'
                     }`}
                   />
@@ -599,12 +825,12 @@ export const ProfileModal: React.FC = () => {
             <div className="space-y-3 pt-1 border-t border-neutral-100">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Bell className="w-4 h-4 text-orange" />
+                  <Bell className="w-4 h-4 text-orange-dark" />
                   <h4 className="font-mono-med text-xs font-bold uppercase tracking-wider text-dark">
                     Уведомления портала
                   </h4>
                   {unreadCount > 0 && (
-                    <span className="px-2 py-0.5 rounded-pill bg-orange text-white text-[10px] font-mono-med font-bold">
+                    <span className="px-2 py-0.5 rounded-pill bg-orange-cta text-white text-[10px] font-mono-med font-bold">
                       {pluralizeNotifications(unreadCount)}
                     </span>
                   )}
@@ -615,7 +841,7 @@ export const ProfileModal: React.FC = () => {
                     setActiveTab('notifications');
                     setProfileModalTab('notifications');
                   }}
-                  className="text-xs font-mono-med text-orange hover:text-orange-hover font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+                  className="text-xs font-mono-med text-orange-dark hover:text-orange-hover font-semibold flex items-center gap-1 cursor-pointer transition-colors min-h-[44px] sm:min-h-0"
                 >
                   <span>Все ({allNotifications.length})</span>
                   <ChevronRight className="w-3.5 h-3.5" />
@@ -687,31 +913,65 @@ export const ProfileModal: React.FC = () => {
 
         {/* TAB: Notifications Center */}
         {activeTab === 'notifications' && (
-          <div className="p-4 sm:p-6 lg:p-7 space-y-4">
-            {/* Header Toolbar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-neutral-100">
-              <div>
-                <h3 className="font-serif-med text-lg sm:text-xl font-bold text-dark flex items-center gap-2">
-                  <Bell className="w-5 h-5 text-orange" />
-                  <span>Центр уведомлений</span>
-                </h3>
-                <p className="text-xs text-neutral-500 font-mono-med mt-0.5">
-                  {unreadCount > 0 
-                    ? `${pluralizeNotifications(unreadCount)} требуют внимания`
-                    : 'Все уведомления прочитаны'}
-                </p>
+          <div className="p-4 sm:p-6 lg:p-7 pb-24 sm:pb-8 space-y-4">
+            {/* Header Toolbar - 2-tier clean layout (no squeezing, single-line text, crisp alignment) */}
+            <div className="space-y-3 pb-3 border-b border-neutral-100">
+              {/* Row 1: Title & Quick Actions */}
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="font-serif-med text-lg sm:text-xl font-bold text-dark flex items-center gap-2 whitespace-nowrap">
+                    <Bell className="w-4 h-4 sm:w-5 sm:h-5 text-orange shrink-0" />
+                    <span>Центр уведомлений</span>
+                  </h3>
+                  <p className="text-xs text-neutral-500 font-mono-med mt-0.5 whitespace-nowrap">
+                    {unreadCount > 0 
+                      ? `${pluralizeNotifications(unreadCount)} требуют внимания`
+                      : 'Все уведомления прочитаны'}
+                  </p>
+                </div>
+
+                {/* Actions */}
+                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                  {unreadCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => markAllNotificationsAsRead()}
+                      className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-neutral-200 hover:border-neutral-300 text-neutral-700 hover:text-dark bg-white text-xs font-mono-med transition-colors cursor-pointer shadow-xs whitespace-nowrap"
+                      title="Отметить все как прочитанные"
+                    >
+                      <CheckCheck className="w-3.5 h-3.5 text-emerald-600" />
+                      <span className="hidden sm:inline">Прочитать все</span>
+                    </button>
+                  )}
+
+                  {allNotifications.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm('Очистить все уведомления?')) {
+                          clearAllNotifications();
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-neutral-200 hover:border-red-200 text-neutral-500 hover:text-red-600 bg-white hover:bg-red-50/50 text-xs font-mono-med transition-colors cursor-pointer shadow-xs whitespace-nowrap"
+                      title="Очистить все уведомления"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Очистить</span>
+                    </button>
+                  )}
+                </div>
               </div>
 
-              <div className="flex items-center gap-2 flex-wrap">
-                {/* Filter chips */}
-                <div className="inline-flex rounded-pill bg-neutral-100 p-0.5 text-xs font-mono-med">
+              {/* Row 2: Filter Tabs */}
+              <div className="flex items-center justify-between pt-0.5">
+                <div className="inline-flex rounded-xl bg-neutral-100 p-1 text-xs font-mono-med border border-neutral-200/50">
                   <button
                     type="button"
                     onClick={() => setNotifFilter('all')}
-                    className={`px-3 py-1 rounded-pill transition-colors cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer whitespace-nowrap ${
                       notifFilter === 'all'
                         ? 'bg-white text-dark shadow-xs font-bold'
-                        : 'text-neutral-500 hover:text-dark'
+                        : 'text-neutral-500 hover:text-dark hover:bg-white/40'
                     }`}
                   >
                     Все ({allNotifications.length})
@@ -719,45 +979,22 @@ export const ProfileModal: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setNotifFilter('unread')}
-                    className={`px-3 py-1 rounded-pill transition-colors cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
                       notifFilter === 'unread'
                         ? 'bg-white text-dark shadow-xs font-bold'
-                        : 'text-neutral-500 hover:text-dark'
+                        : 'text-neutral-500 hover:text-dark hover:bg-white/40'
                     }`}
                   >
-                    Непрочитанные ({unreadCount})
+                    <span>Непрочитанные</span>
+                    <span className={`px-1.5 py-0.2 text-[10px] rounded-full font-bold ${
+                      notifFilter === 'unread'
+                        ? 'bg-orange text-white'
+                        : 'bg-neutral-200 text-neutral-700'
+                    }`}>
+                      {unreadCount}
+                    </span>
                   </button>
                 </div>
-
-                {/* Mark all as read */}
-                {unreadCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => markAllNotificationsAsRead()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-pill border border-neutral-200 hover:border-neutral-300 text-neutral-700 hover:text-dark bg-white text-xs font-mono-med transition-colors cursor-pointer"
-                    title="Отметить все как прочитанные"
-                  >
-                    <CheckCheck className="w-3.5 h-3.5 text-emerald-600" />
-                    <span className="hidden sm:inline">Прочитать все</span>
-                  </button>
-                )}
-
-                {/* Clear all */}
-                {allNotifications.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (window.confirm('Очистить все уведомления?')) {
-                        clearAllNotifications();
-                      }
-                    }}
-                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-pill border border-neutral-200 hover:border-red-200 text-neutral-500 hover:text-red-600 bg-white hover:bg-red-50/50 text-xs font-mono-med transition-colors cursor-pointer"
-                    title="Очистить все уведомления"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Очистить</span>
-                  </button>
-                )}
               </div>
             </div>
 
@@ -870,7 +1107,7 @@ export const ProfileModal: React.FC = () => {
 
         {/* TAB 2: Subscription & Payment */}
         {activeTab === 'subscription' && (
-          <div className="p-5 sm:p-6 lg:p-7 space-y-5">
+          <div className="p-5 sm:p-6 lg:p-7 pb-24 sm:pb-8 space-y-5">
             {isPremium ? (
               <div className="bg-gradient-to-br from-neutral-900 to-[#1f1f1f] text-white p-5 rounded-card space-y-4 border border-yellow-500/30">
                 <div className="flex items-center justify-between">
@@ -936,7 +1173,7 @@ export const ProfileModal: React.FC = () => {
 
                 <button
                   onClick={() => openPaymentModal('year')}
-                  className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm font-semibold py-3 min-h-[44px] flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+                  className="w-full btn-pill bg-orange-cta hover:bg-orange-hover text-white text-xs sm:text-sm font-semibold py-3 min-h-[44px] flex items-center justify-center gap-2 shadow-sm cursor-pointer"
                 >
                   <Sparkles className="w-4 h-4" />
                   <span>Оформить подписку Pro от 179 ₽/мес</span>
@@ -983,7 +1220,7 @@ export const ProfileModal: React.FC = () => {
 
         {/* TAB 3: Accounts Switcher & Server Auth */}
         {activeTab === 'accounts' && (
-          <div className="p-5 sm:p-6 lg:p-7 space-y-5">
+          <div className="p-5 sm:p-6 lg:p-7 pb-28 sm:pb-10 space-y-5">
             {/* Server Cloud Sync Status / Form */}
             {authToken ? (
               <div className="bg-emerald-50 border border-emerald-200 rounded-card p-4 sm:p-5 space-y-3">
@@ -1031,11 +1268,11 @@ export const ProfileModal: React.FC = () => {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-neutral-200 pb-3">
                   <div>
                     <h4 className="font-serif-med font-bold text-sm sm:text-base text-dark">
-                      {authSubMode === 'forgot' ? 'Восстановление пароля' : 'Облачный аккаунт студента'}
+                      {authSubMode === 'forgot' ? 'Восстановление доступа через Telegram' : 'Облачный аккаунт студента'}
                     </h4>
                     <p className="text-xs text-neutral-500">
                       {authSubMode === 'forgot'
-                        ? 'Сбросьте старый пароль с помощью 6-значного кода подтверждения.'
+                        ? 'Мгновенный сброс пароля с помощью кода в официальном Telegram-боте.'
                         : 'Войдите или зарегистрируйтесь для синхронизации подписки между телефоном и ПК.'}
                     </p>
                   </div>
@@ -1195,12 +1432,12 @@ export const ProfileModal: React.FC = () => {
                     <button
                       type="submit"
                       disabled={authLoading}
-                      className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-xs font-semibold py-2.5 min-h-[40px] flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                      className="w-full btn-pill bg-orange-cta hover:bg-orange-hover text-white text-xs font-semibold py-2.5 min-h-[44px] flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
                     >
                       <LogIn className="w-3.5 h-3.5" />
                       <span>{authLoading ? 'Авторизация...' : 'Войти в облачный аккаунт'}</span>
                     </button>
-                    <p className="text-center text-[11px] text-neutral-500 pt-1">
+                    <p className="text-center text-[11px] text-neutral-600 pt-1">
                       Нет аккаунта?{' '}
                       <button
                         type="button"
@@ -1209,7 +1446,7 @@ export const ProfileModal: React.FC = () => {
                           setAuthError(null);
                           setAuthSuccess(null);
                         }}
-                        className="text-orange font-semibold hover:underline cursor-pointer"
+                        className="text-orange-dark font-semibold hover:underline cursor-pointer"
                       >
                         Зарегистрироваться
                       </button>
@@ -1331,7 +1568,7 @@ export const ProfileModal: React.FC = () => {
                     {forgotStep === 1 ? (
                       <form onSubmit={handleRequestResetCode} className="space-y-3">
                         <p className="text-xs text-neutral-600 leading-relaxed">
-                          Укажите email, привязанный к вашему профилю. Мы сформируем 6-значный код для безопасной смены пароля:
+                          Укажите email вашего профиля. Мы отправим 6-значный код восстановления на почту и продублируем его через официального Telegram-бота:
                         </p>
                         <div>
                           <label className="text-[11px] font-mono-med font-semibold text-neutral-500 uppercase block mb-1">
@@ -1350,22 +1587,37 @@ export const ProfileModal: React.FC = () => {
                         <button
                           type="submit"
                           disabled={authLoading}
-                          className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-xs font-semibold py-2.5 min-h-[40px] flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                          className="w-full btn-pill bg-[#229ED9] hover:bg-[#1E88C7] text-white text-xs font-semibold py-2.5 min-h-[42px] flex items-center justify-center gap-2 cursor-pointer shadow-xs transition-all active:scale-[0.99]"
                         >
-                          <KeyRound className="w-3.5 h-3.5" />
-                          <span>{authLoading ? 'Проверка email...' : 'Получить проверочный код'}</span>
+                          <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24">
+                            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/>
+                          </svg>
+                          <span>{authLoading ? 'Формирование кода...' : 'Получить проверочный код в Telegram'}</span>
                         </button>
                       </form>
                     ) : (
-                      <form onSubmit={handleResetPasswordSubmit} className="space-y-3">
-                        <p className="text-xs text-neutral-600 leading-relaxed">
-                          Введите 6-значный код подтверждения и задайте новый пароль для <strong>{recoveryEmail}</strong>:
-                        </p>
+                      <form onSubmit={handleResetPasswordSubmit} className="space-y-3.5">
+                        <div className="bg-sky-50 border border-sky-200/80 rounded-card p-3 space-y-2">
+                          <p className="text-xs text-sky-950 leading-relaxed font-medium">
+                            Код для <strong>{recoveryEmail}</strong> готов! Откройте бота, нажмите «Запустить» (Start) — бот сразу покажет код:
+                          </p>
+                          <a
+                            href={recoveryTelegramUrl || `https://t.me/${oauthConfig.telegram.botUsername || 'medlectures_auth_bot'}?start=reset`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-pill bg-[#229ED9] hover:bg-[#1E88C7] text-white text-xs font-semibold shadow-xs transition-all active:scale-[0.99] min-h-[42px] cursor-pointer"
+                          >
+                            <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24">
+                              <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/>
+                            </svg>
+                            <span>Открыть Telegram-бота и забрать код</span>
+                          </a>
+                        </div>
 
                         {demoRecoveryCode && (
                           <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-btn flex items-center justify-between text-xs text-amber-900">
                             <div className="flex items-center gap-1.5 font-mono-med">
-                              <span>Код восстановления:</span>
+                              <span>Код для теста:</span>
                               <strong className="tracking-widest bg-amber-200/80 px-2 py-0.5 rounded text-amber-950 font-bold">
                                 {demoRecoveryCode}
                               </strong>
@@ -1382,7 +1634,7 @@ export const ProfileModal: React.FC = () => {
 
                         <div>
                           <label className="text-[11px] font-mono-med font-semibold text-neutral-500 uppercase block mb-1">
-                            6-значный проверочный код:
+                            6-значный проверочный код из Telegram:
                           </label>
                           <input
                             type="text"
@@ -1390,8 +1642,8 @@ export const ProfileModal: React.FC = () => {
                             maxLength={6}
                             value={recoveryCode}
                             onChange={e => setRecoveryCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                            placeholder="123456"
-                            className="w-full bg-white rounded-pill px-3 py-2 text-center text-sm font-mono-med font-bold tracking-widest text-dark border border-neutral-300 focus:outline-none focus:border-orange min-h-[38px]"
+                            placeholder="· · · · · ·"
+                            className="w-full bg-white rounded-pill px-3 py-2 text-center text-sm font-mono-med font-bold tracking-widest text-dark placeholder:text-neutral-400 placeholder:tracking-widest border border-neutral-300 focus:outline-none focus:border-orange min-h-[38px]"
                           />
                         </div>
 
@@ -1425,11 +1677,17 @@ export const ProfileModal: React.FC = () => {
                         <button
                           type="submit"
                           disabled={authLoading}
-                          className="w-full btn-pill bg-dark hover:bg-neutral-800 text-white text-xs font-semibold py-2.5 min-h-[40px] flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+                          className="w-full btn-pill bg-dark hover:bg-neutral-800 text-white text-xs font-semibold py-2.5 min-h-[42px] flex items-center justify-center gap-1.5 cursor-pointer shadow-xs transition-all active:scale-[0.99]"
                         >
                           <Check className="w-3.5 h-3.5 text-emerald-400" />
                           <span>{authLoading ? 'Сохранение...' : 'Сохранить новый пароль и войти'}</span>
                         </button>
+
+                        {recoveryCode.trim().length === 6 && recoveryPassword.length < 6 && (
+                          <div className="p-2 bg-amber-50 border border-amber-200/80 rounded-btn text-[11px] text-amber-900 text-center font-medium">
+                            Для сохранения задайте новый пароль выше (не менее 6 символов)
+                          </div>
+                        )}
 
                         <div className="flex items-center justify-between pt-1 text-[11px] text-neutral-500">
                           <button
@@ -1616,13 +1874,14 @@ export const ProfileModal: React.FC = () => {
         </div>
 
         {/* Footer */}
-        <div className="p-3.5 sm:p-4 border-t border-neutral-100 flex items-center justify-between bg-neutral-50 shrink-0">
-          <span className="text-[11px] text-neutral-400 font-mono-med">
+        <div className="p-3.5 sm:p-4 border-t border-neutral-100 flex items-center justify-between gap-2 bg-neutral-50 shrink-0">
+          <span className="text-[11px] text-neutral-600 font-mono-med truncate">
             {isAuthenticated ? `Активен: ${profile.name}` : 'Режим: Гость (без аккаунта)'}
           </span>
           <button
+            type="button"
             onClick={() => setIsProfileOpen(false)}
-            className="btn-pill bg-dark hover:bg-neutral-800 text-white text-xs font-medium py-2 px-5 min-h-[40px] cursor-pointer"
+            className="btn-pill bg-dark hover:bg-neutral-800 text-white text-xs font-medium py-2 px-5 min-h-[44px] cursor-pointer shrink-0"
           >
             Закрыть
           </button>
@@ -1670,7 +1929,7 @@ export const ProfileModal: React.FC = () => {
                 <ol className="list-decimal list-inside space-y-2 bg-neutral-50 p-3 rounded-lg border border-neutral-200">
                   <li>Откройте бота <strong>@BotFather</strong> в Telegram и отправьте команду <code>/newbot</code>.</li>
                   <li>Задайте имя и username бота (например, <code>medlectures_bot</code>). Скопируйте полученный <strong>API Token</strong>.</li>
-                  <li>В @BotFather отправьте команду <code>/setdomain</code>, выберите вашего бота и укажите домен: <code>141.133.201.56</code>.</li>
+                  <li>В @BotFather отправьте команду <code>/setdomain</code>, выберите вашего бота и укажите домен: <code>medlectures.ru</code>.</li>
                   <li>Пришлите разработчику (или сохраните в <code>.env</code>):
                     <div className="font-mono-med bg-neutral-900 text-neutral-100 p-2 rounded mt-1 text-[11px] select-all">
                       TELEGRAM_BOT_TOKEN=...<br />
@@ -1682,11 +1941,11 @@ export const ProfileModal: React.FC = () => {
             ) : (
               <div className="space-y-3 text-xs text-neutral-700">
                 <p>
-                  Приложение VK ID подключено (App ID: <code>54853445</code>). Если требуется обновить ключи, укажите их в <code>.env</code>:
+                  Для подключения VK ID укажите параметры приложения из кабинета VK ID в серверном файле <code>.env</code>:
                 </p>
                 <div className="font-mono-med bg-neutral-900 text-neutral-100 p-2.5 rounded text-[11px] select-all">
-                  VK_APP_ID=54853445<br />
-                  VK_APP_SECRET=ixthTcV44YLoQGC8EkKW
+                  VK_APP_ID=&lt;VK_APP_ID&gt;<br />
+                  VK_APP_SECRET=&lt;VK_APP_SECRET&gt;
                 </div>
               </div>
             )}

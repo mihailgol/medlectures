@@ -25,9 +25,18 @@ export const WatermarkOverlay: React.FC<WatermarkOverlayProps> = ({
   const { profile } = useApp();
   const [isCaptureActive, setIsCaptureActive] = useState(false);
 
-  const isGuest = !profile || profile.id === 'guest_device';
+  // Guests and free-tier visitors NEVER see watermarks — clean, aesthetic reading experience.
+  const isProActive = Boolean(
+    profile &&
+    profile.id !== 'guest_device' &&
+    profile.subscriptionTier === 'premium' &&
+    (!profile.subscriptionExpiresAt || new Date(profile.subscriptionExpiresAt).getTime() > Date.now())
+  );
+  const isGuest = !isProActive;
 
   useEffect(() => {
+    if (isGuest) return;
+
     // Detect screenshot shortcuts & window focus changes (Snipping tool / OS screenshot capture)
     const handleKeyDown = (e: KeyboardEvent) => {
       if (
@@ -66,12 +75,14 @@ export const WatermarkOverlay: React.FC<WatermarkOverlayProps> = ({
       window.removeEventListener('beforeprint', handleBlur);
       window.removeEventListener('afterprint', handleFocus);
     };
-  }, []);
+  }, [isGuest]);
 
-  // During normal peaceful reading:
-  // - For guests: NEVER show the watermark (zero visual clutter)
-  // - For authenticated users: only show if capture is attempted or explicitly requested
-  const shouldShow = alwaysVisible || (isCaptureActive && !isGuest);
+  // Never show for guests. For paid students: show strictly upon capture attempt or explicit trigger.
+  if (isGuest) {
+    return null;
+  }
+
+  const shouldShow = alwaysVisible || isCaptureActive;
 
   if (!shouldShow) {
     return null;
@@ -80,9 +91,8 @@ export const WatermarkOverlay: React.FC<WatermarkOverlayProps> = ({
   const effectiveOpacity = opacity !== undefined ? opacity : (dark ? 0.15 : 0.12);
   const fillColor = dark ? '#FFFFFF' : '#1B1B1B';
 
-  const watermarkText = isGuest
-    ? `Гостевой доступ · medlectures.ru · ID: ${profile?.id || 'guest_device'}`
-    : `${profile.name || 'Студент'} · ${profile.email || 'medlectures.ru'} · ID: ${profile.id} · medlectures.ru · Личный доступ`;
+  const userIdentifier = profile.email || (profile.telegramUsername ? `@${profile.telegramUsername}` : profile.name || profile.id);
+  const watermarkText = `${profile.name || 'Студент'} · ${userIdentifier} · ID: ${profile.id} · medlectures.ru · Личный доступ`;
 
   // Encode text safely for SVG data URI
   const escapedText = watermarkText

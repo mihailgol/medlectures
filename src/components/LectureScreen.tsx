@@ -19,10 +19,70 @@ import { resolveAssetUrl } from '../utils/assetUrl';
 import { cleanFileName } from '../utils/cleanFileName';
 import { WatermarkOverlay } from './WatermarkOverlay';
 
+function renderInlineFormatting(text: string): React.ReactNode {
+  const tokenRegex = /(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|<sub>[^<]+<\/sub>|<sup>[^<]+<\/sup>)/g;
+  const parts: React.ReactNode[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let k = 0;
+
+  while ((match = tokenRegex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push(text.slice(lastIndex, match.index));
+    }
+    const token = match[0];
+    if (token.startsWith('**') && token.endsWith('**')) {
+      parts.push(
+        <strong key={`b-${k++}`} className="font-semibold text-dark">
+          {renderInlineFormatting(token.slice(2, -2))}
+        </strong>
+      );
+    } else if (token.startsWith('*') && token.endsWith('*')) {
+      parts.push(
+        <em key={`i-${k++}`} className="italic">
+          {renderInlineFormatting(token.slice(1, -1))}
+        </em>
+      );
+    } else if (token.startsWith('`') && token.endsWith('`')) {
+      parts.push(
+        <code key={`c-${k++}`} className="font-mono-med text-[0.9em] bg-neutral-100 border border-neutral-200 px-1.5 py-0.5 rounded text-dark">
+          {token.slice(1, -1)}
+        </code>
+      );
+    } else if (token.startsWith('<sub>') && token.endsWith('</sub>')) {
+      parts.push(
+        <sub key={`sub-${k++}`} className="text-[0.75em] align-sub">
+          {token.slice(5, -6)}
+        </sub>
+      );
+    } else if (token.startsWith('<sup>') && token.endsWith('</sup>')) {
+      parts.push(
+        <sup key={`sup-${k++}`} className="text-[0.75em] align-super">
+          {token.slice(5, -6)}
+        </sup>
+      );
+    } else {
+      parts.push(token);
+    }
+    lastIndex = match.index + token.length;
+  }
+
+  if (lastIndex < text.length) {
+    parts.push(text.slice(lastIndex));
+  }
+
+  return parts.length === 1 ? parts[0] : parts;
+}
+
+function parseTableRow(line: string): string[] {
+  const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '');
+  return trimmed.split('|').map(cell => cell.trim());
+}
+
 /**
  * Publication-grade structured Markdown/note renderer for MedLectures.
  * Correctly parses section headers, subheadings, ordered/numbered lists,
- * bullet lists and formulas without converting body text into giant headers.
+ * bullet lists, Markdown tables and inline formulas/emphasis safely via React nodes.
  */
 function renderFormattedNote(rawContent: string): React.ReactNode {
   const lines = rawContent.split('\n');
@@ -37,10 +97,10 @@ function renderFormattedNote(rawContent: string): React.ReactNode {
         <ol key={`ol-${keyIdx++}`} className="space-y-2.5 my-3 pl-1 font-sans text-xs sm:text-sm md:text-base">
           {currentList.items.map((item, idx) => (
             <li key={idx} className="flex items-start gap-3 leading-relaxed text-neutral-800">
-              <span className="font-mono-med text-xs font-semibold text-orange bg-orange/10 px-2 py-0.5 rounded shrink-0 mt-0.5">
+              <span className="font-mono-med text-xs font-semibold text-orange-dark bg-orange/10 px-2 py-0.5 rounded shrink-0 mt-0.5">
                 {idx + 1}
               </span>
-              <span className="font-sans font-normal">{item}</span>
+              <span className="font-sans font-normal">{renderInlineFormatting(item)}</span>
             </li>
           ))}
         </ol>
@@ -50,8 +110,8 @@ function renderFormattedNote(rawContent: string): React.ReactNode {
         <ul key={`ul-${keyIdx++}`} className="space-y-2.5 my-3 pl-1 font-sans text-xs sm:text-sm md:text-base">
           {currentList.items.map((item, idx) => (
             <li key={idx} className="flex items-start gap-3 leading-relaxed text-neutral-800">
-              <span className="w-1.5 h-1.5 rounded-full bg-orange shrink-0 mt-2" />
-              <span className="font-sans font-normal">{item}</span>
+              <span className="w-1.5 h-1.5 rounded-full bg-orange-cta shrink-0 mt-2" />
+              <span className="font-sans font-normal">{renderInlineFormatting(item)}</span>
             </li>
           ))}
         </ul>
@@ -69,13 +129,58 @@ function renderFormattedNote(rawContent: string): React.ReactNode {
       continue;
     }
 
+    // Markdown table: | Header | Header | followed by | --- | --- |
+    if (
+      line.startsWith('|') &&
+      i + 1 < lines.length &&
+      /^\|?[\s\-:|]+\|?$/.test(lines[i + 1].trim()) &&
+      lines[i + 1].includes('-')
+    ) {
+      flushList();
+      const headers = parseTableRow(line);
+      const rows: string[][] = [];
+      let j = i + 2;
+      while (j < lines.length && lines[j].trim().startsWith('|')) {
+        rows.push(parseTableRow(lines[j]));
+        j++;
+      }
+      elements.push(
+        <div key={`tbl-${keyIdx++}`} className="my-4 overflow-x-auto rounded-item border border-neutral-200 max-w-full">
+          <table className="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr className="bg-neutral-100 border-b border-neutral-200">
+                {headers.map((h, hIdx) => (
+                  <th key={hIdx} className="px-3 py-2 font-semibold text-dark whitespace-nowrap">
+                    {renderInlineFormatting(h)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-neutral-200/80 bg-white">
+              {rows.map((row, rIdx) => (
+                <tr key={rIdx} className="hover:bg-neutral-50/70">
+                  {headers.map((_, cIdx) => (
+                    <td key={cIdx} className="px-3 py-2 text-neutral-800 align-top">
+                      {renderInlineFormatting(row[cIdx] ?? '')}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+      i = j - 1;
+      continue;
+    }
+
     // Header 2: ## Section Title
     if (line.startsWith('## ')) {
       flushList();
       const title = line.replace(/^##\s+/, '');
       elements.push(
         <h3 key={`h2-${keyIdx++}`} className="font-serif-med text-base sm:text-lg md:text-xl font-bold text-dark pt-5 pb-1.5 border-b border-neutral-200/90 flex items-center gap-2">
-          <span>{title}</span>
+          <span>{renderInlineFormatting(title)}</span>
         </h3>
       );
       continue;
@@ -88,7 +193,7 @@ function renderFormattedNote(rawContent: string): React.ReactNode {
       elements.push(
         <div key={`h3-${keyIdx++}`} className="pt-4 pb-1">
           <span className="inline-block text-xs sm:text-sm font-semibold text-dark bg-neutral-100 border border-neutral-200/80 px-2.5 py-1 rounded-md">
-            {title}
+            {renderInlineFormatting(title)}
           </span>
         </div>
       );
@@ -107,7 +212,7 @@ function renderFormattedNote(rawContent: string): React.ReactNode {
     }
 
     // Bullet list item: - or * or •
-    const ulMatch = line.match(/^[\-\n•]\s+(.*)/);
+    const ulMatch = line.match(/^[\-\*•]\s+(.*)/);
     if (ulMatch) {
       if (!currentList || currentList.type !== 'ul') {
         flushList();
@@ -121,7 +226,7 @@ function renderFormattedNote(rawContent: string): React.ReactNode {
     flushList();
     elements.push(
       <p key={`p-${keyIdx++}`} className="leading-relaxed text-xs sm:text-sm md:text-base text-neutral-800 my-2 font-normal">
-        {line}
+        {renderInlineFormatting(line)}
       </p>
     );
   }
@@ -316,9 +421,11 @@ export const LectureScreen: React.FC = () => {
       let score = 0;
       questions.forEach(q => {
         const userAnswers = selectedAnswers[q.id] || [];
+        const userSet = new Set(userAnswers);
+        const correctSet = new Set(q.correctOptionIds || []);
         const isCorrect =
-          userAnswers.length === q.correctOptionIds.length &&
-          userAnswers.every(id => q.correctOptionIds.includes(id));
+          userSet.size === correctSet.size &&
+          [...userSet].every(id => correctSet.has(id));
         if (isCorrect) score += 1;
       });
 
@@ -393,7 +500,7 @@ export const LectureScreen: React.FC = () => {
           <span>{topTag}</span>
         </button>
 
-        <span className="font-mono-med text-xs sm:text-sm tracking-wider text-neutral-500 uppercase font-bold">
+        <span className="font-mono-med text-xs sm:text-sm tracking-wider text-neutral-600 uppercase font-bold">
           {topStepTag}
         </span>
       </div>
@@ -401,7 +508,7 @@ export const LectureScreen: React.FC = () => {
       {/* 2. Main Title */}
       <div className="px-1">
         <h1 className="font-serif-med text-2xl sm:text-3xl md:text-4xl font-bold text-dark leading-tight">
-          {titlePrefix} · <span className="text-orange italic font-normal">{titleSuffix}</span>
+          {titlePrefix} · <span className="text-orange-dark italic font-normal">{titleSuffix}</span>
         </h1>
       </div>
 
@@ -413,7 +520,7 @@ export const LectureScreen: React.FC = () => {
             className={`btn-pill text-xs sm:text-sm font-mono-med font-bold tracking-wider uppercase transition-all py-2.5 sm:py-3 min-h-[44px] ${
               lectureStep === 1
                 ? 'bg-dark text-white shadow-sm'
-                : 'bg-white text-neutral-600 hover:text-dark border border-neutral-200 shadow-med-soft'
+                : 'bg-white text-neutral-700 hover:text-dark border border-neutral-200 shadow-med-soft'
             }`}
           >
             1 · Конспект
@@ -423,8 +530,8 @@ export const LectureScreen: React.FC = () => {
             onClick={() => setLectureStep(2)}
             className={`btn-pill text-xs sm:text-sm font-mono-med font-bold tracking-wider uppercase transition-all py-2.5 sm:py-3 min-h-[44px] ${
               lectureStep === 2
-                ? 'bg-orange text-white shadow-sm'
-                : 'bg-white text-neutral-600 hover:text-dark border border-neutral-200 shadow-med-soft'
+                ? 'bg-orange-cta text-white shadow-sm'
+                : 'bg-white text-neutral-700 hover:text-dark border border-neutral-200 shadow-med-soft'
             }`}
           >
             2 · Тест
@@ -547,7 +654,7 @@ export const LectureScreen: React.FC = () => {
             </div>
 
             <div className="relative z-10 text-xs sm:text-sm md:text-base text-neutral-700 leading-relaxed space-y-4">
-              <p className="font-medium text-dark bg-neutral-50 p-4 sm:p-5 rounded-item border border-neutral-100">
+              <p className="font-medium text-dark bg-neutral-50 p-4 sm:p-5 rounded-item border border-neutral-100 max-w-prose">
                 {material.summary}
               </p>
 
@@ -571,7 +678,7 @@ export const LectureScreen: React.FC = () => {
                       <div className="font-semibold text-sm sm:text-base text-white truncate group-hover:text-orange transition-colors">
                         {material.name ? cleanFileName(material.name) : 'Оригинальный конспект лекции'}
                       </div>
-                      <div className="font-mono-med text-xs text-neutral-400 mt-0.5">
+                      <div className="font-mono-med text-xs text-neutral-300 mt-0.5">
                         {material.format || 'PDF'} · {material.size} · Постраничное чтение, оглавление и поиск
                       </div>
                     </div>
@@ -588,7 +695,7 @@ export const LectureScreen: React.FC = () => {
                         isProLocked
                       });
                     }}
-                    className="btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm font-semibold py-2.5 px-4 flex items-center justify-center gap-2 shadow-sm shrink-0 cursor-pointer"
+                    className="btn-pill bg-orange-cta hover:bg-orange-hover text-white text-xs sm:text-sm font-semibold py-2.5 px-4 flex items-center justify-center gap-2 shadow-sm shrink-0 cursor-pointer"
                   >
                     <BookOpen className="w-4 h-4" />
                     <span>Открыть ридер</span>
@@ -597,7 +704,7 @@ export const LectureScreen: React.FC = () => {
               )}
 
               {material.fullContent && (
-                <div className="space-y-2 pt-2 text-neutral-800">
+                <div className="space-y-2 pt-2 text-neutral-800 max-w-prose">
                   {renderFormattedNote(material.fullContent)}
                 </div>
               )}
@@ -613,7 +720,7 @@ export const LectureScreen: React.FC = () => {
                   }
                   setLectureStep(2);
                 }}
-                className="w-full btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm md:text-base font-semibold flex items-center justify-center gap-2 shadow-sm py-3 sm:py-3.5 min-h-[46px] cursor-pointer"
+                className="w-full btn-pill bg-orange-cta hover:bg-orange-hover text-white text-xs sm:text-sm md:text-base font-semibold flex items-center justify-center gap-2 shadow-sm py-3 sm:py-3.5 min-h-[46px] cursor-pointer"
               >
                 <span>{isProLocked ? 'Пройти тестирование (Тариф Pro)' : 'Перейти к тестированию по лекции'}</span>
                 {isProLocked ? <Sparkles className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
@@ -627,7 +734,7 @@ export const LectureScreen: React.FC = () => {
       {lectureStep === 2 && (
         isProLocked ? (
           <div className="bg-white rounded-card p-6 sm:p-10 shadow-med-soft border border-neutral-100/60 text-center space-y-4 max-w-xl mx-auto my-6 animate-in fade-in duration-200">
-            <div className="w-16 h-16 rounded-full bg-orange/10 text-orange mx-auto flex items-center justify-center">
+            <div className="w-16 h-16 rounded-full bg-orange/10 text-orange-dark mx-auto flex items-center justify-center">
               <Sparkles className="w-8 h-8" />
             </div>
             <h3 className="font-serif-med text-xl sm:text-2xl font-bold text-dark">
@@ -647,7 +754,7 @@ export const LectureScreen: React.FC = () => {
               <button
                 type="button"
                 onClick={() => openPaymentModal('year')}
-                className="btn-pill bg-orange hover:bg-orange-hover text-white text-xs sm:text-sm font-semibold px-6 py-2.5 min-h-[44px] shadow-sm flex items-center gap-2 cursor-pointer"
+                className="btn-pill bg-orange-cta hover:bg-orange-hover text-white text-xs sm:text-sm font-semibold px-6 py-2.5 min-h-[44px] shadow-sm flex items-center gap-2 cursor-pointer"
               >
                 <Sparkles className="w-4 h-4" />
                 <span>Оформить тариф Pro</span>
@@ -667,7 +774,7 @@ export const LectureScreen: React.FC = () => {
                   <h3 className="font-semibold text-sm sm:text-base text-dark truncate">
                     Конспект лекции
                   </h3>
-                  <div className="font-mono-med text-[11px] text-neutral-400 uppercase tracking-wider mt-0.5">
+                  <div className="font-mono-med text-[11px] text-neutral-600 uppercase tracking-wider mt-0.5">
                     ФАЙЛ · {material.format}, {material.size}
                   </div>
                 </div>
@@ -676,10 +783,10 @@ export const LectureScreen: React.FC = () => {
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setLectureStep(1)}
-                  className="btn-pill bg-neutral-100 hover:bg-dark hover:text-white text-dark border border-neutral-200 text-xs py-2 px-3.5 min-h-[38px] cursor-pointer flex items-center gap-1.5 transition-colors"
+                  className="btn-pill bg-neutral-100 hover:bg-dark hover:text-white text-dark border border-neutral-200 text-xs py-2 px-3.5 min-h-[44px] cursor-pointer flex items-center gap-1.5 transition-colors"
                   title="Открыть конспект"
                 >
-                  <BookOpen className="w-3.5 h-3.5 text-orange" />
+                  <BookOpen className="w-3.5 h-3.5 text-orange-dark" />
                   <span>Конспект</span>
                 </button>
               </div>
@@ -776,8 +883,8 @@ export const LectureScreen: React.FC = () => {
                         disabled={!(selectedAnswers[currentQuestion.id]?.length > 0)}
                         className={`w-full btn-pill text-xs sm:text-sm md:text-base font-semibold flex items-center justify-center gap-2 shadow-sm py-3 sm:py-3.5 min-h-[46px] ${
                           selectedAnswers[currentQuestion.id]?.length > 0
-                            ? 'bg-orange hover:bg-orange-hover text-white'
-                            : 'bg-[#2A2A2A] text-neutral-500 cursor-not-allowed border border-neutral-800'
+                            ? 'bg-orange-cta hover:bg-orange-hover text-white'
+                            : 'bg-[#2A2A2A] text-neutral-400 cursor-not-allowed border border-neutral-800'
                         }`}
                       >
                         <span>
@@ -792,7 +899,7 @@ export const LectureScreen: React.FC = () => {
 
               {/* Informational card below active test (matching Page 5 mockup) */}
               <div className="bg-white rounded-card p-4 sm:p-5 shadow-med-soft border border-neutral-100/60 space-y-2">
-                <div className="font-mono-med text-[10px] sm:text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
+                <div className="font-mono-med text-[10px] sm:text-[11px] font-bold text-neutral-600 uppercase tracking-wider">
                   После теста
                 </div>
                 <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed">
@@ -860,9 +967,11 @@ export const LectureScreen: React.FC = () => {
                   {questions.map((q, idx) => {
                     const userAns = selectedAnswers[q.id] || [];
                     const evaluated = evaluatedAnswers[q.id];
+                    const userSet = new Set(userAns);
+                    const correctSet = new Set(q.correctOptionIds || []);
                     const isCorrect = evaluated !== undefined ? evaluated.isCorrect : (
-                      userAns.length === q.correctOptionIds.length &&
-                      userAns.every(id => q.correctOptionIds.includes(id))
+                      userSet.size === correctSet.size &&
+                      [...userSet].every(id => correctSet.has(id))
                     );
                     const explanation = evaluated?.explanation || q.explanation;
                     const correctList = evaluated?.correctOptionIds || q.correctOptionIds || [];

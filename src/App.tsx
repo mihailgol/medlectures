@@ -25,12 +25,20 @@ export const AppContent: React.FC = () => {
 
   useEffect(() => {
     try {
+      let visitorId = localStorage.getItem('medlectures_visitor_id');
+      if (!visitorId) {
+        visitorId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `v_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+        localStorage.setItem('medlectures_visitor_id', visitorId);
+      }
       fetch('/api/analytics/ping', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           path: window.location.pathname || `/${currentView}`,
-          userId: profile?.id
+          userId: profile?.id,
+          visitorId
         })
       }).catch(() => {});
     } catch {
@@ -44,15 +52,15 @@ export const AppContent: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-canvas flex flex-col justify-between selection:bg-orange selection:text-white">
-      <div>
+    <div className="min-h-screen bg-canvas flex flex-col justify-between selection:bg-orange-cta selection:text-white overflow-x-hidden">
+      <div className="min-w-0 w-full">
         <Header />
 
-        <main className="pt-2">
+        <main className="pt-2 min-w-0">
           {currentView === 'home' && <HomeScreen />}
           {currentView === 'discipline' && <DisciplineScreen />}
           {currentView === 'lecture' && <LectureScreen />}
-          <Suspense fallback={<div className="p-8 text-center text-neutral-400 font-mono-med text-sm">Загрузка...</div>}>
+          <Suspense fallback={<div className="p-8 text-center text-neutral-600 font-mono-med text-sm">Загрузка...</div>}>
             {currentView === 'admin' && <AdminScreen />}
             {currentView === 'materials' && <MaterialsScreen />}
           </Suspense>

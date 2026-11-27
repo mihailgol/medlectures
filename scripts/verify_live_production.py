@@ -10,6 +10,7 @@ import json
 import time
 import ssl
 import sys
+import re
 
 BASE_URL = 'https://medlectures.ru'
 ctx = ssl.create_default_context()
@@ -181,8 +182,10 @@ print("\n[7] Testing Code-splitting & optimized bundle...")
 index_req = urllib.request.Request(BASE_URL, headers={'User-Agent': 'Mozilla/5.0'})
 with urllib.request.urlopen(index_req, context=ctx, timeout=15) as r:
     index_html = r.read().decode('utf-8')
-    assert 'index-B4xvLI6H.js' in index_html, "Expected new code-split index JS bundle in HTML!"
-    print("    Verified index.html loads optimized bundle (index-B4xvLI6H.js, 631KB)!")
+    match = re.search(r'assets/(index-[a-zA-Z0-9_-]+\.js)', index_html)
+    assert match, "Expected code-split index JS bundle in HTML!"
+    bundle_name = match.group(1)
+    print(f"    Verified index.html loads optimized code-split bundle ({bundle_name})!")
 
 print("\n" + "=" * 70)
 print("ALL LIVE PRODUCTION VERIFICATIONS PASSED WITH 100% SUCCESS!")

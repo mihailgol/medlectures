@@ -10,12 +10,19 @@ const rootDir = path.resolve(__dirname, '..');
 
 // Helper to start the server for endpoint testing
 let serverProcess;
-let baseUrl = 'http://127.0.0.1:4000';
+let baseUrl = '';
+let serverMod;
+let origUsersContent = null;
+const dataDir = process.env.MEDLECTURES_DATA_DIR || path.join(rootDir, 'server', 'data');
+const usersPath = path.join(dataDir, 'users.json');
 
 test.before(async () => {
+  if (fs.existsSync(usersPath)) {
+    origUsersContent = fs.readFileSync(usersPath, 'utf8');
+  }
   // Dynamically import express app from server/server.ts
-  const serverModule = await import('../server/server.ts');
-  const app = serverModule.app || serverModule.default;
+  serverMod = await import('../server/server.ts');
+  const app = serverMod.app || serverMod.default;
   
   await new Promise((resolve) => {
     const server = app.listen(0, '127.0.0.1', () => {
@@ -28,6 +35,9 @@ test.before(async () => {
 });
 
 test.after(async () => {
+  if (origUsersContent !== null) {
+    fs.writeFileSync(usersPath, origUsersContent, 'utf8');
+  }
   if (serverProcess) {
     if (typeof serverProcess.closeAllConnections === 'function') {
       serverProcess.closeAllConnections();
@@ -37,7 +47,6 @@ test.after(async () => {
       setTimeout(resolve, 300).unref();
     });
   }
-  setImmediate(() => process.exit(0));
 });
 
 // ==============================================================================
@@ -69,14 +78,21 @@ test('Рубеж 1: Direct download buttons removed and replaced with online rea
 // ==============================================================================
 // 2. РУБЕЖ 2: Динамические персональные водяные знаки (Dynamic Watermark)
 // ==============================================================================
-test('Рубеж 2: WatermarkOverlay renders dynamic student credentials and guest identifier with dark mode support', () => {
+test('Рубеж 2: WatermarkOverlay returns null for guests and renders capture watermark for paid users (incl. Telegram Pro without email)', () => {
   const watermarkComponent = fs.readFileSync(path.join(rootDir, 'src/components/WatermarkOverlay.tsx'), 'utf8');
   const lectureScreen = fs.readFileSync(path.join(rootDir, 'src/components/LectureScreen.tsx'), 'utf8');
   const disciplineScreen = fs.readFileSync(path.join(rootDir, 'src/components/DisciplineScreen.tsx'), 'utf8');
 
-  // Component structure
-  assert.ok(watermarkComponent.includes('Гостевой доступ · medlectures.ru · ID:'), 'Watermark must include guest format');
+  // Guests return null (no cluttered guest watermark)
+  assert.equal(watermarkComponent.includes('Гостевой доступ'), false, 'WatermarkOverlay must not render legacy guest watermark text');
+  assert.ok(watermarkComponent.includes('const isGuest = !isProActive;'), 'WatermarkOverlay must gate exclusively on Pro status');
+  assert.ok(watermarkComponent.includes('if (isGuest) {\n    return null;\n  }'), 'WatermarkOverlay must return null for guests/free users');
+
+  // Paid users (including email-less Telegram Pro users) render capture watermark
+  assert.ok(watermarkComponent.includes('profile.telegramUsername'), 'Watermark must support email-less Telegram Pro users');
+  assert.ok(watermarkComponent.includes('isCaptureActive'), 'Watermark must activate on capture attempt');
   assert.ok(watermarkComponent.includes('Личный доступ'), 'Watermark must include personal access note');
+  assert.ok(watermarkComponent.includes('medlectures.ru'), 'Watermark must include medlectures.ru domain');
   assert.ok(watermarkComponent.includes('pointer-events-none'), 'Watermark must not capture mouse clicks');
   assert.ok(watermarkComponent.includes('select-none'), 'Watermark must not be highlightable');
   assert.ok(watermarkComponent.includes('svg xmlns='), 'Watermark must generate SVG pattern');
@@ -166,8 +182,7 @@ test('Рубеж 5: Direct unauthenticated downloading of raw educational PDF an
   const offerRes = await fetch(`${baseUrl}/materials/public_offer_medlectures.pdf`);
   assert.equal(offerRes.status, 200, 'Public offer PDF must remain accessible for consumer compliance');
 
-  // Test 4: Authenticated request with valid session token is allowed with inline disposition
-  // Register a test student to get a valid token
+  // Test 4: Free student gets 403 PRO_SUBSCRIPTION_REQUIRED on paid/exam materials
   const regEmail = `protect_test_${Date.now()}@student.med.ru`;
   const regRes = await fetch(`${baseUrl}/api/auth/register`, {
     method: 'POST',
@@ -179,23 +194,57 @@ test('Рубеж 5: Direct unauthenticated downloading of raw educational PDF an
     })
   });
   assert.equal(regRes.status, 200);
-  const { token } = await regRes.json();
-  assert.ok(token, 'Student session token must be returned');
+  const { token: freeToken, user: freeUser } = await regRes.json();
+  assert.ok(freeToken, 'Student session token must be returned');
 
-  // Fetch educational PDF with valid student token in Authorization header
-  const authPdfRes = await fetch(`${baseUrl}/materials/OD_palpation_mechnikov.pdf`, {
-    headers: { 'Authorization': `Bearer ${token}` }
+  const freePalpationRes = await fetch(`${baseUrl}/materials/OD_palpation_mechnikov.pdf`, {
+    headers: { 'Authorization': `Bearer ${freeToken}` }
   });
-  assert.equal(authPdfRes.status, 200, 'Authenticated request with student token header must succeed (200)');
+  assert.equal(freePalpationRes.status, 403, 'Free student must receive 403 on paid/unlinked material PDF');
+  const freePalpationData = await freePalpationRes.json();
+  assert.equal(freePalpationData.code, 'PRO_SUBSCRIPTION_REQUIRED');
+
+  const freeExamRes = await fetch(`${baseUrl}/materials/histo_exam01.pdf`, {
+    headers: { 'Authorization': `Bearer ${freeToken}` }
+  });
+  assert.equal(freeExamRes.status, 403, 'Free student must receive 403 on Pro exam PDF');
+  const freeExamData = await freeExamRes.json();
+  assert.equal(freeExamData.code, 'PRO_SUBSCRIPTION_REQUIRED');
+
+  // Test 5: Paid Pro student and Admin receive 200 with inline disposition & noindex headers
+  const users = serverMod.readUsers();
+  const targetUser = users.find((u) => u.id === freeUser.id);
+  assert.ok(targetUser);
+  targetUser.subscriptionTier = 'premium';
+  targetUser.subscriptionPlan = 'year';
+  targetUser.subscriptionExpiresAt = new Date(Date.now() + 30 * 86400 * 1000).toISOString();
+  serverMod.writeUsers(users);
+
+  const authPdfRes = await fetch(`${baseUrl}/materials/OD_palpation_mechnikov.pdf`, {
+    headers: { 'Authorization': `Bearer ${freeToken}` }
+  });
+  assert.equal(authPdfRes.status, 200, 'Pro student request with Bearer token must succeed (200)');
   assert.ok(authPdfRes.headers.get('content-disposition')?.includes('inline'), 'Content-Disposition must be inline, not attachment');
   assert.equal(authPdfRes.headers.get('x-robots-tag'), 'noindex, nofollow, noarchive', 'X-Robots-Tag must prevent indexing');
 
+  const proExamRes = await fetch(`${baseUrl}/materials/histo_exam01.pdf`, {
+    headers: { 'Authorization': `Bearer ${freeToken}` }
+  });
+  assert.equal(proExamRes.status, 200, 'Pro student must be able to read exam PDF (200)');
+
   // Fetch educational document with token in query string parameter (?token=)
-  const authQueryRes = await fetch(`${baseUrl}/materials/hypertension_notes.html?token=${token}`);
-  assert.equal(authQueryRes.status, 200, 'Authenticated request with query token must succeed (200)');
+  const authQueryRes = await fetch(`${baseUrl}/materials/hypertension_notes.html?token=${freeToken}`);
+  assert.equal(authQueryRes.status, 200, 'Pro student request with query token must succeed (200)');
   assert.ok(authQueryRes.headers.get('content-disposition')?.includes('inline'));
 
-  // Test 5: Nginx configuration file exists and intercepts all protected educational document formats
+  // Admin token also succeeds (200)
+  const adminToken = serverMod.generateAdminToken();
+  const adminExamRes = await fetch(`${baseUrl}/materials/histo_exam01.pdf`, {
+    headers: { 'Authorization': `Bearer ${adminToken}` }
+  });
+  assert.equal(adminExamRes.status, 200, 'Admin token must access /materials/*.pdf (200)');
+
+  // Test 6: Nginx configuration file exists and intercepts all protected educational document formats
   const nginxConf = fs.readFileSync(path.join(rootDir, 'nginx/medlectures_protection.conf'), 'utf8');
   assert.ok(nginxConf.includes('location ~* ^/(uploads|materials)/.*\\.(pdf|docx?|zip|html)$'), 'Nginx configuration must intercept raw PDF/DOCX/HTML/ZIP requests');
   assert.ok(nginxConf.includes('proxy_pass http://127.0.0.1:4000;'), 'Nginx must proxy educational requests to protected backend');
