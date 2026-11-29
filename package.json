@@ -7,7 +7,7 @@
     "dev": "vite",
     "server": "tsx server/server.ts",
     "build:server": "esbuild server/server.ts --bundle --platform=node --format=esm --packages=external --minify --outfile=server/server.js",
-    "build": "tsc && vite build && npm run build:server",
+    "build": "tsc && NODE_ENV=production vite build && npm run build:server",
     "start": "tsx server/server.ts",
     "start:prod": "node server/server.js",
     "preview": "vite preview",
