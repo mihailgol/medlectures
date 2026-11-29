@@ -16,7 +16,8 @@ export default {
         },
         orange: {
           DEFAULT: '#F05A0A',
-          hover: '#D84E06',
+          cta: '#C84600',
+          hover: '#B83E00',
           light: '#FFF0EA',
           dark: '#B83E00'
         },

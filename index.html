@@ -2,15 +2,132 @@
 <html lang="ru">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23F05A0A'><path d='M12 3L1 9l4 2.18v6L12 21l7-3.82v-6l2-1.09V17h2V9L12 3zm6.82 6L12 12.72 5.18 9 12 5.28 18.82 9zM17 15.99l-5 2.73-5-2.73v-3.72L12 15l5-2.73v3.72z'/></svg>" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="shortcut icon" href="/favicon.ico" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>MedLectures — Образовательный медицинский портал</title>
+    <title>MedLectures — Образовательный медицинский портал для студентов</title>
+    <meta name="description" content="MedLectures — образовательный онлайн-портал материалов для самоподготовки студентов медицинских вузов: лекции, структурированные конспекты, тесты с эталонными ответами и экзаменационные билеты по 11 дисциплинам." />
+    <meta name="keywords" content="медицинские лекции, конспекты, медицинские тесты, подготовка к экзаменам, анатомия, гистология, биохимия, физиология, MedLectures" />
+    <meta property="og:title" content="MedLectures — Образовательный медицинский портал" />
+    <meta property="og:description" content="Материалы для самоподготовки студентов медицинских вузов: лекции, конспекты, тесты с эталонами ответов." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://medlectures.ru" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600;1,700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&display=swap" rel="stylesheet">
+    <script async src="https://telegram.org/js/telegram-widget.js?22"></script>
   </head>
   <body class="bg-canvas text-dark antialiased min-h-screen">
-    <div id="root"></div>
+    <div id="root">
+      <!-- Pre-rendered semantic snapshot for search bots, robots, and curl (replaced upon React boot) -->
+      <header style="max-width: 1152px; margin: 0 auto; padding: 16px 20px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 16px 24px; border-radius: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.04);">
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <div style="width: 44px; height: 44px; background: #1B1B1B; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: #E65100; font-weight: bold; font-size: 20px;">M</div>
+            <div>
+              <div style="font-family: 'Playfair Display', serif; font-size: 20px; font-weight: 700; color: #1B1B1B;">MedLectures</div>
+              <div style="font-size: 11px; color: #777;">Образовательный портал для студентов медицинских вузов</div>
+            </div>
+          </div>
+          <nav style="display: flex; gap: 16px; font-size: 13px;">
+            <a href="/oferta" style="color: #666; text-decoration: none;">Оферта</a>
+            <a href="/privacy" style="color: #666; text-decoration: none;">Политика (152-ФЗ)</a>
+            <a href="/refund" style="color: #666; text-decoration: none;">Возврат</a>
+            <a href="/contacts" style="color: #666; text-decoration: none;">Контакты</a>
+          </nav>
+        </div>
+      </header>
+
+      <main style="max-width: 1152px; margin: 0 auto; padding: 12px 20px 48px;">
+        <section style="background: #1B1B1B; color: #fff; padding: 36px 32px; border-radius: 24px; margin-bottom: 24px;">
+          <div style="display: inline-block; background: #E65100; color: #fff; padding: 4px 12px; border-radius: 20px; font-size: 11px; font-weight: bold; text-transform: uppercase; margin-bottom: 16px;">
+            Материалы для самоподготовки
+          </div>
+          <h1 style="font-family: 'Playfair Display', serif; font-size: 32px; font-weight: 700; margin-bottom: 12px;">
+            Единая платформа подготовки к экзаменам и зачетам
+          </h1>
+          <p style="color: #ccc; font-size: 15px; max-width: 720px; line-height: 1.6; margin-bottom: 24px;">
+            Структурированные лекции, краткие конспекты, интерактивное тестирование, случайные экзаменационные билеты и автоматическая проверка письменных ответов по эталонным ответам из материалов портала.
+          </p>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px;">
+            <div style="background: #262626; padding: 16px; border-radius: 14px;">
+              <div style="font-size: 28px; font-weight: bold; color: #E65100;">11</div>
+              <div style="font-size: 11px; color: #aaa; text-transform: uppercase;">Дисциплин</div>
+            </div>
+            <div style="background: #262626; padding: 16px; border-radius: 14px;">
+              <div style="font-size: 28px; font-weight: bold; color: #fff;">2234+</div>
+              <div style="font-size: 11px; color: #d4d4d4; text-transform: uppercase;">Вопросов с эталонами</div>
+            </div>
+            <div style="background: #262626; padding: 16px; border-radius: 14px;">
+              <div style="font-size: 28px; font-weight: bold; color: #fff;">144</div>
+              <div style="font-size: 11px; color: #d4d4d4; text-transform: uppercase;">Учебных лекций</div>
+            </div>
+            <div style="background: #262626; padding: 16px; border-radius: 14px;">
+              <div style="font-size: 28px; font-weight: bold; color: #F05A0A;">249</div>
+              <div style="font-size: 11px; color: #d4d4d4; text-transform: uppercase;">Тестовых блоков</div>
+            </div>
+          </div>
+        </section>
+
+        <section style="background: #fff; padding: 24px; border-radius: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); margin-bottom: 24px;">
+          <h2 style="font-family: 'Playfair Display', serif; font-size: 22px; font-weight: 700; margin-bottom: 12px; color: #1B1B1B;">
+            Медицинские дисциплины
+          </h2>
+          <p style="font-size: 13px; color: #666; margin-bottom: 16px;">
+            Общая и биоорганическая химия, Медицинский английский, Биология, Анатомия человека, Гистология, БЖД, Нормальная физиология, Биохимия, Микробиология, Оперативная хирургия, Гигиена.
+          </p>
+        </section>
+
+        <section style="background: #fff; padding: 24px; border-radius: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.04);">
+          <h2 style="font-family: 'Playfair Display', serif; font-size: 22px; font-weight: 700; margin-bottom: 8px; color: #1B1B1B;">
+            Тарифные планы и доступ
+          </h2>
+          <p style="font-size: 13px; color: #666; margin-bottom: 20px;">
+            Мгновенный доступ ко всем лекциям, конспектам и экзаменационным тестам. Электронный чек самозанятого из приложения «Мой налог» направляется на указанный email.
+          </p>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px;">
+            <div style="border: 1px solid #eee; border-radius: 16px; padding: 20px;">
+              <h3 style="font-size: 16px; font-weight: bold; color: #1B1B1B;">Семестр (4 месяца)</h3>
+              <div style="font-size: 24px; font-weight: bold; margin: 10px 0; color: #1B1B1B;">890 ₽</div>
+              <p style="font-size: 12px; color: #666;">Полный доступ ко всем материалам портала на 4 месяца.</p>
+            </div>
+            <div style="border: 2px solid #E65100; border-radius: 16px; padding: 20px; background: #FFFBF7;">
+              <div style="font-size: 10px; font-weight: bold; color: #E65100; text-transform: uppercase;">Популярный выбор</div>
+              <h3 style="font-size: 16px; font-weight: bold; color: #1B1B1B; margin-top: 4px;">Учебный год (10 месяцев)</h3>
+              <div style="font-size: 24px; font-weight: bold; margin: 10px 0; color: #1B1B1B;">1790 ₽</div>
+              <p style="font-size: 12px; color: #666;">Полный доступ ко всем материалам портала на 10 месяцев с регулярными обновлениями.</p>
+            </div>
+            <div style="border: 1px solid #eee; border-radius: 16px; padding: 20px;">
+              <h3 style="font-size: 16px; font-weight: bold; color: #1B1B1B;">Бессрочный доступ</h3>
+              <div style="font-size: 24px; font-weight: bold; margin: 10px 0; color: #1B1B1B;">2990 ₽</div>
+              <p style="font-size: 12px; color: #666;">Доступ ко всем материалам портала на весь период функционирования сайта medlectures.ru.</p>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer style="max-width: 1152px; margin: 0 auto; padding: 24px 20px; font-size: 12px; color: #666; border-top: 1px solid #eee;">
+        <div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 16px;">
+          <div>
+            <strong>Самозанятый Абасов Магамед Мамедалиевич</strong><br>
+            ИНН: 780535095202 · г. Санкт-Петербург<br>
+            Поддержка: <a href="mailto:support@medlectures.ru" style="color: #E65100;">support@medlectures.ru</a> · <a href="tel:+79219002488" style="color: #E65100;">+7 (921) 900-24-88</a>
+          </div>
+          <div style="display: flex; gap: 16px;">
+            <a href="/oferta" style="color: #666;">Публичная оферта</a>
+            <a href="/privacy" style="color: #666;">Политика (152-ФЗ)</a>
+            <a href="/refund" style="color: #666;">Правила возврата</a>
+            <a href="/contacts" style="color: #666;">Контакты</a>
+          </div>
+        </div>
+        <div style="color: #999; font-size: 11px;">
+          © 2026 MedLectures. Способы оплаты: Банковские карты РФ (МИР, Visa, Mastercard), СБП, T-Pay / SberPay.
+        </div>
+      </footer>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

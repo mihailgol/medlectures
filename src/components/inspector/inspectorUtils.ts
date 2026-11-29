@@ -29,14 +29,23 @@ export interface DomMeta {
 export const isLocalhost = (): boolean => {
   if (typeof window === 'undefined') return false;
   const hostname = window.location.hostname;
-  return (
+  const isLocal = (
     hostname === 'localhost' ||
     hostname === '127.0.0.1' ||
     hostname === '[::1]' ||
     hostname.endsWith('.localhost') ||
-    Boolean((import.meta as any)?.env?.DEV) ||
-    window.location.search.includes('inspector=true')
+    Boolean((import.meta as any)?.env?.DEV)
   );
+  if (isLocal) return true;
+  // In production, only allow if authenticated admin token is present in sessionStorage
+  if (window.location.search.includes('inspector=true')) {
+    try {
+      return Boolean(sessionStorage.getItem('med_admin_token'));
+    } catch {
+      return false;
+    }
+  }
+  return false;
 };
 
 export function getReactFiber(node: any): any {

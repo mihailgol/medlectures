@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>О проекте и контакты — MedLectures</title>
+  <meta name="description" content="Информация об образовательном портале MedLectures, реквизиты поставщика услуг, контакты службы поддержки, порядок получения доступа после оплаты.">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #E9E7E4;
+      --card: #FFFFFF;
+      --dark: #1B1B1B;
+      --orange: #E65100;
+      --orange-hover: #BF4300;
+      --border: #E5E0D8;
+      --text: #2D2D2D;
+      --muted: #666666;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      padding: 24px 16px;
+    }
+    .container {
+      max-width: 820px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 36px 32px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.03);
+    }
+    @media (max-width: 640px) {
+      body { padding: 12px 8px; }
+      .container { padding: 24px 18px; border-radius: 16px; }
+    }
+    .nav-back {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--orange);
+      text-decoration: none;
+      margin-bottom: 24px;
+    }
+    .nav-back:hover { text-decoration: underline; color: var(--orange-hover); }
+    h1 {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--dark);
+      margin-bottom: 8px;
+      line-height: 1.3;
+    }
+    .version-meta {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(230, 81, 0, 0.08);
+      color: var(--orange);
+      font-weight: 600;
+      font-size: 11px;
+      padding: 3px 10px;
+      border-radius: 20px;
+    }
+    h2 {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--dark);
+      margin-top: 28px;
+      margin-bottom: 12px;
+      padding-bottom: 4px;
+      border-bottom: 1px solid #F0ECE4;
+    }
+    p { font-size: 14px; margin-bottom: 12px; }
+    ul { font-size: 14px; margin: 0 0 16px 20px; }
+    li { margin-bottom: 6px; }
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin: 16px 0;
+    }
+    .feature-card {
+      background: #F8F9FA;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .feature-card h3 {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--dark);
+      margin-bottom: 6px;
+    }
+    .feature-card p {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 0;
+    }
+    .steps-box {
+      background: #FDFBF7;
+      border-left: 3px solid var(--orange);
+      border-radius: 8px;
+      padding: 16px;
+      margin: 16px 0;
+      font-size: 13px;
+    }
+    .requisites-box {
+      background: #F8F9FA;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-top: 20px;
+      font-size: 13px;
+    }
+    .requisites-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 10px;
+    }
+    @media (max-width: 600px) {
+      .requisites-grid { grid-template-columns: 1fr; }
+    }
+    .req-item strong { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; }
+    .req-item span { font-weight: 600; color: var(--dark); }
+    .footer-actions {
+      margin-top: 36px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    a { color: var(--orange); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <a href="/" class="nav-back">← Вернуться на главную страницу</a>
+
+    <h1>О проекте и контакты</h1>
+    <div class="version-meta">
+      <span><strong>Портал:</strong> MedLectures (medlectures.ru)</span>
+      <span class="badge">Информация для пользователей и партнеров</span>
+    </div>
+
+    <h2>1. О проекте MedLectures</h2>
+    <p>
+      <strong>MedLectures</strong> — это специализированный образовательный онлайн-портал материалов для самоподготовки студентов медицинских вузов. Портал объединяет конспекты клинических и фундаментальных лекций, тестовые базы с подробными эталонами ответов и разбором ошибок, а также интерактивные экзаменационные билеты.
+    </p>
+
+    <div class="feature-grid">
+      <div class="feature-card">
+        <h3>11 медицинских предметов</h3>
+        <p>Анатомия, Биохимия, Нормальная физиология, Гистология, Микробиология, Химия, Английский язык, Биология, БЖД, Оперативная хирургия, Гигиена.</p>
+      </div>
+      <div class="feature-card">
+        <h3>Интерактивное тестирование</h3>
+        <p>Десятки тестовых блоков с автоматической проверкой ответов и объяснениями для глубокого закрепления пройденного материала.</p>
+      </div>
+      <div class="feature-card">
+        <h3>Удобный доступ 24/7</h3>
+        <p>Платформа адаптирована под любые устройства: смартфоны, планшеты и настольные компьютеры с моментальной синхронизацией прогресса.</p>
+      </div>
+    </div>
+
+    <h2>2. Как получить доступ после оплаты</h2>
+    <div class="steps-box">
+      <ol style="margin: 0 0 0 18px;">
+        <li style="margin-bottom: 6px;"><strong>Выбор тарифа:</strong> Выберите подходящий срок доступа (Семестр 4 мес. / Учебный год 10 мес. / Бессрочный доступ) на главной странице или в окне оплаты.</li>
+        <li style="margin-bottom: 6px;"><strong>Указание email:</strong> Введите ваш рабочий адрес электронной почты — к нему будет привязан доступ, а также на него поступит чек самозанятого из приложения «Мой налог» (422-ФЗ).</li>
+        <li style="margin-bottom: 6px;"><strong>Безопасная оплата:</strong> Оплатите заказ через СБП, банковскую карту РФ или T-Pay / SberPay.</li>
+        <li style="margin-bottom: 0;"><strong>Мгновенная активация:</strong> Доступ открывается автоматически сразу после подтверждения транзакции банком. На ваш email поступят данные для авторизации и подтверждение.</li>
+      </ol>
+    </div>
+
+    <h2>3. Контакты службы поддержки и график работы</h2>
+    <p>Если у вас возникли вопросы по оплате, материалам портала или доступу, наша служба поддержки готова вам помочь:</p>
+    <ul>
+      <li><strong>Электронная почта поддержки:</strong> <a href="mailto:support@medlectures.ru">support@medlectures.ru</a> (среднее время ответа — до 2 часов);</li>
+      <li><strong>Контактный телефон:</strong> <a href="tel:+79219002488">+7 (921) 900-24-88</a>;</li>
+      <li><strong>Telegram поддержки:</strong> <a href="https://t.me/medlectures_support" target="_blank" rel="noopener noreferrer">@medlectures_support</a>;</li>
+      <li><strong>Режим работы:</strong> ежедневно с 10:00 до 20:00 по московскому времени.</li>
+    </ul>
+
+    <h2>4. Реквизиты поставщика услуг</h2>
+    <div class="requisites-box">
+      <div class="requisites-grid">
+        <div class="req-item">
+          <strong>Поставщик услуг:</strong>
+          <span>Самозанятый Абасов Магамед Мамедалиевич</span>
+        </div>
+        <div class="req-item">
+          <strong>ИНН:</strong>
+          <span>780535095202</span>
+        </div>
+        <div class="req-item">
+          <strong>Юридический статус:</strong>
+          <span>Плательщик налога на профессиональный доход (НПД)</span>
+        </div>
+        <div class="req-item">
+          <strong>Место нахождения:</strong>
+          <span>198515, Россия, г. Санкт-Петербург, ул. Васенко, д. 12</span>
+        </div>
+        <div class="req-item">
+          <strong>Банковские реквизиты:</strong>
+          <span>Предоставляются по официальному запросу на support@medlectures.ru</span>
+        </div>
+        <div class="req-item">
+          <strong>Хостинг и серверы (152-ФЗ):</strong>
+          <span>ООО «Таймвеб.Клауд» (medlectures.ru), Санкт-Петербург, Россия</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer-actions">
+      <a href="/" class="nav-back" style="margin-bottom: 0;">← На главную</a>
+      <div style="display: flex; gap: 16px; font-size: 13px;">
+        <a href="/oferta">Публичная оферта</a>
+        <a href="/privacy">Политика (152-ФЗ)</a>
+        <a href="/refund">Правила возврата</a>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

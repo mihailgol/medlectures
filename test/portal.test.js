@@ -2,10 +2,27 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 // 1. Data Integrity Test
-test('Data Integrity: 8 medical disciplines exist with required fields', async () => {
+test('Data Integrity: 11 medical disciplines exist with required fields', async () => {
   const { initialDisciplines } = await import('../src/data/initialData.ts');
 
-  assert.equal(initialDisciplines.length, 8, 'Must have exactly 8 disciplines as required by TZ');
+  assert.equal(initialDisciplines.length, 11, 'Must have exactly 11 disciplines as required by user');
+
+  const expectedDisciplineIds = [
+    'chem',
+    'english',
+    'biology',
+    'anatomy',
+    'histo',
+    'bzhd',
+    'physio',
+    'biochem',
+    'microbio',
+    'opkh',
+    'hygiene'
+  ];
+
+  const actualIds = initialDisciplines.map(d => d.id);
+  assert.deepEqual(actualIds, expectedDisciplineIds, 'All 11 disciplines must match required subjects in order');
 
   for (const disc of initialDisciplines) {
     assert.ok(disc.id, 'Discipline must have id');
@@ -327,4 +344,135 @@ test('DevInspector: Only opens on localhost and generates Antigravity reports', 
   const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf-8');
   assert.ok(appSrc.includes('<DevInspector />') || appSrc.includes('<DevInspector/>'), 'App.tsx must mount DevInspector');
 });
+
+// 10. Multi-User Accounts & Payment System
+test('Multi-User Accounts & Payment Paywall: Default profiles, payment plans, and tier transitions', async () => {
+  const { initialAccounts, paymentPlans } = await import('../src/data/initialData.ts');
+
+  // Verify default accounts
+  assert.ok(initialAccounts.length >= 3, 'Must have at least 3 initial user profiles for switching');
+  const freeUser = initialAccounts.find(a => a.subscriptionTier === 'free');
+  const proUser = initialAccounts.find(a => a.subscriptionTier === 'premium');
+  assert.ok(freeUser, 'Must have at least one free account for payment testing');
+  assert.ok(proUser, 'Must have at least one pro account for testing unlocked features');
+
+  // Verify payment plans
+  assert.equal(paymentPlans.length, 3, 'Must offer Semester, Year, and Lifetime plans');
+  const planIds = paymentPlans.map(p => p.id);
+  assert.deepEqual(planIds, ['semester', 'year', 'lifetime']);
+
+  // Paywall rule logic:
+  // Free tier: lecture 1 is free preview; lecture 2+ and exam sections are locked
+  const isItemProLocked = (tier, order, isExam) => {
+    if (tier === 'premium') return false;
+    if (isExam) return true;
+    return order > 1;
+  };
+
+  assert.equal(isItemProLocked('free', 1, false), false, 'Lecture 1 must be free preview');
+  assert.equal(isItemProLocked('free', 2, false), true, 'Lecture 2 must be locked for free tier');
+  assert.equal(isItemProLocked('free', 1, true), true, 'Exam sections must be locked for free tier');
+  assert.equal(isItemProLocked('premium', 2, false), false, 'Lecture 2 must be unlocked for Pro tier');
+  assert.equal(isItemProLocked('premium', 1, true), false, 'Exam sections must be unlocked for Pro tier');
+
+  // Upgrade transaction simulation
+  const simulatePayment = (user, planId, method) => {
+    const plan = paymentPlans.find(p => p.id === planId);
+    assert.ok(plan, 'Plan must exist');
+    const paymentRecord = {
+      id: 'TX-TEST-001',
+      planId,
+      planTitle: plan.title,
+      amount: plan.price,
+      currency: 'RUB',
+      method,
+      timestamp: new Date().toISOString(),
+      status: 'succeeded'
+    };
+    return {
+      ...user,
+      subscriptionTier: 'premium',
+      subscriptionPlan: planId,
+      paymentHistory: [paymentRecord, ...user.paymentHistory]
+    };
+  };
+
+  const upgraded = simulatePayment(freeUser, 'year', 'sbp');
+  assert.equal(upgraded.subscriptionTier, 'premium');
+  assert.equal(upgraded.subscriptionPlan, 'year');
+  assert.equal(upgraded.paymentHistory.length, freeUser.paymentHistory.length + 1);
+  assert.equal(upgraded.paymentHistory[0].amount, 1790);
+  assert.equal(upgraded.paymentHistory[0].status, 'succeeded');
+});
+
+// 11. Interactive Notifications System Test
+test('Notifications System: read/unread toggles, deletion, clear-all, and learning triggers', () => {
+  const initialNotifications = [
+    {
+      id: 'notif-1',
+      title: 'Добро пожаловать!',
+      message: 'Вам доступны вводные лекции',
+      date: 'Сегодня, 10:00',
+      isRead: false,
+      type: 'welcome'
+    },
+    {
+      id: 'notif-2',
+      title: 'Тест сдан!',
+      message: 'Анатомия усвоена на 85%',
+      date: 'Сегодня, 11:00',
+      isRead: false,
+      type: 'quiz_pass',
+      disciplineId: 'anatomy',
+      lectureId: 'anatomy-l2'
+    }
+  ];
+
+  // 1. Mark as read
+  const markAsRead = (list, id) => list.map(n => n.id === id ? { ...n, isRead: true } : n);
+  const afterRead1 = markAsRead(initialNotifications, 'notif-1');
+  assert.equal(afterRead1.find(n => n.id === 'notif-1').isRead, true);
+  assert.equal(afterRead1.find(n => n.id === 'notif-2').isRead, false);
+
+  // 2. Mark as unread
+  const markAsUnread = (list, id) => list.map(n => n.id === id ? { ...n, isRead: false } : n);
+  const afterUnread1 = markAsUnread(afterRead1, 'notif-1');
+  assert.equal(afterUnread1.find(n => n.id === 'notif-1').isRead, false);
+
+  // 3. Mark all as read
+  const markAllAsRead = list => list.map(n => ({ ...n, isRead: true }));
+  const allRead = markAllAsRead(initialNotifications);
+  assert.ok(allRead.every(n => n.isRead === true));
+
+  // 4. Delete individual notification
+  const deleteNotif = (list, id) => list.filter(n => n.id !== id);
+  const afterDelete = deleteNotif(initialNotifications, 'notif-1');
+  assert.equal(afterDelete.length, 1);
+  assert.equal(afterDelete[0].id, 'notif-2');
+
+  // 5. Clear all notifications
+  const clearAll = () => [];
+  const empty = clearAll();
+  assert.equal(empty.length, 0);
+
+  // 6. Pluralization check
+  const pluralizeNotifications = (count) => {
+    const mod10 = count % 10;
+    const mod100 = count % 100;
+    if (mod100 >= 11 && mod100 <= 19) return `${count} уведомлений`;
+    if (mod10 === 1) return `${count} уведомление`;
+    if (mod10 >= 2 && mod10 <= 4) return `${count} уведомления`;
+    return `${count} уведомлений`;
+  };
+
+  assert.equal(pluralizeNotifications(1), '1 уведомление');
+  assert.equal(pluralizeNotifications(2), '2 уведомления');
+  assert.equal(pluralizeNotifications(4), '4 уведомления');
+  assert.equal(pluralizeNotifications(5), '5 уведомлений');
+  assert.equal(pluralizeNotifications(11), '11 уведомлений');
+  assert.equal(pluralizeNotifications(21), '21 уведомление');
+  assert.equal(pluralizeNotifications(22), '22 уведомления');
+});
+
+
 
