@@ -143,66 +143,27 @@ git remote set-url origin https://github.com/mihailgol/medlectures.git
 | S3-6 | Telegram Alert не работает (api.telegram.org заблокирован с VPS) | ⚠️ Задокументировано в TODO_OWNER.md |
 | S3-7 | esbuild bundle-тест падал из `/tmp/` (resolve path) | ✅ Исправлено |
 
-### Открытые проблемы (не исправлены на проде)
-| # | Проблема | Что делать |
+### Открытые проблемы (актуальный статус на 2026-12-02)
+| # | Проблема | Статус / Что делать |
 |---|---|---|
-| O-1 | **NODE_ENV=development** в локальном `.env` — Vite включает jsxDEV + локальные пути в dist/ | При сборке для прода всегда использовать: `NODE_ENV=production npm run build`. На VPS проверить: `ssh root@177.177.212.51 "grep NODE_ENV /var/www/medlectures/.env"` — если там `production`, всё ок |
-| O-2 | Telegram-уведомления падают | Нужен Cloudflare Worker relay для `api.telegram.org`. Описано в `TODO_OWNER.md` |
-| O-3 | Stages 5–6 аудита не завершены | Смотри раздел 5 ниже |
+| O-1 | **NODE_ENV=development** в локальном `.env` | ✅ **Исправлено и задеплоено 2026-12-02**: `npm run build` теперь принудительно выставляет `NODE_ENV=production`, `jsxDEV` и локальные пути отсутствуют (`0` совпадений), на VPS `.env` проверен (`NODE_ENV=production`), новая сборка задеплоена на прод (`pre_deploy_20261202.tar.gz`) |
+| O-2 | Telegram-уведомления падают | ⚠️ Нужен Cloudflare Worker relay для `api.telegram.org`. Описано в `TODO_OWNER.md` |
+| O-3 | Stages 5–6 аудита | ✅ **Выполнено 2026-12-02**: `npm test` (138/138), `qa_functional_e2e.test.js` (11/11), `e2e_comprehensive.js` (11/11), `qa_advanced_edge_cases.js` (pass), проверка прод-бандла и `/api/disciplines` (11 дисциплин, 0 утечек ответов) |
 
 ---
 
-## 5. Незавершённый аудит — что осталось сделать
+## 5. Результаты финальной проверки (2026-12-02)
 
-### Stage 5: E2E + раздельная проверка модулей
-```bash
-cd "/путь/к/проекту"
-npm run dev &  # запустить на localhost:5173
-# Проверить каждый модуль из F01–F15:
-# F01 — Регистрация/Авторизация (Telegram, VK, пароль)
-# F02 — Список дисциплин
-# F03 — Просмотр лекций (PDF + текст)
-# F04 — Тесты по темам
-# F05 — Финальный экзамен
-# F06 — Оплата PRO (Robokassa, test-mode)
-# F07 — Профиль пользователя
-# F08 — Уведомления
-# F09 — Дашборд администратора
-# F10 — Управление контентом (admin)
-# F11 — Аналитика трафика
-# F12 — Финансовая аналитика
-# F13 — Экспорт/импорт базы
-# F14 — Watermark при скриншоте
-# F15 — Бэкап системы
-```
+### Stage 5: E2E и функциональные проверки
+- `npm test` (`scripts/run_tests_isolated.mjs`): **138/138 pass**
+- `test/qa_functional_e2e.test.js` (Playwright, изолированный сервер): **11/11 pass**
+- `test/e2e_comprehensive.js` (`npx tsx`, Playwright): **11/11 pass**
+- `test/qa_advanced_edge_cases.js`: **pass**
 
-### Stage 6: Финальный форензик-аудит
-```bash
-# 1. Запустить все тесты в чистом clone
-git clone https://github.com/mihailgol/medlectures.git /tmp/medlectures_audit
-cd /tmp/medlectures_audit
-cp /var/www/medlectures/.env .env  # взять .env с прода
-npm ci
-npm test  # должно быть 138/138
-
-# 2. Собрать прод-бандл
-NODE_ENV=production npm run build
-grep -r "jsxDEV" dist/assets/*.js | wc -l  # должно быть 0
-
-# 3. Проверить нет ли секретов в dist/
-grep -r "PASSWORD\|TOKEN\|SECRET" dist/ | grep -v ".map"
-
-# 4. Проверить production endpoint'ы
-curl https://medlectures.ru/api/disciplines | python3 -c "
-import sys,json
-d=json.load(sys.stdin)
-# Убедиться что finalCourseQuiz и finalExamQuiz НЕ содержат correctAnswer
-for disc in d:
-    for q in disc.get('finalCourseQuiz',[]):
-        assert 'correctAnswer' not in q, f'LEAK: {disc[\"id\"]}'
-print('OK — no answer leak')
-"
-```
+### Stage 6: Форензик и прод-проверка (2026-12-02)
+- `npm run build` (`tsc && NODE_ENV=production vite build && npm run build:server`): **pass**, `jsxDEV` = 0, локальных путей = 0, реальных секретов в `dist/` = 0 (1 совпадение — UI-строка инструкции `<VK_APP_SECRET>`)
+- Деплой M5 на VPS (`177.177.212.51`): предварительно создан бэкап `/var/backups/medlectures/pre_deploy_20261202.tar.gz` (25M), обновлены `dist/` и `server/server.js`, `pm2 restart medlectures` (`online`)
+- Прод `https://medlectures.ru`: бандл `assets/index-C3peX4c2.js`, `/api/disciplines` → 11 дисциплин, 0 утечек ответов; `/`, `/materials`, `/oferta/`, `/privacy/`, `/refund/`, `/contacts/` → `200`
 
 ---
 
